@@ -1,5 +1,7 @@
 # 掌阅 iReader 最新菜单与设置界面拆解（11 张新截图 + APK 8.7.5.2）
 
+> **第七轮范围更新（2026-12-24 23:00）：** 用户已明确要求实现更多背景内置色盘；经资源确认是 **19 字体色 + 19 背景色**（不是 28 色），已落地；上传背景图 / 取色器仍不做。本文早前“不做更多背景 / 28 色”的决定作废，见 [round5 §12](round5-design-sync.md) 与 [background §9](../research/ireader-background-static-analysis.md)。
+
 > 状态：v1.0（菜单参考拆解）· 2026-12-24 · 负责人：ireader-menu-analyst（task-17）
 > 范围：只写本文件；只做截图 + 本地 APK 静态分析。**未安装/启动掌阅、未用 adb、未改应用代码**。
 > 来源：`C:/Users/LP-WIN-NXUNE/Downloads/S61224-195*.png`（11 张新图，2026-12-24 19:57–19:59）与 `C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk`（78,181,599 B）。

@@ -1,5 +1,7 @@
 # 漫栈 MangaStack · 设计系统（M1 实现基线）
 
+> **2026-12-24 22:55 第七轮（Android 工作区，未提交）**：阅读菜单 / 背景 / 翻页更新，以下旧说法作废——更多背景 5 主题 / 28 色、快捷 5 预设（暖黄 / 青绿 / 深灰 / 纯黑）、夜间 = 纯黑、翻页 8 种、翻页方式全屏子页、阅读 chrome 140–180ms。现为：更多背景 = 字体 19 + 背景 19 两组独立色盘（自动最高对比字色 / 实时对比读数 / 恢复纸白）；快捷 5 预设 = 纸白 / 羊皮纸（纹理）/ 米灰 / 护眼绿 / 夜墨（纯黑仍可经 `#000000` 到达；夜间 = 纸白 ↔ 夜墨）；主翻页列表回到掌阅五选、选择器改底部 `PageModeSheet`；chrome 200ms / 内部换面板 300ms；书边效果可关、chrome 收起时全幅贴边；新增 `ReaderGlyphs` 与草稿 `StackViewMark`「出格 OUT OF FRAME」。**app 壳层对齐（设置→我的、书源管理、书架头、底栏、空书架 crash）是下一轮、未做；Windows 仍第六轮。** 详见 [round5-design-sync.md](round5-design-sync.md) §12 与 [immersive-reading.md](immersive-reading.md) §14。
+
 > **2026-12-24 22:05 修改：** 最终色值与纸页边缘已定（纸白 #F6F5F3 / #3A3938；UI #F7F7F7 / #FCFCFC / #E5E5E4）；见 [round5-design-sync.md](round5-design-sync.md) §11 与 [静态逆向报告](../research/ireader-background-static-analysis.md)。本文件早前“色值待静态分析”的附录以该节为准；翻页为 8 种 + 跟手 + 跨章动画。
 
 > ⚠️ **部分保留（2026-12-24）。** 色彩 / 对比度 / 间距 / 无障碍基础仍适用；D 主标已作废。小说正文排版、阅读主题与版心以 [小说排版规范](novel-typography.md) 为准；漫画组件与截图不再代表当前产品。

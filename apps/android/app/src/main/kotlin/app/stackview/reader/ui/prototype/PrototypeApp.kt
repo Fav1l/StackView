@@ -3,6 +3,7 @@ package app.stackview.reader.ui.prototype
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.content.ContentResolver
 import android.net.Uri
@@ -13,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -29,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -61,10 +66,12 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.stackview.reader.R
 import app.stackview.reader.core.NativeCore
-import app.stackview.reader.ui.DeflectMark
+import app.stackview.reader.ui.StackViewMark
 import app.stackview.reader.ui.theme.*
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
@@ -107,6 +114,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Prototype data only. Prose below is original demo text written for this repository. */
 private data class Chapter(val title: String, val paragraphs: List<String>)
@@ -130,21 +138,90 @@ private data class BookStyle(
     val marginTopDp: Float = 26f,
     val marginBottomDp: Float = 54f,
     val marginHorizontalDp: Float = 24f,
+    val customBg: Long = 0L, // iReader custom_color_bg_array ARGB; 0 = not set
+    val customFg: Long = 0L, // iReader custom_color_font_array ARGB; 0 = not set
+    val showPageEdges: Boolean = true, // iReader paper-page edge shading switch
 )
 
 private data class ReadingTone(
     val name: String,
     val bg: Color, val fg: Color, val secondary: Color, val tertiary: Color,
     val line: Color, val accent: Color, val accentText: Color, val selected: Color,
+    val texture: Int = 0, // 1 = original procedural aged-paper grain (iReader paper.jpg preset)
 )
 
+// The five quick-panel presets, matched to iReader: 纸白/羊皮纸/米灰/护眼绿/夜墨.
+// 纸白 #F6F5F3 = theme_bg2; 米灰 #E6DED5 = theme_bg1; 护眼绿 #CCDBBF = theme_bg_huyan;
+// 夜墨 #393435 = theme_bg3. 羊皮纸 is the textured paper.jpg preset: the background is
+// NOT a flat colour (screenshot mean 232.5/216.2/182.5, sigma 4.5-5.0). texture=1 draws
+// our own procedural grain (res/drawable-nodpi/reader_paper_grain.jpg), not the APK image.
 private val readingTones = listOf(
     ReadingTone("纸白", Color(0xFFF6F5F3), Color(0xFF3A3938), Color(0xFF5D5C58), Color(0xFF6D6C67), Color(0xFFDDDCD8), Color(0xFFD95C36), Color(0xFFAD4321), Color(0xFFECEBE7)),
-    ReadingTone("暖黄", Color(0xFFF3E4C3), Color(0xFF33291A), Color(0xFF6B5B3F), Color(0xFF6C5B3D), Color(0xFFDCC9A3), Color(0xFFB54A26), Color(0xFF8F3718), Color(0xFFE9D5AA)),
-    ReadingTone("青绿", Color(0xFFD9E6CF), Color(0xFF1E2A1C), Color(0xFF4B5B47), Color(0xFF55654F), Color(0xFFC5D2BD), Color(0xFFA84422), Color(0xFF873418), Color(0xFFCADCBC)),
-    ReadingTone("深灰", Color(0xFF1E211E), Color(0xFFE6E2D8), Color(0xFFB7B4A9), Color(0xFF9C9A8F), Color(0xFF343A33), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF342720)),
-    ReadingTone("纯黑", Color(0xFF000000), Color(0xFFDAD7CE), Color(0xFFA9A79E), Color(0xFF8E8C84), Color(0xFF2A2A27), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF2A1C16)),
+    ReadingTone("羊皮纸", Color(0xFFE9D9B7), Color(0xFF3D3A32), Color(0xFF57524A), Color(0xFF5E5951), Color(0xFFD2C29D), Color(0xFFB54A26), Color(0xFF8C3D1A), Color(0xFFDECFAF), texture = 1),
+    ReadingTone("米灰", Color(0xFFE6DED5), Color(0xFF524F4C), Color(0xFF5A5651), Color(0xFF635E58), Color(0xFFD4CCC3), Color(0xFFB54A26), Color(0xFF8C3D1A), Color(0xFFDBD2C8)),
+    ReadingTone("护眼绿", Color(0xFFCCDBBF), Color(0xFF323B32), Color(0xFF475547), Color(0xFF4F5B4E), Color(0xFFB9C9AC), Color(0xFFA84422), Color(0xFF8C3D1A), Color(0xFFC1D1B3)),
+    ReadingTone("夜墨", Color(0xFF393435), Color(0xFFE6E0D7), Color(0xFFB5ADA4), Color(0xFFA79E93), Color(0xFF4A4444), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF4A3F3D)),
 )
+
+// iReader 8.7.5.2 built-in 「更多背景」 palette, in APK order.
+// resource array/custom_color_font_array (19) and array/custom_color_bg_array (19).
+private val ireaderFontColors = longArrayOf(
+    0xFF374234, 0xFF44393A, 0xFF454039, 0xFF484848, 0xFF212936, 0xFF271010, 0xFF000000, 0xFFFFFAFA,
+    0xFFE2DBD2, 0xFFD9C7C2, 0xFFDCDFCE, 0xFFD0DFD1, 0xFFB8D2CF, 0xFFC0C0C0, 0xFF8C8C8C, 0xFF666666,
+    0xFF5F5353, 0xFF3D4E4E, 0xFF1F4353,
+)
+private val ireaderBgColors = longArrayOf(
+    0xFF816768, 0xFF7C7364, 0xFF5E5E5E, 0xFF20321A, 0xFF333333, 0xFF321010, 0xFF000000, 0xFFFFFAFA,
+    0xFFC0C0C0, 0xFFDBD1C5, 0xFFC5BBAE, 0xFFCACBBB, 0xFFBACABD, 0xFFB5BA9A, 0xFFB69B94, 0xFF688080,
+    0xFF6B7D65, 0xFF596476, 0xFF001623,
+)
+
+private fun relativeLuminance(color: Color): Float {
+    fun channel(v: Float): Float = if (v <= 0.03928f) v / 12.92f else Math.pow(((v + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+    return 0.2126f * channel(color.red) + 0.7152f * channel(color.green) + 0.0722f * channel(color.blue)
+}
+
+private fun contrastRatio(a: Color, b: Color): Float {
+    val la = relativeLuminance(a)
+    val lb = relativeLuminance(b)
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/** Pick the most readable built-in iReader font colour for a custom background. */
+private fun defaultInkFor(bg: Color): Long = ireaderFontColors.maxByOrNull { contrastRatio(Color(it), bg) } ?: 0xFF374234L
+
+private fun readerToneFor(style: BookStyle): ReadingTone {
+    val base = readingTones[style.tone.coerceIn(0, readingTones.lastIndex)]
+    if (style.customBg == 0L && style.customFg == 0L) return base
+    val paper = readingTones[0]
+    val bg = if (style.customBg != 0L) Color(style.customBg) else paper.bg
+    val fg = when {
+        style.customFg != 0L -> Color(style.customFg)
+        style.customBg != 0L -> Color(defaultInkFor(bg))
+        else -> base.fg
+    }
+    val dark = relativeLuminance(bg) < 0.5f
+    return ReadingTone(
+        name = "自选",
+        bg = bg, fg = fg,
+        secondary = fg.copy(alpha = 0.72f),
+        tertiary = fg.copy(alpha = 0.58f),
+        line = fg.copy(alpha = 0.18f),
+        accent = if (dark) Color(0xFFE8734E) else Color(0xFFD95C36),
+        accentText = if (dark) Color(0xFFF08763) else Color(0xFFAD4321),
+        selected = fg.copy(alpha = 0.10f),
+    )
+}
+
+// Convert the measured edge RGB (over the #F6F5F3 paper) to a darkening alpha.
+// Drawing that alpha over the current background keeps the iReader edge exactly for
+// paper and lets the same texture adapt to the built-in colour palette.
+private fun edgeDarkAlpha(argb: Long): Float {
+    val r = ((argb shr 16) and 0xFF).toFloat() / 246f
+    val g = ((argb shr 8) and 0xFF).toFloat() / 245f
+    val b = (argb and 0xFF).toFloat() / 243f
+    return (1f - (r + g + b) / 3f).coerceIn(0f, 1f)
+}
 
 private val WenKaiFamily = FontFamily(Font(R.font.lxgw_wenkai_lite_regular))
 
@@ -418,11 +495,11 @@ private fun LibraryScreen(
 @Composable
 private fun BrandHeader() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        DeflectMark(Modifier.size(38.dp))
+        StackViewMark(Modifier.size(38.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text("栈View", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, lineHeight = 27.sp)
-            Text("STACKVIEW · 长篇小说阅读器", color = Faint, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.4.sp)
+            Text("STACKVIEW · 漫画 · 小说", color = Faint, fontSize = 8.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.4.sp)
         }
         Row(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(Green))
@@ -663,7 +740,10 @@ private fun StatusScreen(onTab: (Int) -> Unit) {
 private const val PAGE_TITLE = 1
 private const val PAGE_BODY = 0
 
-private val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", "无动效", "平移翻页", "淡入淡出", "3D 翻转", "缩放切换")
+// iReader's five exposed page-turn cards, same order as its chooser. (The earlier
+
+// fade/3D/scale trials remain unreachable code, not presented as iReader modes.)
+private val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", "无动效", "平移翻页")
 
 private fun bodyTextStyle(style: BookStyle, tone: ReadingTone): TextStyle {
     val lineFactor = style.lineHeight
@@ -745,9 +825,12 @@ private fun ReaderScreen(
     var scrub by remember(book.id) { mutableStateOf<Float?>(null) }
     val style = book.style
     val toneIndex = style.tone.coerceIn(0, readingTones.lastIndex)
-    val tone = readingTones[toneIndex]
-    val isDarkTone = toneIndex >= 3
+    val tone = readerToneFor(style)
+    val isDarkTone = relativeLuminance(tone.bg) < 0.5f
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val density = LocalDensity.current
+    val safeTopInsetPx = WindowInsets.safeDrawing.getTop(density).toFloat()
+    val safeBottomInsetPx = WindowInsets.safeDrawing.getBottom(density).toFloat()
     val maxContentDp = style.fontSize * 32f
     val adaptiveMarginDp = when {
         screenWidthDp > maxContentDp + style.marginHorizontalDp * 2f -> (screenWidthDp - maxContentDp) / 2f
@@ -885,7 +968,14 @@ private fun ReaderScreen(
             )
         }
 
-        if (toneIndex == 0) ReaderPaperEdges(Modifier.fillMaxSize())
+        if (style.showPageEdges && !anySubpage) {
+            // When chrome is hidden, extend the page edges past the safe-area padding so
+            // the top/bottom shadow reaches the physical screen edge (iReader behaviour).
+            // With chrome open the opaque bars cover them, so keep them inside the safe area.
+            val bleedTop = if (!chromeVisible) safeTopInsetPx else 0f
+            val bleedBottom = if (!chromeVisible) safeBottomInsetPx else 0f
+            ReaderPaperEdges(Modifier.fillMaxSize(), extendTop = bleedTop, extendBottom = bleedBottom)
+        }
 
         if (effectiveBrightness < 0.995f) {
             Box(
@@ -907,23 +997,22 @@ private fun ReaderScreen(
 
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(tween(140)) + slideInVertically(tween(180)) { -it / 3 },
-            exit = fadeOut(tween(100)) + slideOutVertically(tween(140)) { -it / 3 },
+            // iReader: top bar slides in from above over 200ms (decelerate), together
+            // with the bottom panel; its runtime title is hidden, leaving back + more.
+            enter = fadeIn(tween(200, easing = LinearOutSlowInEasing)) + slideInVertically(tween(200, easing = LinearOutSlowInEasing)) { -it },
+            exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Column(Modifier.fillMaxWidth().background(tone.bg)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onBack),
                         contentAlignment = Alignment.Center,
                     ) { Text("‹", color = tone.fg, fontSize = 30.sp) }
-                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                        Text(book.title, color = tone.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${book.author} · ${tone.name} · ${style.fontSize} 号", color = tone.secondary, fontSize = 10.5.sp, maxLines = 1)
-                    }
+                    Spacer(Modifier.weight(1f))
                     Box(
                         Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { showMore = true },
                         contentAlignment = Alignment.Center,
@@ -934,16 +1023,21 @@ private fun ReaderScreen(
         }
         AnimatedVisibility(
             visible = chromeVisible,
-            enter = fadeIn(tween(120)) + slideInVertically(tween(160)) { it / 3 },
-            exit = fadeOut(tween(90)) + slideOutVertically(tween(140)) { it / 3 },
+            // iReader WindowBase: the entire bottom panel translates 100%→0 while fading 0→1, 200ms, accelerate-decelerate.
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it },
+            exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Column(Modifier.fillMaxWidth().background(tone.bg)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
                 AnimatedContent(
                     targetState = chromePanel,
-                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+                    transitionSpec = {
+                        fadeIn(tween(300, easing = FastOutSlowInEasing), initialAlpha = 0.3f) togetherWith
+                            fadeOut(tween(300, easing = FastOutSlowInEasing))
+                    },
                     label = "readerChromePanel",
+                    modifier = Modifier.animateContentSize(tween(300, easing = FastOutSlowInEasing)),
                 ) { panel ->
                     when (panel) {
                         1 -> BrightnessPanel(
@@ -986,12 +1080,12 @@ private fun ReaderScreen(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    MenuAction("☰", "目录", tone) { showChapters = true }
-                    MenuAction("☀", "亮度", tone, active = chromePanel == 1) { chromePanel = if (chromePanel == 1) 0 else 1 }
-                    MenuAction("☾", "夜间", tone, active = toneIndex == 4) {
-                        onStyle(style.copy(tone = if (toneIndex == 4) 0 else 4))
+                    MenuAction(ReaderGlyph.Menu, "目录", tone) { showChapters = true }
+                    MenuAction(ReaderGlyph.Sun, "亮度", tone, active = chromePanel == 1) { chromePanel = if (chromePanel == 1) 0 else 1 }
+                    MenuAction(ReaderGlyph.Moon, "夜间", tone, active = toneIndex == 4 && style.customBg == 0L && style.customFg == 0L) {
+                        onStyle(style.copy(tone = if (toneIndex == 4) 0 else 4, customBg = 0L, customFg = 0L))
                     }
-                    MenuAction("⚙", "设置", tone, active = chromePanel == 2) { chromePanel = if (chromePanel == 2) 0 else 2 }
+                    MenuAction(ReaderGlyph.Gear, "设置", tone, active = chromePanel == 2) { chromePanel = if (chromePanel == 2) 0 else 2 }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -1025,7 +1119,7 @@ private fun ReaderScreen(
             MoreSettingsPage(style = style, tone = tone, onStyle = onStyle, onBack = { showMoreSettings = false })
         }
         if (showPageModes) {
-            PageModePage(style = style, tone = tone, onStyle = onStyle, onBack = { showPageModes = false })
+            PageModeSheet(style = style, tone = tone, onStyle = onStyle, onDismiss = { showPageModes = false })
         }
         if (showMoreBackgrounds) {
             MoreBackgroundsPage(style = style, tone = tone, onStyle = onStyle, onBack = { showMoreBackgrounds = false })
@@ -1037,7 +1131,7 @@ private fun ReaderScreen(
 }
 
 @Composable
-private fun RowScope.MenuAction(icon: String, label: String, tone: ReadingTone, active: Boolean = false, onClick: () -> Unit) {
+private fun RowScope.MenuAction(icon: ReaderGlyph, label: String, tone: ReadingTone, active: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1045,7 +1139,7 @@ private fun RowScope.MenuAction(icon: String, label: String, tone: ReadingTone, 
         Box(
             Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(if (active) tone.selected else Color.Transparent),
             contentAlignment = Alignment.Center,
-        ) { Text(icon, color = if (active) tone.accentText else tone.fg, fontSize = 22.sp) }
+        ) { ReaderGlyphIcon(icon, color = if (active) tone.accentText else tone.fg, modifier = Modifier.size(24.dp)) }
         Text(label, color = if (active) tone.accentText else tone.secondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
@@ -1240,7 +1334,7 @@ private fun ReaderSettingsSheet(style: BookStyle, tone: ReadingTone, bookTitle: 
             }
             Spacer(Modifier.height(16.dp))
             SettingLabel("阅读主题", tone)
-            ToneRow(style.tone, tone) { onStyle(style.copy(tone = it)) }
+            ToneRow(style.tone, tone) { onStyle(style.copy(tone = it, customBg = 0L, customFg = 0L)) }
             Spacer(Modifier.height(8.dp))
             Text("夜间选「纯黑」：OLED 像素不发光，背景 #000000。护眼模式是暖色悬浮滤镜，从菜单「亮度」进入。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(18.dp))
@@ -1404,7 +1498,7 @@ private fun BrightnessSheet(
             Text("亮度", color = tone.fg, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("☼", color = tone.tertiary, fontSize = 16.sp)
+                ReaderGlyphIcon(ReaderGlyph.Sun, tone.tertiary, Modifier.size(16.dp), strokeDp = 1.5f)
                 Slider(
                     value = style.brightness.coerceIn(0.4f, 1f),
                     onValueChange = { value -> onStyle(style.copy(brightness = value)) },
@@ -1412,7 +1506,7 @@ private fun BrightnessSheet(
                     colors = sliderColors(tone),
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
-                Text("☀", color = tone.fg, fontSize = 20.sp)
+                ReaderGlyphIcon(ReaderGlyph.Sun, tone.fg, Modifier.size(22.dp), strokeDp = 1.7f)
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1421,7 +1515,7 @@ private fun BrightnessSheet(
                 }
                 Switch(
                     checked = style.tone == 2,
-                    onCheckedChange = { enabled -> onStyle(style.copy(tone = if (enabled) 2 else 0)) },
+                    onCheckedChange = { enabled -> onStyle(style.copy(tone = if (enabled) 2 else 0, customBg = 0L, customFg = 0L)) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = tone.bg,
                         checkedTrackColor = tone.accent,
@@ -1565,7 +1659,7 @@ private fun BrightnessPanel(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("☼", color = tone.tertiary, fontSize = 16.sp)
+            ReaderGlyphIcon(ReaderGlyph.Sun, tone.tertiary, Modifier.size(16.dp), strokeDp = 1.5f)
             Slider(
                 value = style.brightness.coerceIn(0.4f, 1f),
                 enabled = !style.followSystemBrightness,
@@ -1574,7 +1668,7 @@ private fun BrightnessPanel(
                 colors = sliderColors(tone),
                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             )
-            Text("☀", color = tone.fg, fontSize = 20.sp)
+            ReaderGlyphIcon(ReaderGlyph.Sun, tone.fg, Modifier.size(22.dp), strokeDp = 1.7f)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("系统亮度", color = tone.fg, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -1649,20 +1743,31 @@ private fun QuickSettingsPanel(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             readingTones.forEachIndexed { index, item ->
-                val selected = style.tone == index
+                val selected = style.tone == index && style.customBg == 0L && style.customFg == 0L
                 Box(
-                    Modifier.padding(end = 8.dp).size(34.dp).clip(RoundedCornerShape(50)).background(item.bg)
-                        .border(if (selected) 2.dp else 1.dp, if (selected) tone.fg else item.line, RoundedCornerShape(50))
-                        .clickable { onStyle(style.copy(tone = index)) },
-                    contentAlignment = Alignment.Center,
-                ) { if (selected) Text("✓", color = item.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    Modifier.padding(end = 6.dp).size(width = 38.dp, height = 32.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(if (selected) 2.dp else 1.dp, if (selected) tone.fg else item.line, RoundedCornerShape(12.dp))
+                        .padding(if (selected) 2.dp else 1.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(item.bg)
+                        .clickable { onStyle(style.copy(tone = index, customBg = 0L, customFg = 0L)) },
+                ) {
+                    if (item.texture != 0) {
+                        Image(
+                            painter = painterResource(R.drawable.reader_paper_grain),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
             QuickPill("更多背景", tone) { onMoreBackgrounds() }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("翻页方式 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
+            Text("仿真翻页 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
             Spacer(Modifier.weight(1f))
             Text("更多设置 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMoreSettings).padding(horizontal = 4.dp, vertical = 6.dp))
         }
@@ -1749,26 +1854,223 @@ private fun SpacingPage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle
     }
 }
 
+// iReader's "选择翻页方式" is a bottom overlay WindowBase (200ms slide-up), not a full-screen
+// settings page. Its five 69dp cards scroll horizontally; unselected cards are alpha 0.4
+// (no extra selected outline). This is our own illustration, drawn in Compose.
 @Composable
-private fun PageModePage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
-    ReaderSubpage(tone, "翻页方式", onBack) {
-        OptionGrid(pageModes, style.pageMode, tone) { onStyle(style.copy(pageMode = it)) }
-        Spacer(Modifier.height(12.dp))
-        Text("仿真翻页 = MIT GoogleCurl 波浪网格（当前 420ms）；左右覆盖、上下滑动、平移翻页为 280ms；无动效立即切换。可在设置主子页调 5 种效果。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("点按热区：中间开合菜单；最左/最右边缘切上/下一章；其余左右区翻页。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+private fun PageModeSheet(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onDismiss: () -> Unit) {
+    val selected = style.pageMode.coerceIn(0, pageModes.lastIndex)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss),
+        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                .background(tone.bg)
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) { ReaderGlyphIcon(ReaderGlyph.ChevronDown, tone.fg, Modifier.size(22.dp)) }
+                Text(
+                    "选择翻页方式", color = tone.fg, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.size(44.dp))
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                pageModes.forEachIndexed { index, label ->
+                    val isSelected = index == selected
+                    Column(
+                        Modifier.width(69.dp)
+                            .graphicsLayer { alpha = if (isSelected) 1f else 0.4f }
+                            .clickable { onStyle(style.copy(pageMode = index)) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        PageModeThumb(index, tone, Modifier.width(66.dp).height(88.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text(label, color = tone.fg, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageModeThumb(mode: Int, tone: ReadingTone, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val ink = tone.fg
+        val accent = tone.accent
+        val corner = 4.dp.toPx()
+        val line = 1.dp.toPx()
+        val stroke = 1.7.dp.toPx()
+
+        fun arrow(from: Offset, to: Offset) {
+            val dx = to.x - from.x
+            val dy = to.y - from.y
+            val len = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+            val ux = dx / len
+            val uy = dy / len
+            drawLine(accent, from, to, strokeWidth = stroke, cap = StrokeCap.Round)
+            val head = stroke * 2.4f
+            val bx = to.x - ux * head
+            val by = to.y - uy * head
+            drawLine(accent, to, Offset(bx - uy * head * 0.65f, by + ux * head * 0.65f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(accent, to, Offset(bx + uy * head * 0.65f, by - ux * head * 0.65f), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+
+        // A second sheet behind gives cover/translate a two-page feel.
+        if (mode == 1 || mode == 4) {
+            drawRoundRect(
+                color = ink.copy(alpha = 0.06f),
+                topLeft = Offset(w * 0.22f, h * 0.04f), size = Size(w * 0.68f, h * 0.84f),
+                cornerRadius = CornerRadius(corner * 1.2f, corner * 1.2f),
+            )
+        }
+        val left = w * 0.08f
+        val top = h * 0.055f
+        val pageW = w * 0.74f
+        val pageH = h * 0.80f
+        drawRoundRect(
+            color = ink.copy(alpha = 0.045f),
+            topLeft = Offset(left, top), size = Size(pageW, pageH),
+            cornerRadius = CornerRadius(corner, corner),
+        )
+        drawRoundRect(
+            color = ink.copy(alpha = 0.50f),
+            topLeft = Offset(left, top), size = Size(pageW, pageH),
+            cornerRadius = CornerRadius(corner, corner),
+            style = Stroke(width = line),
+        )
+        // three text bars
+        for (i in 0 until 3) {
+            val barW = pageW * (if (i == 1) 0.56f else 0.62f)
+            drawRoundRect(
+                color = ink.copy(alpha = 0.28f),
+                topLeft = Offset(left + pageW * 0.13f, top + pageH * (0.13f + i * 0.11f)),
+                size = Size(barW, h * 0.022f),
+                cornerRadius = CornerRadius(h * 0.011f, h * 0.011f),
+            )
+        }
+        val by = top + pageH - h * 0.10f
+        when (mode) {
+            0 -> {
+                // curled corner + a left arrow
+                val fold = w * 0.24f
+                val p = Path().apply {
+                    moveTo(left + pageW - fold, top + pageH)
+                    lineTo(left + pageW, top + pageH - fold)
+                    lineTo(left + pageW, top + pageH)
+                    close()
+                }
+                drawPath(p, color = accent.copy(alpha = 0.30f))
+                drawPath(p, color = accent.copy(alpha = 0.9f), style = Stroke(width = line))
+                arrow(Offset(left + pageW * 0.30f, by), Offset(left + pageW * 0.06f, by))
+            }
+            1 -> arrow(Offset(left + pageW * 0.92f, by), Offset(left + pageW * 0.43f, by))
+            2 -> {
+                val x = left + pageW * 0.20f
+                arrow(Offset(x, top + pageH * 0.84f), Offset(x, top + pageH * 0.62f))
+                arrow(Offset(x + w * 0.11f, top + pageH * 0.62f), Offset(x + w * 0.11f, top + pageH * 0.84f))
+            }
+            4 -> {
+                arrow(Offset(left + pageW * 0.92f, by), Offset(left + pageW * 0.52f, by))
+                arrow(Offset(left + pageW * 0.10f, by), Offset(left + pageW * 0.50f, by))
+            }
+        }
     }
 }
 
 @Composable
 private fun MoreBackgroundsPage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
-    ReaderSubpage(tone, "阅读背景", onBack) {
-        Text("选择阅读底色", color = tone.secondary, fontSize = 12.sp)
+    val ratio = contrastRatio(tone.fg, tone.bg)
+    val isCustom = style.customBg != 0L || style.customFg != 0L
+    ReaderSubpage(tone, "更多背景", onBack) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (isCustom) "自选配色 · 即时生效" else "纸白（默认）", color = tone.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("字 ${hexRgb(tone.fg)} · 底 ${hexRgb(tone.bg)}", color = tone.tertiary, fontSize = 10.5.sp)
+            }
+            Text("恢复纸白", color = tone.accentText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onStyle(style.copy(tone = 0, customBg = 0L, customFg = 0L)) }.padding(horizontal = 10.dp, vertical = 8.dp))
+        }
         Spacer(Modifier.height(8.dp))
-        ToneRow(style.tone, tone) { onStyle(style.copy(tone = it)) }
-        Spacer(Modifier.height(12.dp))
-        Text("当前提供 5 套已审过的主题（纸白 / 暖黄 / 青绿 / 深灰 / 纯黑）；掌阅式 28 色自定义色盘与上传背景图尚未实现。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+        Text(
+            "字/底对比度 " + "%.1f".format(ratio) + " : 1" + when {
+                ratio < 3f -> " · 太低，文字难读"
+                ratio < 4.5f -> " · 偏低，建议换色"
+                else -> " · 清晰"
+            },
+            color = if (ratio < 4.5f) tone.accentText else tone.tertiary,
+            fontSize = 11.sp, lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("字体颜色", color = tone.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("掌阅 19 色", color = tone.tertiary, fontSize = 10.5.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        IReaderSwatchGrid(ireaderFontColors, style.customFg, tone) { color ->
+            onStyle(style.copy(tone = 0, customFg = color))
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("背景颜色", color = tone.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text("掌阅 19 色", color = tone.tertiary, fontSize = 10.5.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        IReaderSwatchGrid(ireaderBgColors, style.customBg, tone) { color ->
+            val bg = Color(color)
+            onStyle(style.copy(tone = 0, customBg = color, customFg = if (style.customFg == 0L) defaultInkFor(bg) else style.customFg))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "色值来自掌阅 8.7.5.2 APK：array/custom_color_font_array 与 custom_color_bg_array，各 19 色，按 APK 原顺序。选背景时会先自动配一个清晰的内置字色，之后可再点字体颜色；可随时恢复纸白。上传背景图 / 自定义取色器本轮未做。",
+            color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp,
+        )
     }
+}
+
+@Composable
+private fun IReaderSwatchGrid(colors: LongArray, selected: Long, tone: ReadingTone, onPick: (Long) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        colors.toList().chunked(7).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                row.forEach { argb ->
+                    val swatch = Color(argb)
+                    val isSelected = selected == argb
+                    val checkInk = if (relativeLuminance(swatch) < 0.45f) Color(0xFFFFFAFA) else Color(0xFF111111)
+                    Box(
+                        Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(swatch)
+                            .border(if (isSelected) 2.dp else 1.dp, if (isSelected) tone.fg else tone.line, RoundedCornerShape(50))
+                            .clickable { onPick(argb) },
+                        contentAlignment = Alignment.Center,
+                    ) { if (isSelected) Text("✓", color = checkInk, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                }
+                if (row.size < 7) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private fun hexRgb(color: Color): String {
+    val argb = color.toArgb()
+    return "#%02X%02X%02X".format((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF)
 }
 
 @Composable
@@ -1797,6 +2099,11 @@ private fun MoreSettingsPage(style: BookStyle, tone: ReadingTone, onStyle: (Book
         SegmentedRow(listOf("隐藏", "显示"), if (style.showSystemStatusBar) 1 else 0, tone) { onStyle(style.copy(showSystemStatusBar = it == 1)) }
         Spacer(Modifier.height(6.dp))
         Text("开启为沉浸式状态栏：透明叠在书页上，图标随主题变亮/变暗；关闭时连手势条一起隐藏。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+        Spacer(Modifier.height(16.dp))
+        SettingLabel("书边效果", tone)
+        SegmentedRow(listOf("关闭", "开启"), if (style.showPageEdges) 1 else 0, tone) { onStyle(style.copy(showPageEdges = it == 1)) }
+        Spacer(Modifier.height(6.dp))
+        Text("掌阅同款纸页边缘：左内阴影、上下淡影、右侧叠页条。全屏阅读时贴到屏幕最上/最下；按当前底色自适应，深色底上较淡。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("恢复默认", color = tone.secondary, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onStyle(BookStyle()) }.padding(horizontal = 10.dp, vertical = 7.dp))
@@ -2102,6 +2409,14 @@ private fun PageCurlShade(direction: Int, progress: () -> Float, pageWidth: Floa
     }
 }
 
+private var readerPaperBitmapCache: Bitmap? = null
+
+private fun readerPaperBitmap(context: android.content.Context): Bitmap? {
+    readerPaperBitmapCache?.let { return it }
+    return runCatching { BitmapFactory.decodeResource(context.applicationContext.resources, R.drawable.reader_paper_grain) }
+        .getOrNull()?.also { readerPaperBitmapCache = it }
+}
+
 private fun renderPageBitmap(
     page: ReaderPage?,
     style: BookStyle,
@@ -2113,7 +2428,13 @@ private fun renderPageBitmap(
 ): Bitmap {
     val bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
-    canvas.drawColor(tone.bg.toArgb())
+    if (tone.texture != 0) {
+        val paper = readerPaperBitmap(context)
+        if (paper != null) canvas.drawBitmap(paper, null, android.graphics.Rect(0, 0, width.coerceAtLeast(1), height.coerceAtLeast(1)), null)
+        else canvas.drawColor(tone.bg.toArgb())
+    } else {
+        canvas.drawColor(tone.bg.toArgb())
+    }
     if (page == null) return bitmap
     val typeface = when (style.fontFamily) {
         0 -> ResourcesCompat.getFont(context, R.font.lxgw_wenkai_lite_regular) ?: Typeface.DEFAULT
@@ -2170,21 +2491,25 @@ private val paperTopEdge = longArrayOf(
 )
 
 @Composable
-private fun ReaderPaperEdges(modifier: Modifier = Modifier) {
+private fun ReaderPaperEdges(modifier: Modifier = Modifier, extendTop: Float = 0f, extendBottom: Float = 0f) {
     Canvas(modifier) {
         val s = size.width / 1080f
-        val leftW = paperLeftEdge.size * s
         val rightW = paperRightEdge.size * s
-        val topH = paperTopEdge.size * s
+        val topY = -extendTop
+        val bottomY = size.height + extendBottom
+        val totalH = (bottomY - topY).coerceAtLeast(0f)
+        // The measured RGB values were sampled over the #F6F5F3 paper; convert them to a
+        // darkening alpha so the same page-edge texture follows the chosen background.
         for (i in paperLeftEdge.indices) {
-            drawRect(Color(paperLeftEdge[i]), topLeft = Offset(i * s, 0f), size = Size(s, size.height))
+            drawRect(Color.Black.copy(alpha = edgeDarkAlpha(paperLeftEdge[i])), topLeft = Offset(i * s, topY), size = Size(s, totalH))
         }
         for (i in paperRightEdge.indices) {
-            drawRect(Color(paperRightEdge[i]), topLeft = Offset(size.width - rightW + i * s, 0f), size = Size(s, size.height))
+            drawRect(Color.Black.copy(alpha = edgeDarkAlpha(paperRightEdge[i])), topLeft = Offset(size.width - rightW + i * s, topY), size = Size(s, totalH))
         }
         for (i in paperTopEdge.indices) {
-            drawRect(Color(paperTopEdge[i]), topLeft = Offset(0f, i * s), size = Size(size.width, s))
-            drawRect(Color(paperTopEdge[i]), topLeft = Offset(0f, size.height - (i + 1) * s), size = Size(size.width, s))
+            val c = Color.Black.copy(alpha = edgeDarkAlpha(paperTopEdge[i]))
+            drawRect(c, topLeft = Offset(0f, topY + i * s), size = Size(size.width, s))
+            drawRect(c, topLeft = Offset(0f, bottomY - (i + 1) * s), size = Size(size.width, s))
         }
     }
 }
@@ -2192,25 +2517,35 @@ private fun ReaderPaperEdges(modifier: Modifier = Modifier) {
 @Composable
 private fun PageContent(page: ReaderPage?, style: BookStyle, tone: ReadingTone, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    Column(
-        modifier.fillMaxSize().background(tone.bg)
-            .padding(horizontal = style.marginHorizontalDp.dp)
-            .padding(top = style.marginTopDp.dp, bottom = style.marginBottomDp.dp)
-    ) {
-        page?.lines?.forEachIndexed { index, line ->
-            if (index > 0 && line.gapBeforePx > 0) {
-                Spacer(Modifier.height(with(density) { line.gapBeforePx.toDp() }))
-            }
-            val lineStyle = lineStyleFor(line.kind, style, tone)
-            Box(Modifier.fillMaxWidth().height(with(density) { line.heightPx.toDp() })) {
-                Text(
-                    text = line.text,
-                    style = lineStyle,
-                    lineHeight = lineStyle.lineHeight,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                )
+    Box(modifier.fillMaxSize().background(tone.bg)) {
+        if (tone.texture != 0) {
+            Image(
+                painter = painterResource(R.drawable.reader_paper_grain),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize()
+                .padding(horizontal = style.marginHorizontalDp.dp)
+                .padding(top = style.marginTopDp.dp, bottom = style.marginBottomDp.dp)
+        ) {
+            page?.lines?.forEachIndexed { index, line ->
+                if (index > 0 && line.gapBeforePx > 0) {
+                    Spacer(Modifier.height(with(density) { line.gapBeforePx.toDp() }))
+                }
+                val lineStyle = lineStyleFor(line.kind, style, tone)
+                Box(Modifier.fillMaxWidth().height(with(density) { line.heightPx.toDp() })) {
+                    Text(
+                        text = line.text,
+                        style = lineStyle,
+                        lineHeight = lineStyle.lineHeight,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
             }
         }
     }

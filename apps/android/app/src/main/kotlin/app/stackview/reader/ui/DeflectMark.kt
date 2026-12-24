@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 /**
  * StackView platform mark — 01 DEFLECT / 偏转, on the shared 256-unit grid.
@@ -17,19 +17,36 @@ import androidx.compose.ui.graphics.drawscope.rotate
  * carries no media-specific symbol; the same shape can sit beside novels,
  * comics, audio or video.
  */
+/**
+ * StackView mark — 「出格 OUT OF FRAME」 (original draft, 2026-12-24).
+ *
+ * An ink view-frame; the next layer (orange) has slipped out of it and the amber echo
+ * trails one step behind. It is a new original abstract mark: no iReader logo/asset is
+ * copied. Draft status: pending final product-owner sign-off.
+ */
 @Composable
-fun DeflectMark(modifier: Modifier = Modifier, dark: Boolean = false) {
+fun StackViewMark(modifier: Modifier = Modifier, dark: Boolean = false) {
     Canvas(modifier) {
         val s = size.width / 256f
-        val seat = if (dark) Color(0xFFFBF8F2) else Color(0xFF191C19)
-        val slot = if (dark) Color(0xFF2B2E29) else Color(0xFFE7DFD0)
-        drawRoundRect(seat, Offset(38f * s, 32f * s), Size(112f * s, 112f * s), CornerRadius(26f * s, 26f * s))
-        drawRoundRect(slot, Offset(134f * s, 106f * s), Size(84f * s, 84f * s), CornerRadius(24f * s, 24f * s))
-        rotate(45f, Offset(196f * s, 182f * s)) {
-            drawRoundRect(Color(0xFFEBA24E), Offset(156f * s, 142f * s), Size(80f * s, 80f * s), CornerRadius(18f * s, 18f * s))
-        }
-        rotate(45f, Offset(184f * s, 170f * s)) {
-            drawRoundRect(Color(0xFFD95C36), Offset(142f * s, 128f * s), Size(84f * s, 84f * s), CornerRadius(20f * s, 20f * s))
-        }
+        val ink = if (dark) Color(0xFFFBF8F2) else Color(0xFF191C19)
+        drawRoundRect(
+            color = ink,
+            topLeft = Offset(39f * s, 39f * s),
+            size = Size(154f * s, 154f * s),
+            cornerRadius = CornerRadius(37f * s, 37f * s),
+            style = Stroke(width = 17f * s),
+        )
+        drawRoundRect(
+            color = Color(0xFFEBA24E),
+            topLeft = Offset(119f * s, 119f * s),
+            size = Size(78f * s, 78f * s),
+            cornerRadius = CornerRadius(19f * s, 19f * s),
+        )
+        drawRoundRect(
+            color = Color(0xFFD95C36),
+            topLeft = Offset(107f * s, 107f * s),
+            size = Size(79f * s, 79f * s),
+            cornerRadius = CornerRadius(20f * s, 20f * s),
+        )
     }
 }

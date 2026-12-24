@@ -115,7 +115,7 @@
 
 ## 11. 下一步（未做）
 
-- 持久化进度与设置/书签；全书页码后台计算（长书）；仿真翻页下一步按 page-turn-references 做 legado 式贝塞尔卷页（如需 GPL 之外，独立重写）；笔记/划线、掌阅式 28 色背景与上传；文本选择；无障碍实测；Windows 端同步。
+- 持久化进度与设置/书签；全书页码后台计算（长书）；仿真翻页下一步按 page-turn-references 做 legado 式贝塞尔卷页（如需 GPL 之外，独立重写）；笔记/划线、上传背景图 / 任意取色器（19+19 内置色已在第七轮实现）；文本选择；无障碍实测；Windows 端同步。
 
 ## 12. 第五轮（2026-12-24 21:30 后）：用户反馈后——旧漫画 UI、内联面板、护眼悬浮滤镜
 
@@ -157,7 +157,7 @@
 
 ### 12.5 仍未做 / 风险
 - 没有实测帧率数据来量化“顺滑”；这轮做了结构性的内联面板+动画+去弹窗，但滑动/滚动/大书切章的实际帧时间还需 `gfxinfo`/Perfetto 量化。三 tab 切换的 140ms 淡切是体感修复，不等于性能根因修复。
-- 自动阅读仍无；更多背景只有 5 主题（无 28 色/上传）；笔记/划线无；系统亮度只读一次；悬浮窗权限被拒绝时开关保持关闭；部分设备可能限制后台/悬浮窗。
+- 自动阅读仍无；更多背景在第七轮已为 19+19 色（无上传 / 取色器）；笔记/划线无；系统亮度只读一次；悬浮窗权限被拒绝时开关保持关闭；部分设备可能限制后台/悬浮窗。
 - 旧 modal sheet 函数未清理（dead code），下轮可删；不持久化。
 
 ## 13. 第六轮（2026-12-24 22:00 后）：静态结论色值、纸页边缘、跟手翻页与更丰满的动效
@@ -181,3 +181,70 @@
 - Windows（windows-sync）：白底 M1 封面网格、继续读卡、分页阅读、chrome、目录、亮度循环、夜间、字号循环、键盘/滚轮、分层 Esc；`cargo build --release --offline` 通过并重拍 3 张截图。**部分对齐**：无 TXT、书签/搜索、护眼、编辑级设置、真正的章内分页、翻页动画、持久化；书源/设置导航是视觉占位。窗口 token `PAPER` 暂为 #F7F7F7 占位（可换最终值）。
 - 产品定位改回 **漫画 + 小说** 双内容：书架/外壳共用 M1 封面语言，Text/Image 两轨源管理独立；**漫画阅读器（真实图源加载）未完成**，列回主线，不假称完成。设计规范多份文件已由 design-docs-sync 加第五轮附录与本轮 §11 色值/边缘/手势补丁。
 - 文档：[round5-design-sync](round5-design-sync.md) · [ireader-background-static-analysis](../research/ireader-background-static-analysis.md) · [texture samples](../research/ireader-texture-samples/) · [阅读工效学](../research/reading-ergonomics.md)。
+---
+
+## 14. 第七轮（2026-12-24 22:20–22:55）：更多背景 19+19、羊皮纸、书边、五选翻页与 200/300ms 动效
+
+> 状态：Android 工作区改动（未提交）；本轮只动阅读面 / 菜单 / 背景 / 标记。Windows **仍是第六轮、未改**；README、截图由 lead 处理。
+> 证据：[ireader-pageturn-static-analysis.md](../research/ireader-pageturn-static-analysis.md) · [ireader-ui-motion-static-analysis.md](../research/ireader-ui-motion-static-analysis.md) · [ireader-app-surface-alignment.md](../research/ireader-app-surface-alignment.md) · [ireader-background-static-analysis.md §9](../research/ireader-background-static-analysis.md)。设计规范以 [round5-design-sync.md](round5-design-sync.md) §12 为准；这里记录实现锚点、验证与缺口。
+
+### 14.1 「更多背景」：两排独立 19 色（不是 14 / 28）
+
+- APK 静态：`array/custom_color_font_array`（19）与 `array/custom_color_bg_array`（19）——**两个独立调色板**；截图只露部分行，不是 14 色；旧文档 28 色也是错的。
+- 实现 `MoreBackgroundsPage`（仍是全屏 `ReaderSubpage`，标题「更多背景」）：两个 7 列圆形色点网格（32dp），分别标「字体颜色」「背景颜色」与「掌阅 19 色」，按 APK 原顺序。
+- 选背景：`customBg=色值`、`tone=0`；**若尚未选过字色（`customFg=0`）**，用 `defaultInkFor(bg)` 从 19 个内置字色里选对比度最高的一色。选字色只改 `customFg`；未选背景仍用纸白底。
+- 页面顶部实时「字/底对比度 x.x : 1」：`<3`「太低，文字难读」、`<4.5`「偏低，建议换色」、否则「清晰」。
+- 「恢复纸白」= `tone=0, customBg=0, customFg=0`。快捷 5 预设与夜间按钮都会清空自选（自选态 5 个预设不再显示选中）；自选 tone 名「自选」，secondary/tertiary/line/selected 由字色 alpha 派生。
+- **未做**：上传背景图、自定义取色器。19+19 与自选值目前只在内存。
+
+### 14.2 快捷预设：纸白 / 羊皮纸 / 米灰 / 护眼绿 / 夜墨
+
+| 预设 | 依据 | 形式 |
+|---|---|---|
+| 纸白 `#F6F5F3` | theme_bg2 | 平色；默认 |
+| 羊皮纸 | 用户截图 paper.jpg 类：均值≈232.5 / 216.2 / 182.5，σ≈4.5–5.0 | **textured** |
+| 米灰 `#E6DED5` | theme_bg1 | 平色 |
+| 护眼绿 `#CCDBBF` | theme_bg_huyan | 平色主题；**不是护眼滤镜** |
+| 夜墨 `#393435` | theme_bg3 | 深色预设 |
+
+- 旧 暖黄 / 青绿 / 深灰 / 纯黑 已不在快捷 5 色点。**纯黑仍可经「更多背景 → 背景颜色 #000000」到达**；**夜间按钮 = 纸白 ↔ 夜墨**（tone 4），不再说“夜间=纯黑”。
+- 羊皮纸纹理：`readingTones` 的 texture 标记；自生成 `res/drawable-nodpi/reader_paper_grain.jpg`（1080×2340，实测均值≈231.7 / 215.7 / 182.1，σ≈4.8 / 4.5 / 4.8；**没有用 iReader 的 paper.jpg**）。`PageContent` 与仿真翻页离屏 bitmap 都叠该纹理（`renderPageBitmap` / `PageContent`），翻页中不丢。
+- 注意：**只有默认纸白是纯色无 grain**；羊皮纸本身是纹理。不要写「掌阅全部主题都是纯色」。
+
+### 14.3 书边效果：开关 + 自适应 + 全幅贴边
+
+- `BookStyle.showPageEdges: Boolean = true`；「更多设置」新增**书边效果** 关闭 / 开启。`ReaderPaperEdges` 只在 `showPageEdges && !anySubpage` 时画（打开子页无边缘）。
+- 自适应当前底：把实测 RGB 换算为相对纸白的压暗 α → `Color.Black.copy(alpha)` 叠加；浅 / 自选浅底获得同比例边缘，深色底更淡 / 几不可见；不再只限纸白主题。
+- Chrome 收起时：edge Canvas 向上延伸 `safeTopInsetPx`、向下延伸 `safeBottomInsetPx`（`extendTop/extendBottom`），顶部淡影从物理 y=0 开始、底部到屏幕最后一行；chrome 展开时不延伸（由上下栏覆盖）。
+- MuMu 1080×1920 验证：默认纸白 + 开 + chrome 收起，y=0 中央 `#DFDEDC`，y=3≈`#E3E2E0` … y=15≈`#F4F3F1`，y=18=`#F6F5F3`；关闭后 y=0 / x=0 回到 `#F6F5F3`；系统状态栏开时 y=0 仍 `#DFDEDC`。
+
+### 14.4 翻页：主列表五选 + 底部 `PageModeSheet`
+
+- `pageModes = 仿真翻页 / 左右覆盖 / 上下滑动 / 无动效 / 平移翻页`（iReader 顺序）。上轮额外 3 个（淡入淡出 / 3D 翻转 / 缩放切换）**已隐藏、不可达**，不是 iReader。
+- 「选择翻页方式」从全屏 `ReaderSubpage` 改为 **底部 overlay**：25% scrim（点空白或向下图标关闭），底部 18dp 圆角面板；48dp 头、居中 16sp 标题「选择翻页方式」、44dp 关闭（ChevronDown）+ 1dp 分隔；横向滚动 69dp 宽卡（间距 14dp、左右 16/20dp），每张 66×88dp **Compose 自绘缩略图**（`PageModeThumb`）+ 12sp 标签；**选中 alpha 1.0，其余 0.4；无额外选中描边 / 勾**；360dp 下第 5 张在右边被裁出、可横滑。selected 语义仍需可读。
+- 回退仍由 `showPageModes` 的 `anySubpage` BackHandler 处理（关 overlay → 父 panel）；父 chrome 状态保留。不引入 Ripple / 缩放 / 触感。
+- **iReader 静态事实**：五种模式都是 native（`libUiControl.so` 的 `PageTurnView` JNI），Java 只壳 / 配置 / 事件；没找到可靠时长、曲线、阈值、阴影参数。**我们自己的**：仿真 420ms + MIT `PageCurlWaveRenderer`（非 iReader 几何）、其他 280ms、跟手拖动 / 松手 ≥18%、跨章动画。**这些不是掌阅数值**。
+- **未对齐的语义**：iReader「上下滑动」切 `readMode`（中置信度：可能连续纵向滚动）；我们仍是纵向整页滑动。不要声称五感同款。
+
+### 14.5 动效：chrome 200ms、内部换内容 300ms（覆盖 §12/§13 的 140–180ms）
+
+- 顶栏 chrome：`AnimatedVisibility` 200ms 从上方滑入 + fade（decelerate ≈ LinearOutSlowIn）；退出 200ms 反向。**48dp、icon-only**：仅 back + more；标题 / 作者副标不再显示。
+- 底栏 chrome：整块 200ms（`slideInVertically { it }` + fade，FastOutSlowIn 近似 accelerate-decelerate；退出 200ms 反向）。四入口行固定，不随内容高度移动。
+- 内部 Center / Brightness / Quick 切换：`AnimatedContent` 300ms `fadeIn(initialAlpha=0.3)` + `fadeOut`，并 `animateContentSize(tween(300))` 做高度 + alpha 近似；iReader 是两个 ValueAnimator，本实现**不保证逐像素相同**，只作为近似。
+- 范围：本轮只改阅读 chrome / 内部面板；底部三 tab 的 140ms 淡切未在此改动中重定；翻页 420/280/0ms 独立。reduce-motion 仍要求 0ms（原型尚未接，验收补）。
+
+### 14.6 图标与草稿标记
+
+- 新增 `ReaderGlyphs.kt` 原创 Compose 线稿族：`Menu / Sun / Moon / Gear / ChevronDown`；底栏四入口与翻页方式关闭箭头使用它，替换 `☰ ☀ ☾ ⚙` 文字 / emoji 与亮度 `☀/☼`。**不是 iReader 资产**。
+- 旧「偏转 DEFLECT」被用户质疑，app header + launcher foreground 换为**原创草稿「出格 OUT OF FRAME」**：实现 `StackViewMark`（文件仍是 `DeflectMark.kt`）；256 网格，墨色圆角画框 154u / 描边 17；橙方块 79u @ (107,107)；琥珀回声 78u @ (119,119)。**草稿，待用户签核**；未复制 iReader logo / 商标。品牌文档 / 新品牌文档由 lead 另行处理。
+
+### 14.7 未做 / 下一轮（不得写成已对齐）
+
+- 本轮只做 Android 阅读面 / 菜单 / 背景 / 标记；**app 壳层整体对齐未做**（P0，见 [ireader-app-surface-alignment.md](../research/ireader-app-surface-alignment.md)）：设置 tab 仍是构建日志（应改「我的」30sp 头 + 16sp 平铺行），书源仍是两张研究卡（应改真实管理列表），书架首屏品牌 / 眉题 / 口号 / 状态胶囊过重且仍有「长篇小说阅读器」旧副标，底栏仍是灰胶囊 + 单色 22dp 图标 / 文字字形（应 24dp / 实心选中 / 第三 tab「我的」/ ≥48dp / navigationBarsPadding），**空书架 `books.first()` 会 crash**。
+- 上传背景图 / 取色器未做；持久化未做；Windows 仍第六轮（未改）；真实漫画阅读器 / 图源加载仍未完成；README / 截图由 lead 收口。
+
+### 14.8 本轮验证 / 证据边界
+
+- 静态来源见上述报告（APK 8.7.5.2；截图包名与 APK 不同，不能证明同一构建）。
+- 书边 MuMu 1080×1920 像素锚点见 §14.3；其余为工作区代码 / lead 汇总的实现事实；本文件不新声称真机帧率、对比度重算或读屏回归。
+- 工作区改动尚未提交；截图与 README 未由本文件修改。

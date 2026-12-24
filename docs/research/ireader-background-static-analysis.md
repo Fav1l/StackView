@@ -11,6 +11,8 @@
 4. **UI 白 = `#F7F7F7`**（顶部栏、底部栏、背景选择面板都是这个值，不是 `#FFFFFF`，也不等于纸色 `#F6F5F3`）。分隔线 `#E5E5E4`；滑杆 `#E1E1E1` / `#EBEBEB`；菜单次级字 `#7D7C7B`、三级 `#B5B5B5`。
 5. 带颗粒的纸纹图确实存在于 APK（`assets/bg2.png` 158×144 暖灰粒纹 σ≈2.1；`assets/bgfine.png` 80×80 细竖条；`assets/paper.jpg` 1080×1920 做旧黄纸），但**都是可选/旧主题资产，不在默认主题的配置里**；默认页面上也量不到它们。做「有纹理」的第二个主题时再用；**默认浅色不该加噪点**。
 
+> **补记（2026-12-24 22:35，lead，用户纠正后）**：以上 1–5 只回答「默认主题」。用户指出「更多背景」里还有很多内置颜色后，重新查 `resources.arsc` 找到 `array/custom_color_font_array` 与 `array/custom_color_bg_array`，**各 19 色**（不是截图可见的 14 色，也不是 5 个预设）。默认主题结论仍然成立，但「掌阅自带很多背景」的完整答案是这 19+19 色盘，见 §9。
+
 ---
 
 ## 1. 方法与证据边界
@@ -287,3 +289,67 @@ python -c "import zipfile,xml.etree.ElementTree as ET; z=zipfile.ZipFile(apk); .
 ### 变更记录
 
 - 2026-12-24：首次静态分析；默认主题 = theme_bg2（#F6F5F3/#3A3938，无背景图），「质感」= 四边页边阴影/纸叠边（非颗粒）；UI 白 = #F7F7F7。仅研究，无代码变更。
+
+---
+
+## 9. 「更多背景」19+19 内置色盘（2026-12-24 22:35 补记）
+
+### 9.1 证据：两条资源数组，size 都是 19
+
+`aapt2 dump resources`（`E:\tools\scratch\zhangyue-resources.txt`，559 行附近）：
+
+```
+resource 0x7f030027 array/custom_color_font_array
+  () (array) size=19
+    [0xff374234, 0xff44393a, 0xff454039, 0xff484848, 0xff212936, 0xff271010, 0xff000000, 0xfffffafa,
+     0xffe2dbd2, 0xffd9c7c2, 0xffdcdfce, 0xffd0dfd1, 0xffb8d2cf, 0xffc0c0c0, 0xff8c8c8c, 0xff666666,
+     0xff5f5353, 0xff3d4e4e, 0xff1f4353]
+resource 0x7f030026 array/custom_color_bg_array
+  () (array) size=19
+    [0xff816768, 0xff7c7364, 0xff5e5e5e, 0xff20321a, 0xff333333, 0xff321010, 0xff000000, 0xfffffafa,
+     0xffc0c0c0, 0xffdbd1c5, 0xffc5bbae, 0xffcacbbb, 0xffbacabd, 0xffb5ba9a, 0xffb69b94, 0xff688080,
+     0xff6b7d65, 0xff596476, 0xff001623]
+```
+
+- 用户实机截图（2026-12-24 22:05 / 22:15 的「更多背景」「选择翻页方式」）只截到了可见行，所以看起来像 14 色；**资源表写的是 19**。用户纠正后按 19 全量实现。
+- 这是**两排独立的可选调色板**：字体颜色 19 选 1、背景颜色 19 选 1。不是 5 个主题，也不是一对对绑定的 19 个主题。默认主题仍是 `#F6F5F3 / #3A3938`（不在 19+19 数组里）。
+- 本轮没有找到/实现“上传背景图”或取色器；只落 APK 里能读到的两组内置色。
+- 证据边界与 §1 相同：APK 包名 `com.chaozh.iReaderFree`；用户截图包名 `com.XuanJunly.iReader`。色值与两轮截图可见色一致，但“截图 App 与 APK 完全同一构建”仍未被证明。
+
+### 9.2 StackView 落地（Android）
+
+| 项 | 实现 |
+|---|---|
+| 色盘 | `ireaderFontColors` / `ireaderBgColors`（各 19 个 Long，APK 原顺序）→ 「更多背景」页两排 7 列圆形色点 |
+| 默认 | `tone=0` + `customBg=0` + `customFg=0` → 仍是纸白 `#F6F5F3 / #3A3938`，边缘按原实测 |
+| 选背景 | `customBg=色值`；若用户尚未选过字色，自动从 19 个字体色中取与该底对比度最高的一色并高亮 |
+| 选字色 | 只改 `customFg`（没选背景则继续用纸白底）；页面即时预览 |
+| 对比度 | 页面实时显示 `字/底对比度 x.x : 1`；< 4.5 提示“偏低，建议换色”，< 3 提示“太低” |
+| 预设 | 快捷设置的 5 个主题色点仍是预设；点任一预设会清空自选字/底色。夜间按钮同样先清自选 |
+| 恢复 | 「恢复纸白」= `tone=0, customBg=0, customFg=0` |
+| 辅助色 | 自选态下 secondary/tertiary/line/selected 由字色按 alpha 派生；强调色按底色明暗切到可读的橙/亮橙 |
+| 未做 | 上传背景图、任意取色器；文字颜色/背景色不写入磁盘（沿用本原型的内存状态） |
+
+### 9.3 书边效果：个性化开关 + 全幅贴边
+
+- **开关**：`BookStyle.showPageEdges: Boolean = true`（默认开启）。UI 在「更多设置」→「书边效果」`关闭 / 开启` 分段控件；不是常驻。
+- **全幅**：阅读页 root 仍用 `windowInsetsPadding(safeDrawing)` 保证正文/菜单在安全区；`ReaderPaperEdges` 的 Canvas 以 `extendTop = 顶部 safe inset`、`extendBottom = 底部 inset` 画出边界，因此**全屏阅读（chrome 收起）时顶部淡影从 y=0 开始、底部到屏幕最后一行**。chrome 展开时使用 0 延伸，边缘被上下菜单栏覆盖（不出现“菜单上方悬着一条阴影”）。
+- **自适应**：边值从截图实测 RGB 换算为“相对 #F6F5F3 的压暗 α”（`edgeDarkAlpha`），再以 `Color.Black.copy(alpha=…)` 叠加到当前底色：纸白上逐列结果与实测一致；其他自选浅色底获得同比例边缘；深色底上会较淡/不可见。
+- **验收锚点（MuMu 1080×1920，Android 15，480dpi）**：
+  - 默认纸白 + 边缘开 + chrome 收起：y=0 中央 = `#DFDEDC`，y=3 ≈ `#E3E2E0` … y=15 ≈ `#F4F3F1`，y=18 = `#F6F5F3`；x=0,y=0 为左侧阴影（与最上边叠合）；最底一行也是阴影色。
+  - 关闭开关：y=0 和 x=0 均回到 `#F6F5F3`，整页无边缘条。
+  - 自选深色：如 bg=`#816768`，像素逐值等于 `(129,103,104)`；自动字色 `#FFFAFA`，对比度 5.0:1。
+  - 自选字 `#D9C7C2` + `#816768` 底：对比度 3.8:1，页面提示“偏低，建议换色”。
+- 相关 UI 文案/标签用的 hex 来自 `Color.toArgb()`，避免浮点通道显示 ±1。
+
+### 9.4 复现命令
+
+```powershell
+aapt2 dump resources 'C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk' > E:\tools\scratch\zhangyue-resources.txt
+Select-String -Path E:\tools\scratch\zhangyue-resources.txt -Pattern 'custom_color_(bg|font)_array'
+# 然后在 559 行附近读 size=19 的两条数组
+```
+
+### 变更记录（补）
+
+- 2026-12-24 22:35：补 §9 —— 「更多背景」19+19 色盘资源证据、自选落地方案、书边开关与全幅贴边验收。

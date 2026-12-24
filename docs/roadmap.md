@@ -41,7 +41,15 @@
   - Windows 部分对齐：白底 M1 封面书架、继续读、分页 chrome、目录/亮度/夜间/字号/键盘；未接 TXT/书签/搜索/护眼/子页/动画/持久化。
   - 产品定位改为 **漫画 + 小说**；真实漫画阅读器/图源加载仍是缺口（列回主线）。设计规范多份已同步（round5-design-sync §11 + round6 补丁）。
 
-**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、**真实漫画阅读器/图源加载**、笔记/划线、掌阅式 28 色背景/上传、自动阅读/听书、真正的 charOffset 续读；见 ADR-0002 §3。
+- **第七轮迭代（2026-12-24 22:20–22:55，Android 阅读面对齐；工作区未提交）**：
+  - 「更多背景」= 字体 19 + 背景 19 **两个独立色盘**（APK `custom_color_font_array` / `custom_color_bg_array`，不是 14 / 28）；选背景且未选字色时自动取最高对比内置字色；实时「字/底对比度 x : 1」+ 3 / 4.5 阈值提示；恢复纸白；快捷预设 / 夜间会清自选；上传背景图 / 取色器未做。
+  - 快捷 5 预设改为 **纸白 `#F6F5F3` / 羊皮纸（纹理）/ 米灰 `#E6DED5` / 护眼绿 `#CCDBBF` / 夜墨 `#393435`**；旧 暖黄 / 青绿 / 深灰 / 纯黑 退出快捷面板；纯黑仍可经更多背景 `#000000`；夜间 = 纸白 ↔ 夜墨。**羊皮纸不是平色**：自生成 1080×2340 grain（`drawable-nodpi/reader_paper_grain.jpg`，实测 mean≈231.7 / 215.7 / 182.1，σ≈4.8 / 4.5 / 4.8；未用 iReader paper.jpg），用于正文 + 仿真离屏；只有默认纸白是纯色无 grain。
+  - 书边效果 `showPageEdges` 默认开、更多设置可关；`ReaderPaperEdges` 由实测 RGB 换算 α 自适应当前浅底；chrome 收起时向上 / 下延伸 safe inset 全幅贴边（MuMu 1080×1920：y=0 `#DFDEDC`…y=18 `#F6F5F3`；关后 y=0 / x=0 `#F6F5F3`；状态栏开仍 y=0 `#DFDEDC`）。
+  - 翻页主列表回到掌阅五选：仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移（上轮额外 3 个隐藏不可达）；「选择翻页方式」改**底部 overlay**（48dp 头、69dp 横滑卡、66×88 自绘缩略图、未选 α0.4 / 选中 1.0、无额外边框，360dp 第 5 张裁出可滑）。iReader 五模式是 native `libUiControl.so`；**420 / 280ms、18% 跟手、MIT 仿真、上下仍为页滑**都是我们自己的，不是掌阅值；iReader 上下滑动可能是连续纵向滚动（中置信），仍是差距。
+  - 阅读 chrome 200ms（顶栏 200ms decelerate / 底栏整块 200ms）；内部换 panel 300ms（`fadeIn(initialAlpha=0.3)` + `animateContentSize` 高度近似）；顶栏 48dp icon-only；新原创 `ReaderGlyphs`（Menu/Sun/Moon/Gear/ChevronDown）；新草稿标记 **「出格 OUT OF FRAME」**（`StackViewMark`，app header + launcher，待用户签核，未复制 iReader）。
+  - **未做（下一轮 P0）**：app 壳层对齐——设置页仍是构建日志（→「我的」30sp 头 + 16sp 平铺行）、书源仍是研究卡（→真实管理列表 + 双轨分段）、书架头 5 层 / 旧「长篇小说阅读器」副标、底栏灰胶囊 + 字形图标（→24dp 两态 / 第三 tab「我的」/ ≥48dp）、空书架 `books.first()` crash。见 [app 壳层对齐报告](research/ireader-app-surface-alignment.md)。**Windows 仍第六轮、本轮未改；漫画阅读器仍未完成**。
+  - 文档：[round5-design-sync §12](product/round5-design-sync.md) · [immersive-reading §14](product/immersive-reading.md) · [翻页静态分析](research/ireader-pageturn-static-analysis.md) · [菜单动效静态分析](research/ireader-ui-motion-static-analysis.md) · [背景/19+19 §9](research/ireader-background-static-analysis.md)。
+**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、**真实漫画阅读器/图源加载**、笔记/划线、更多背景上传图 / 自定义取色器（19+19 已接入）、自动阅读/听书、真正的 charOffset 续读、**app 壳层对齐（我的 / 书源 / 底栏 / 空书架）**；见 ADR-0002 §3。
 
 ## N1 — 可用的本地小说闭环（当前优先级最高）
 
