@@ -1,6 +1,10 @@
 # 漫栈 MangaStack · 设计系统（M1 实现基线）
 
+> **2026-12-24 22:05 修改：** 最终色值与纸页边缘已定（纸白 #F6F5F3 / #3A3938；UI #F7F7F7 / #FCFCFC / #E5E5E4）；见 [round5-design-sync.md](round5-design-sync.md) §11 与 [静态逆向报告](../research/ireader-background-static-analysis.md)。本文件早前“色值待静态分析”的附录以该节为准；翻页为 8 种 + 跟手 + 跨章动画。
+
 > ⚠️ **部分保留（2026-12-24）。** 色彩 / 对比度 / 间距 / 无障碍基础仍适用；D 主标已作废。小说正文排版、阅读主题与版心以 [小说排版规范](novel-typography.md) 为准；漫画组件与截图不再代表当前产品。
+>
+> **第五轮（2026-12-24 晚）**：暖纸底 / 默认阅读浅色主题的色值暂停交付，待掌阅逆向静态分析后给定；motion 140–180ms、点按区等设计增补见文末 **§12** 与 [第五轮设计同步](round5-design-sync.md)。产品是**漫画 + 小说双内容**，不再「仅小说 / 漫画组件不代表当前产品」。
 
 > 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）
 > 负责人：design-system-architect（task-6）
@@ -558,3 +562,74 @@ HC 下：危险操作按钮改为「透明底 + 2px `status.danger.fg` 边 + `st
 ---
 
 > 变更记录：v1.0（2026-12-24，task-6）建立 M1 基线；对 M0 颜色做可达性修订，新增 dark / HC / reader 三套 token、状态模型与双端边界。配套行为见 [components.md](components.md)。
+---
+
+## 12. 第五轮设计同步（2026-12-24 晚）——纯白方向、motion 140–180 与点按区
+
+> 本节是第五轮增补，不重写上文。**冲突处以本节与 [round5-design-sync.md](round5-design-sync.md) 为准。** 已实现行为记录见 [immersive-reading.md](immersive-reading.md) §12。
+
+### 12.1 色板：旧暖纸值停止交付；新值待静态分析
+
+- 用户第五轮否决暖纸底，要求 app 与默认阅读浅色主题向掌阅的白 / 质感对齐；随后指出「掌阅有质感，单纯取色没用」。**具体色值须等逆向静态分析，本文暂不冻结任何新 hex。**
+- 受影响旧条款：§1.2 Aesthetic 的「暖纸底」、§1.3 的「保留暖纸」、§2.2–§2.3 的 Light `Paper` / `Card` / `Hairline` 等值、§2.6 的 `reader.bg.paper` 默认，以及对应的旧对比度数字。**旧暖纸值不得再作为 app 壳或默认浅色阅读底交付**；token 名与角色仍有效。
+- 待最终值的角色至少：`color.bg.canvas / sunken / surface / selected / slot`、`color.border.subtle`、`color.text.on-accent / on-rail / on-toast`、`text.*` 的复核、`novel.theme.<default>.*`、`cover.*`。分析结果出来前，不把临时 hex 写成规范值或测试断言；完整角色清单见 [round5-design-sync.md](round5-design-sync.md) §1.2。
+- 保持：五个阅读主题的数量与角色（默认浅色主题、暖黄、青绿、深灰、纯黑）；暖黄是可选阅读主题，不是 app 壳；**青绿只是主题名，不是护眼模式**；品牌朱 / 墨 / 琥珀方向不变。旧 `reader.bg.paper` 暖纸不再作图像或文字阅读器的默认浅色底。
+- 白后层次：`bg.surface` 与 `bg.canvas` 色差会很小；可点击容器须有 1dp `border.subtle` 或 `bg.sunken` 分层，不能只靠底色差，不用阴影 / 渐变。封面是内容色，旧「纸 / 墨 / 朱 85 / 10 / ≤5」面积规则不适用于封面网格；app chrome 仍克制。
+
+### 12.2 对比度：旧表作废，值落盘后重算
+
+- 旧 §2.4、§2.6、§9.3 的数值只对旧色板成立，**不可照抄**。最终值落盘后至少重算：
+  - App 文本 `primary / strong / secondary / tertiary / accentText` 对 `canvas / surface / sunken / selected / slot`；`accent.default` 对同组底（非文本 ≥3）；`on-accent` 对主按钮静止 / hover / pressed；`border.control` 对 `canvas / surface`；`focus.ring` 对 `canvas / surface`；`status.*` 对各自软底 / 画布。
+  - 阅读默认主题：`fg / secondary / tertiary / accentText / accent / focus` 对 `bg` 与 `selected`；selected 上所有实际使用的文字角色均按 4.5:1，**不得豁免 tertiary**。
+  - 新增配对：白主题色点在 chrome 底上的边界 / 选中环 ≥3:1；选中勾对色点底；亮度最低档遮罩下的正文与仍在承载信息的元数据；封面字对每个封面底（大字 ≥3、小字 ≥4.5）；封面小字标若按普通文本交付则 ≥4.5。
+- 门槛不变：正文 ≥4.5:1；大字 ≥3:1；非文本 ≥3:1；HC 正文 ≥7:1；HC 规则不动。透明度只用于状态层 / scrim。
+- 临时值预检提示（不是最终值）：默认浅色主题的 `tertiary` 放在 `selected` 上、以及亮度最低档后的 `secondary / tertiary`，容易掉到 4.5:1 以下；最终 token 必须修正或限制使用，不得宣称「全档通过」。
+
+### 12.3 动效（覆盖 §6.1 / §6.2 的阅读器条款）
+
+| 对象 | 进入 | 退出 |
+|---|---|---|
+| 顶栏 chrome | fade 140ms + 从上方滑入 1/3，180ms | fade 100ms + 滑出 140ms |
+| 底栏 chrome | fade 120ms + 从下方滑入 1/3，160ms | fade 90ms + 滑出 140ms |
+| 内联面板切换 | fade-in 140ms | fade-out 90ms |
+| 底部三 tab 屏幕 | 交叉淡切 140ms | 140ms |
+| 阅读翻页 | 仿真 420ms；左右覆盖 / 上下滑动 / 平移 280ms；无动效 0ms | — |
+
+- 复用 `motion.duration.enter` 180 / `page-fade` 140 / `exit` 140 的档位；如需新增 token 建议命名 `motion.duration.chrome-in = 180`、`chrome-out = 140`、`panel-in = 140`、`panel-out = 90`、`tab-fade = 140`。**chrome / 面板 / tab 的进入 / 退出必须在约 140–180ms（退出可 90–140ms）**；翻页 280 / 420ms 与品牌启动 450ms 上限是独立参数，不套用此窗。
+- 不要弹跳 / 过冲 / 排队；从当前值重定向；不阻塞输入；不移动正文 / 版心 / 入口坐标。
+- 减少动态效果：全部 chrome / 面板 / tab / 子页过渡与翻页直接到终态（0ms），不删信息、不禁用控件；系统动画缩放 = 0 或用户开减少动效均生效。**当前原型尚未接 reduce-motion，验收前补。**
+
+### 12.4 点按区：center 34–66%，edges clamp(10%, 44–72dp)
+
+令 `W` 为安全 inset 后的阅读点按区宽度，`edge = clamp(0.10 × W, 44dp, 72dp)`。从左到右的优先级：
+
+| 条件 | 动作 |
+|---|---|
+| `x ≤ edge` | 上一章（首章 no-op） |
+| `x ≥ W − edge` | 下一章（末章 no-op） |
+| `edge < x < 0.34W` | 上一页 |
+| `0.34W ≤ x ≤ 0.66W` | 开 / 合 chrome（归 Center） |
+| `0.66W < x < W − edge` | 下一页 |
+
+- 例：360dp → 44dp（min）；600dp → 60dp（10%）；720dp 及以上 → 72dp（max）。不得把边缘区降到 44dp 以下。
+- 拖拽翻页阈值 56dp（按横 / 竖模式）与点按独立；`turning` 锁防连点；首末章不绕回。
+- chrome / 子页 / sheet / 授权页打开时下层热点不接收；护眼悬浮窗 `FLAG_NOT_TOUCHABLE` 不改变热点。
+- 无障碍替代：顶栏 / 底栏的上一章 / 下一章 / 进度滑杆 / 音量键 / Windows 键盘；点按区不是唯一路径。
+
+### 12.5 书架与双内容对设计系统的改动
+
+- 书架回归 M1 封面网格：`ContinueCoverCard` / `BookTile` / `BookCover`（详见 [components.md](components.md) §10 与 [round5 §2](round5-design-sync.md)）。2 列、封面 aspectRatio 0.76、圆角 14dp；继续读卡圆角 20dp。书脊列表 `BookRow` 不再用于书架。
+- 产品为**漫画 + 小说双内容**。共享 app 壳 / 封面网格 / 来源管理入口；Text 轨（小说，章节 + 字符 offset）与 Image 轨（漫画，Separate Image 图源与阅读面）独立。不得再写「仅小说」「不做漫画阅读界面」；`reader.*` 图片阅读 token 保留给 Image 轨。详见 [charter §9](novel-experience-charter.md)。
+- 封面是内容色；旧面积规则只约束 UI chrome 强调色。
+
+### 12.6 验收追加
+
+- [ ] 色板最终 token 已由静态分析落盘；无旧暖纸 app 壳 / 默认阅读底；旧对比度数字未抄入新表；白底对已实算并记录。
+- [ ] chrome / 面板 / tab 过渡在 140–180ms（退出 90–140ms），reduce-motion 为 0ms。
+- [ ] 点按区公式与优先级在 360 / 600 / 720dp 边界实测；边缘切换不误触翻页。
+- [ ] 书架封面网格组件与 1dp 白底分层、白主题色点边界、封面字对比通过。
+- [ ] 两轨内容没有混源 / 混搜索 / 混进度单位；Windows 状态如实标记（见 round5 §10）。
+
+---
+
+> 第五轮变更记录：2026-12-24 晚，design-docs-sync。暖纸默认值停止交付；白 / 阅读默认浅色主题色值待静态分析；本文件其他未冲突条款继续有效。

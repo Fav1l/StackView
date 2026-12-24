@@ -1,5 +1,7 @@
 # ADR-0002：栈View / StackView 小说优先转向与双轨源适配
 
+> **第六轮/双内容修订（2026-12-24 晚）**：本 ADR 记录的是转向当时的小说-only 决定，后续已被用户反馈覆盖：现在产品定位是**漫画 + 小说**（旧 M1 封面 UI 已回归书架；真实漫画阅读器仍未完成）。默认阅读主题/UI 白/内页边缘以 [round5-design-sync.md](../product/round5-design-sync.md) §11 与 [ireader-background-static-analysis.md](../research/ireader-background-static-analysis.md) 为准；翻页为 8 种 + 跟手 + 跨章动画，见 [immersive-reading.md](../product/immersive-reading.md) §13。
+
 - 状态：**已接受**（2026-12-24，用户直接决定）
 - 修订：[ADR-0001](0001-native-dual-platform.md) 的产品定位、命名与源模型；**保留**其 Rust 共享内核 + Win32/Direct2D/DirectWrite + Android Kotlin/Compose 的技术路线。
 - 输入：用户重大改变（更名栈View / StackView；小说阅读；本地导入；适配开源阅读/喵公子书源与异次元图源；轻悦时光可研究）；[源格式实证研究](../research/source-format-study.md)；[双源契约 v2](../research/source-contract-v2.md)；[小说体验宪章](../product/novel-experience-charter.md)；[小说排版规范](../product/novel-typography.md)；[新品牌](../brand/stackview-platform-identity.md)。

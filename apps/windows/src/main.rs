@@ -62,8 +62,12 @@ impl AppState {
             prototype: paint::PrototypeState {
                 screen: paint::Screen::Library,
                 selected_book: 0,
-                reader_page: 0,
-                reader_scroll: 0.0,
+                reader_chapter: 1,
+                reader_chrome: false,
+                reader_toc: false,
+                reader_night: false,
+                reader_brightness: 0,
+                reader_font: 0,
             },
             target: None,
             dpi: 96.0,
@@ -203,33 +207,33 @@ unsafe extern "system" fn wnd_proc(
             if !state.is_null() {
                 unsafe {
                     let state = &mut *state;
+                    let (cw, ch) = client_size(hwnd).unwrap_or((0, 0));
+                    let dpi = GetDpiForWindow(hwnd).max(96) as f32;
+                    let x = (lparam.0 & 0xFFFF) as f32 * 96.0 / dpi;
+                    let y = ((lparam.0 >> 16) & 0xFFFF) as f32 * 96.0 / dpi;
+                    let w = cw as f32 * 96.0 / dpi;
+                    let h = ch as f32 * 96.0 / dpi;
+                    let mut changed = false;
                     if state.prototype.screen == paint::Screen::Library {
-                        let (cw, ch) = client_size(hwnd).unwrap_or((0, 0));
-                        let dpi = GetDpiForWindow(hwnd).max(96) as f32;
-                        let x = (lparam.0 & 0xFFFF) as f32 * 96.0 / dpi;
-                        let y = (((lparam.0 >> 16) & 0xFFFF) as f32 * 96.0 / dpi);
-                        let w = cw as f32 * 96.0 / dpi;
-                        let h = ch as f32 * 96.0 / dpi;
                         if let Some(hit) = paint::hit_library(x, y, w, h) {
-                            state.prototype.screen = paint::Screen::Reader;
-                            state.prototype.selected_book = match hit {
+                            let book = match hit {
                                 paint::LibraryHit::Continue => 0,
                                 paint::LibraryHit::Book(index) => index,
                             };
-                            state.prototype.reader_page = 0;
-                            state.prototype.reader_scroll = 0.0;
-                            let _ = InvalidateRect(Some(hwnd), None, false);
+                            state.prototype.screen = paint::Screen::Reader;
+                            state.prototype.selected_book = book;
+                            // 灯下客 keeps its stored chapter-2 progress; other books open at chapter 1.
+                            state.prototype.reader_chapter = if book == 0 { 1 } else { 0 };
+                            state.prototype.reader_chrome = false;
+                            state.prototype.reader_toc = false;
+                            changed = true;
                         }
-                    } else if state.prototype.screen == paint::Screen::Reader {
-                        let (cw, ch) = client_size(hwnd).unwrap_or((0, 0));
-                        let dpi = GetDpiForWindow(hwnd).max(96) as f32;
-                        let x = (lparam.0 & 0xFFFF) as f32 * 96.0 / dpi;
-                        let y = ((lparam.0 >> 16) & 0xFFFF) as f32 * 96.0 / dpi;
-                        let _ = (cw, ch);
-                        if x <= 118.0 && y <= 54.0 {
-                            state.prototype.screen = paint::Screen::Library;
-                            let _ = InvalidateRect(Some(hwnd), None, false);
-                        }
+                    } else if let Some(action) = paint::hit_reader(x, y, w, h, &state.prototype) {
+                        paint::apply_reader_action(&mut state.prototype, action);
+                        changed = true;
+                    }
+                    if changed {
+                        let _ = InvalidateRect(Some(hwnd), None, false);
                     }
                 }
             }
@@ -240,9 +244,16 @@ unsafe extern "system" fn wnd_proc(
                 unsafe {
                     let state = &mut *state;
                     if state.prototype.screen == paint::Screen::Reader {
-                        let delta = ((wparam.0 >> 16) as f32) * 24.0;
-                        state.prototype.reader_scroll = (state.prototype.reader_scroll - delta).max(0.0);
-                        let _ = InvalidateRect(Some(hwnd), None, false);
+                        let delta = ((wparam.0 >> 16) & 0xFFFF) as u16 as i16;
+                        if delta != 0 {
+                            let action = if delta < 0 {
+                                paint::ReaderAction::NextPage
+                            } else {
+                                paint::ReaderAction::PrevPage
+                            };
+                            paint::apply_reader_action(&mut state.prototype, action);
+                            let _ = InvalidateRect(Some(hwnd), None, false);
+                        }
                     }
                 }
             }
@@ -252,35 +263,41 @@ unsafe extern "system" fn wnd_proc(
             if !state.is_null() {
                 unsafe {
                     let state = &mut *state;
-                    let handled = match wparam.0 as u32 {
-                       0x28 | 0x22 | 0x20 => {
-                           if state.prototype.screen == paint::Screen::Reader {
-                                state.prototype.reader_scroll =
-                                    (state.prototype.reader_scroll + 220.0).max(0.0);
-                               true
-                           } else {
-                               false
-                           }
-                       }
-                       0x26 | 0x21 => {
-                           if state.prototype.screen == paint::Screen::Reader {
-                                state.prototype.reader_scroll =
-                                    (state.prototype.reader_scroll - 220.0).max(0.0);
-                               true
-                           } else {
-                               false
-                           }
-                       }
-                        0x1B => {
-                            if state.prototype.screen == paint::Screen::Reader {
-                                state.prototype.screen = paint::Screen::Library;
-                                true
+                    let mut handled = true;
+                    if state.prototype.screen == paint::Screen::Reader {
+                        let action = match wparam.0 as u32 {
+                            0x25 | 0x26 | 0x21 => Some(paint::ReaderAction::PrevPage),
+                            0x27 | 0x28 | 0x22 | 0x20 => Some(paint::ReaderAction::NextPage),
+                            0x1B => Some(if state.prototype.reader_chrome {
+                                if state.prototype.reader_toc {
+                                    paint::ReaderAction::ToggleToc
+                                } else {
+                                    paint::ReaderAction::ToggleChrome
+                                }
                             } else {
-                                false
-                            }
+                                paint::ReaderAction::Back
+                            }),
+                            0x54 => Some(paint::ReaderAction::ToggleChrome), // T
+                            0x4E => Some(paint::ReaderAction::ToggleNight), // N
+                            0x42 => Some(paint::ReaderAction::CycleBrightness), // B
+                            0x46 => Some(paint::ReaderAction::CycleFont), // F
+                            _ => None,
+                        };
+                        if let Some(action) = action {
+                            paint::apply_reader_action(&mut state.prototype, action);
+                        } else {
+                            handled = false;
                         }
-                        _ => false,
-                    };
+                    } else if wparam.0 as u32 == 0x0D {
+                        // Enter opens the continue-reading card on the library.
+                        state.prototype.screen = paint::Screen::Reader;
+                        state.prototype.selected_book = 0;
+                        state.prototype.reader_chapter = 1;
+                        state.prototype.reader_chrome = false;
+                        state.prototype.reader_toc = false;
+                    } else {
+                        handled = false;
+                    }
                     if handled {
                         let _ = InvalidateRect(Some(hwnd), None, false);
                         return LRESULT(0);

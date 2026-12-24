@@ -159,3 +159,25 @@
 - 没有实测帧率数据来量化“顺滑”；这轮做了结构性的内联面板+动画+去弹窗，但滑动/滚动/大书切章的实际帧时间还需 `gfxinfo`/Perfetto 量化。三 tab 切换的 140ms 淡切是体感修复，不等于性能根因修复。
 - 自动阅读仍无；更多背景只有 5 主题（无 28 色/上传）；笔记/划线无；系统亮度只读一次；悬浮窗权限被拒绝时开关保持关闭；部分设备可能限制后台/悬浮窗。
 - 旧 modal sheet 函数未清理（dead code），下轮可删；不持久化。
+
+## 13. 第六轮（2026-12-24 22:00 后）：静态结论色值、纸页边缘、跟手翻页与更丰满的动效
+
+> 覆盖 §12 的临时占位/旧色值说法及‘5 选’描述。完整设计规则见 [round5-design-sync.md](round5-design-sync.md) §11 与 [ireader-background-static-analysis.md](../research/ireader-background-static-analysis.md)。
+
+### 13.1 掌阅同款：纯色底 + 边缘质感（不是纸纹）
+- 静态：`theme_bg2.xml` DayBgColor `#F6F5F3` / DayFontColor `#3A3938` / `DayUseBgImg=false`；截图空白块 100% 同色、σ=0，无 grain。
+- 复刻：`readingTones[0]` 纸白 = bg #F6F5F3、fg #3A3938、secondary #5D5C58、tertiary #6D6C67、line #DDDCD8、accent #D95C36、accentText #AD4321、selected #ECEBE7。
+- `ReaderPaperEdges`：左 31 列内阴影 + 上/下 17 行淡影 + 右 31 列‘纸叠页边’条纹（#9C9991…#817E76…#C3C2C1，逐列实测 hex）；按 width/1080 缩放；只在纸白主题叠加。没有把 iReader 的纸纹/旧素材打进包。
+- App UI 同步掌阅白：Paper **#F7F7F7**、PaperDeep #EFEFEF、Card #FCFCFC、Hairline #E5E5E4、SelectionBg #F0F0F0；Ink/Muted/Faint/Accent 保持原可访问色。对比度复算：fg 10.58、secondary 6.14、tertiary 4.83、accentText 5.35、Ink 15.15、Muted 6.60、Faint 5.33、OnAccent 5.17。
+- ContinueCard 加 1dp hairline；纸张边缘是几何阴影不是随机噪声。
+
+### 13.2 翻页：跟手 + 跨章动画 + 8 种效果
+- **根因**：默认 18 号时示例每章 1 页，滑到章界是直接换章；多页的《仙逆》一直有波浪动画。现已让**跨章也运行动画**：向前用下一章首页、向后用上一章末页作目标，动画完再调用 onChapter（向后传 initialProgress=1 落末页），无动效模式仍立即切。
+- **跟手**：`dragProgress` 驱动渲染（0=原页，1=目标页）；拖动时旧页随手指停留，不会一划 1cm 就播完。松手 **≥18% 完成**并补动画，**<18% 回弹**；取消同样回弹。8 种动效（含新增 3 种）都跟手。
+- 新增效果：**淡入淡出**（双 alpha 交叉）、**3D 翻转**（rotationY ±70°，alpha 交叉）、**缩放切换**（源 1→0.92 淡出，目标 0.92→1 淡入）。原有 仿真（MIT 波浪）/左右覆盖/上下滑动/无动效/平移保留；`pageModes` 共 8，快捷设置第 4 行文案「翻页方式 ▸」。
+- 验证：默认 18 号《灯下客》第二章→第三章正向截图落定 100%；10× 慢动画反向上章中帧抓到 wave；normal 1× 用 1500ms 慢划，中途截图显示页面随手指停在中途；120px小划松手保持原页；多页《仙逆》滑动 midframe 仍是波浪。
+
+### 13.3 Windows / 漫画+小说 / 规范同步
+- Windows（windows-sync）：白底 M1 封面网格、继续读卡、分页阅读、chrome、目录、亮度循环、夜间、字号循环、键盘/滚轮、分层 Esc；`cargo build --release --offline` 通过并重拍 3 张截图。**部分对齐**：无 TXT、书签/搜索、护眼、编辑级设置、真正的章内分页、翻页动画、持久化；书源/设置导航是视觉占位。窗口 token `PAPER` 暂为 #F7F7F7 占位（可换最终值）。
+- 产品定位改回 **漫画 + 小说** 双内容：书架/外壳共用 M1 封面语言，Text/Image 两轨源管理独立；**漫画阅读器（真实图源加载）未完成**，列回主线，不假称完成。设计规范多份文件已由 design-docs-sync 加第五轮附录与本轮 §11 色值/边缘/手势补丁。
+- 文档：[round5-design-sync](round5-design-sync.md) · [ireader-background-static-analysis](../research/ireader-background-static-analysis.md) · [texture samples](../research/ireader-texture-samples/) · [阅读工效学](../research/reading-ergonomics.md)。

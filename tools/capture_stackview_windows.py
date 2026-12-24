@@ -115,6 +115,12 @@ print('click DIP 600x260 -> px', px, py, 'client DIP width', round(dip_w, 1))
 user32.PostMessageW(hwnd, 0x0201, 1, px | (py << 16))
 time.sleep(0.9)
 print('reader:', capture(hwnd, outdir / 'stackview-windows-reader.png'))
+# Tap the centre of the page to reveal the reader chrome / menu.
+px_center = (cr.right - cr.left) // 2
+py_center = (cr.bottom - cr.top) // 2
+user32.PostMessageW(hwnd, 0x0201, 1, px_center | (py_center << 16))
+time.sleep(0.8)
+print('reader chrome:', capture(hwnd, outdir / 'stackview-windows-reader-chrome.png'))
 user32.PostMessageW(hwnd, 0x0010, 0, 0)
 try:
     proc.wait(timeout=2)

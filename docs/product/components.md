@@ -1,6 +1,10 @@
 # 漫栈 MangaStack · 组件规范（M1 实现基线）
 
+> **2026-12-24 22:05 修改：** 最终色值与纸页边缘已定（纸白 #F6F5F3 / #3A3938；UI #F7F7F7 / #FCFCFC / #E5E5E4）；见 [round5-design-sync.md](round5-design-sync.md) §11 与 [静态逆向报告](../research/ireader-background-static-analysis.md)。本文件早前“色值待静态分析”的附录以该节为准；翻页为 8 种 + 跟手 + 跨章动画。
+
 > ⚠️ **部分保留（2026-12-24）。** 通用按钮、输入、状态卡、Toast、无障碍规则仍可参考；漫画阅读页 / 图片预读等组件已过时。小说阅读与排版以 [小说排版规范](novel-typography.md) 为准。
+>
+> **第五轮（2026-12-24 晚）**：书架恢复 M1 封面网格；亮度 / 快捷设置改为内联 chrome；其他阅读设置进全屏子页；护眼为 SYSTEM_ALERT_WINDOW 悬浮滤镜。见文末 **§10** 与 [第五轮设计同步](round5-design-sync.md)。产品是**漫画 + 小说双内容**，漫画轨重新在范围内；旧的「漫画组件已过时」不再成立。
 
 > 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）
 > 负责人：design-system-architect（task-6）
@@ -341,3 +345,92 @@
 ---
 
 > 变更记录：v1.0（2026-12-24，task-6）建立组件分层、按钮/输入/卡片/封面/状态卡/Toast/浮层/Sheet/进度/阅读器控件的共享规格与双端映射。数值见 [design-system.md](design-system.md)。
+---
+
+## 10. 第五轮组件行为（2026-12-24 晚）
+
+> 本节覆盖：§4.1 `CoverCard` / `BookshelfCard` 的书架用法、§4.2 `ContinueReadingStrip`、§6.3 的阅读设置 `Sheet`、§7.1 `ReaderChrome`、§7.5 的阅读背景设置。完整规则与证据见 [round5-design-sync.md](round5-design-sync.md)；已实现记录见 [immersive-reading.md](immersive-reading.md) §12。**色值待静态分析后定**：本节只用 token / 角色，不写新 hex；白底对比按 round5 §1.2–1.3 复算。
+
+### 10.1 书架组件：`ContinueCoverCard` / `BookTile` / `BookCover`
+
+| 组件 | 规格（Android 手机） | 备注 |
+|---|---|---|
+| **`ContinueCoverCard`**（代码旧名 `ContinueCard`） | 全宽、圆角 20dp、padding 16dp、`bg.surface` + **1dp `border.subtle`**；眉题「继续读」10sp 600 `accent.text`；`BookCover(big=false)` 78×104dp；书名 22sp 600、作者 · 当前章 12sp、章进度 12sp；3dp 进度线；胶囊主按钮「继续读 →」（`action.primary.bg` / `text.on-accent`）；整卡可点 | 白底必须有细线，不能只靠色差；无投影；封面与读屏重复时 aria-hidden |
+| **`BookTile`** | 2 列网格成员；`BookCover(big=true)` 全宽 aspectRatio **0.76**、圆角 14dp；下方 8dp；标题 14sp 600 最多 2 行；元数据 10.5sp `secondary` 1 行；整项可点 | 列距 12dp、行距 16dp；末项独占半宽；不外加卡片底 / 阴影；语义「《书名》，当前章，NN%」 |
+| **`BookCover`** | 首字素为字形（去书名号；空 → 「书」），big 52sp / small 38sp、500 字重、`cover.glyph`；big 22dp / small 14dp 右上淡圆点；左下 `STACKVIEW` 8sp 字标（实色，不用旧 62% alpha）；圆角 14dp | 固定映射：灯下客 朱红 / 北岸来信 墨绿 / 纸上星河 靛蓝；其余 id 稳定 hash 到 6 个 fallback 色；**值在最终色板 pass 用 `cover.*` 给出**；大字对 9 底 ≥3:1；小字标二选一（≥4.5 或 logotype 例外并隐藏语义）；无渐变 / 纹理 / 阴影；无图或失败回退字形 |
+
+- **不再用**：`BookRow` 书脊列表作为书架；`ContinueReadingStrip` / `CoverCard` 的旧书架布局。它们不删除，但不在本屏调用。
+- 顶部：`DeflectMark` 38dp + 「栈View」23sp + 状态胶囊；页面左右 22dp；标题「我的书架」30sp；`＋ 导入本地 TXT` 胶囊右对齐；底部 3 导航（书架 / 书源 / 设置），选中态需状态层 + 字重 + 图标色，不只靠颜色。
+- 双内容：`BookTile` 可呈现小说与漫画，必须有类型标识和合法元数据；漫画有真实封面则用图，无图 / 失败回退字形封面。
+- 可访问性：整卡 / 整 tile 一个按钮；名称含书名 + 动作 / 章节 / 百分比；装饰字标不进读屏；命中 ≥44/48dp（Windows 指针 32 DIP / 触屏 44）。
+
+### 10.2 `ReaderChrome`：内联面板状态机（覆盖 §7.1）
+
+状态：`chromeVisible` × `chromePanel ∈ {Center, Brightness, Quick}`；另有单选全屏子页（Spacing / PageModes / Backgrounds / MoreSettings / EyeCare）与允许的 ModalBottomSheet（Toc/More/Search）。
+
+| 当前 | 事件 | 结果 |
+|---|---|---|
+| hidden | 点中心 34–66% | visible Center |
+| visible Center | 点「亮度」/「设置」 | visible Brightness / Quick |
+| visible Brightness | 点「亮度」 | **visible Center** |
+| visible Quick | 点「设置」 | **visible Center** |
+| visible Brightness / Quick | 点另一个 | 直接切 Brightness / Quick |
+| visible 任意 | 点中心 | hidden + Center |
+| visible 任意 | 点「夜间」 | panel 不变；非纯黑 → 纯黑；纯黑 → 默认浅色主题 |
+| visible 任意 | 点「目录」或 ⋮ 更多 / 搜索 | 打开允许的 ModalBottomSheet；panel 与 chrome 不变 |
+| 快捷设置 / 亮度任意入口 | 打开子页 | 全屏 subpage 覆盖；父 panel 保留 |
+| subpage | UI 返回 / Back | 关子页 → 原 chrome panel |
+| visible（无 subpage / sheet） | 系统 Back | hidden + Center |
+| hidden（无 subpage / sheet） | 系统 Back | 离开阅读器 → 书架 |
+
+- 转移函数：`target == chromePanel ? Center : target`（亮度 / 设置）。再次点同一个入口 = 回中心菜单，**不是**直接隐藏。重新呼出 chrome 总是 Center。
+- 进入本书：默认沉浸 → hidden + Center；关沉浸 → visible Center。
+- 顶栏：44dp ‹ 返回 + 书名 15sp 600 + 作者·主题·字号 10.5sp + 44dp ⋮；底栏：中心面板「第 n / m 章 · 进度」+「上一章 | Slider | 下一章」，四入口 目录 / 亮度 / 夜间 / 设置始终原地不动。
+- **亮度 / 快捷设置 / 夜间不得用 ModalBottomSheet**；无 scrim、不压暗、不重排。只允许 Toc / 更多 / 搜索用 sheet。
+- chrome 或 sheet 打开时 `VolumeKeyGate` 关闭。旧「阅读器控件 3s 自动隐藏」不再用于这套内联 chrome。
+- 过渡：顶栏 140 fade + 180 滑入；底栏 120/160；panel 140 in / 90 out；tab 140 淡切。全部即时响应、无 bounce、无版心移动。**reduce-motion 必须 0ms（原型待补）。**
+
+### 10.3 亮度面板与快捷设置行
+
+**亮度面板（点亮度）：**
+1. 亮度滑杆：视觉 40–100%；40% 最暗；只压正文层，不压 chrome / 子页 / sheet；默认 100%；即时；当前仅内存。
+2. 「系统亮度」Switch：打开时只读一次系统亮度并禁用滑杆；**不写系统设置**；必须标清只读 / 跟随。
+3. 「护眼模式」行：主标 + 副标「暖色滤镜 · 悬浮窗 · 可调颜色 / 蓝光 / 背光」+ › + Switch；Switch 走权限；› 进子页。
+
+**快捷设置（点设置）：只有四行**
+
+| 行 | 控件 | 规则 |
+|---|---|---|
+| 字体 | `A−` · 字号 · `A+` · 字体胶囊 | 14–26 步长 1，端点禁用；字体胶囊循环 霞鹜文楷 → 宋体 → 黑体；默认 18 / 霞鹜文楷 |
+| 行距 | 4 个线距图标 +「更多间距」 | 1.5 / 1.8 / 2.0 / 2.3×；当前值就近语义高亮 + 选中态不只靠色；「更多间距」→ Spacing 子页 |
+| 主题 | 5 色点（默认浅色 / 暖黄 / 青绿 / 深灰 / 纯黑）+「更多背景」 | 34dp 视觉；命中 ≥44/48；选中 2dp 环 + 勾；**白 / 浅色主题点必须用 `border.control` ≥3:1 边界，不能用 1dp `line` 淡线**；读屏含名称与选中；「更多背景」→ Backgrounds 子页 |
+| 详情 |「翻页方式 ▸」+「更多设置 ▸」 | 左显示**当前模式名**（默认仿真翻页）；→ PageModes / MoreSettings 子页 |
+
+- 不加「自动阅读 / 听书 / 笔记」等未实现入口；不造假开关。所有 pill / 色点 / 图标按钮视觉 34–40dp，需外扩命中到 ≥44dp（推荐 48）。
+- 行内修改即时生效、仅本书（当前仅内存）；无确认 / 应用。200% 字体不裁切、可换行 / 滚动。
+
+### 10.4 全屏 `ReaderSubpage` 与返回层级
+
+- **不是 sheet**：全屏 `tone.bg` 实底、safeDrawing；顶栏 44dp ‹ + 标题 19sp 600 + 1dp `tone.line`；内容纵向滚动（20dp 边、上 12 / 下 24）；盖在 chrome 之上；底层 chrome / 正文拦截点按且对读屏 / Tab 顺序 inert；返回后焦点回触发控件。
+- 返回 / 系统 Back **只关当前这一层**；父 `chromePanel` 与 chrome 可见状态保留。
+- 只有 5 个：**间距设置**（5 滑杆：1.30–2.40× / 0–1.4em / 上 16–48 / 下 24–64 / 左右 16–40dp，恢复默认）、**翻页方式**（5 选一；420 / 280 / 280 / 0 / 280ms）、**阅读背景**（5 主题 + 名称 + 勾）、**更多设置**（进度显示 / 范围 / 格式、音量键、全屏、系统状态栏、恢复默认）、**护眼模式**（§10.5）。
+- **Back 分层（一次只走一层）**：① 系统授权 / 设置页由系统处理 → ② ModalBottomSheet 关闭 → ③ ReaderSubpage 关闭并回到父 panel → ④ chrome 可见则关 chrome + Center → ⑤ chrome 隐藏则离开阅读器。返回箭头与系统 Back 同序；不得误翻页或改进度。
+
+### 10.5 护眼模式组件（悬浮滤镜，不是主题）
+
+- UI：亮度面板行（§10.3）+ 子页：标题说明 → Switch → 权限说明 → 滑杆 1000–6000K / 默认 **1500K**、蓝光 0–80% / 默认 **25%**、背光削弱 0–40% / 默认 **5%** → 「恢复默认」（回三默认值并**关闭**，需写明）→ AAO / Cochrane 2023 非医疗免责声明。
+- Switch：`Settings.canDrawOverlays` → 已授权才启用；未授权 Toast + `ACTION_MANAGE_OVERLAY_PERMISSION`（包 URI），返回且已授权才 enabled=true；拒绝保持关闭。
+- 窗口：`TYPE_APPLICATION_OVERLAY` / 旧 `TYPE_PHONE`；MATCH_PARENT；`NOT_FOCUSABLE | NOT_TOUCHABLE | LAYOUT_IN_SCREEN | LAYOUT_NO_LIMITS | LAYOUT_INSET_DECOR`；TRANSLUCENT；不抢输入。
+- 生命周期：ON_START apply / ON_STOP 移除 / 设置变化 update / dispose 再移除；仅 app 前台；addView 失败须回滚开关并说明（当前实现待修）。
+- **不是绿主题**：不改 `style.tone`；「青绿」是主题；「夜间」是纯黑主题；护眼与它们独立可叠加。不改系统亮度 / 色温；是视觉近似 + 亮度压暗，不是医疗设备。
+- 无障碍：Switch 名称 / 状态 / 权限原因；滑杆值 / 单位；声明可见；减少动效不适用（非动画）。
+
+
+### 10.6 点按区与验收要点
+
+- `edge = clamp(0.10 × W, 44dp, 72dp)`；`x ≤ edge` 上一章、`x ≥ W−edge` 下一章、`edge < x < 0.34W` 上一页、`0.34W ≤ x ≤ 0.66W` 开合 chrome、`0.66W < x < W−edge` 下一页。例：360dp → 44dp（min）；600dp → 60dp；720dp+ → 72dp（max）。首 / 末章 no-op；拖拽 56dp 独立；子页 / sheet / 授权页不穿透；护眼 overlay 不抢点；无障碍另有按钮 / 滑杆 / 音量键 / 键盘。
+- 验收：白底最终 token 与对比度已验；ContinueCoverCard / BookTile / BookCover 齐备且 1dp 分层；三态 chrome + 再点还原；四行快捷设置且不造假入口；五子页 + 返回层级；护眼默认值 / 权限 / 生命周期 / 非绿主题 / 免责声明；过渡 140–180ms + reduce-motion；点按区 360 / 600 / 720dp；双内容两轨不混。真实读屏与帧时间仍待实测，不写成已通过。
+
+---
+
+> 第五轮变更记录：2026-12-24 晚，design-docs-sync。新增 M1 封面网格组件、内联 chrome 状态机、快捷设置四行、全屏子页与返回层级、护眼悬浮滤镜契约；色值待静态分析后定。

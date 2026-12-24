@@ -139,7 +139,7 @@ private data class ReadingTone(
 )
 
 private val readingTones = listOf(
-    ReadingTone("纸白", Color(0xFFF4F0E7), Color(0xFF1F211D), Color(0xFF555A52), Color(0xFF636860), Color(0xFFDED7C8), Color(0xFFD95C36), Color(0xFFAD4321), Color(0xFFF8E7DE)),
+    ReadingTone("纸白", Color(0xFFF6F5F3), Color(0xFF3A3938), Color(0xFF5D5C58), Color(0xFF6D6C67), Color(0xFFDDDCD8), Color(0xFFD95C36), Color(0xFFAD4321), Color(0xFFECEBE7)),
     ReadingTone("暖黄", Color(0xFFF3E4C3), Color(0xFF33291A), Color(0xFF6B5B3F), Color(0xFF6C5B3D), Color(0xFFDCC9A3), Color(0xFFB54A26), Color(0xFF8F3718), Color(0xFFE9D5AA)),
     ReadingTone("青绿", Color(0xFFD9E6CF), Color(0xFF1E2A1C), Color(0xFF4B5B47), Color(0xFF55654F), Color(0xFFC5D2BD), Color(0xFFA84422), Color(0xFF873418), Color(0xFFCADCBC)),
     ReadingTone("深灰", Color(0xFF1E211E), Color(0xFFE6E2D8), Color(0xFFB7B4A9), Color(0xFF9C9A8F), Color(0xFF343A33), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF342720)),
@@ -434,7 +434,7 @@ private fun BrandHeader() {
 
 @Composable
 private fun ContinueCard(book: Book, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).clickable(onClick = onClick).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(16.dp)) {
         Text("继续读", color = AccentDark, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth()) {
@@ -663,7 +663,7 @@ private fun StatusScreen(onTab: (Int) -> Unit) {
 private const val PAGE_TITLE = 1
 private const val PAGE_BODY = 0
 
-private val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", "无动效", "平移翻页")
+private val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", "无动效", "平移翻页", "淡入淡出", "3D 翻转", "缩放切换")
 
 private fun bodyTextStyle(style: BookStyle, tone: ReadingTone): TextStyle {
     val lineFactor = style.lineHeight
@@ -880,10 +880,12 @@ private fun ReaderScreen(
                 volumeActive = !menuOpen && !chromeVisible,
                 onProgress = childProgress,
                 onToggleChrome = toggleChrome,
-                onChapter = { target -> if (target in book.chapters.indices) goChapter(target) },
+                onChapter = { target, fraction -> if (target in book.chapters.indices) jumpTo(target, fraction) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
+
+        if (toneIndex == 0) ReaderPaperEdges(Modifier.fillMaxSize())
 
         if (effectiveBrightness < 0.995f) {
             Box(
@@ -1660,7 +1662,7 @@ private fun QuickSettingsPanel(
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("仿真翻页 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
+            Text("翻页方式 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
             Spacer(Modifier.weight(1f))
             Text("更多设置 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMoreSettings).padding(horizontal = 4.dp, vertical = 6.dp))
         }
@@ -2147,6 +2149,46 @@ private fun renderPageBitmap(
     return bitmap
 }
 
+// iReader default-theme page edge profile, sampled from S61224-19573380 at 1080×2340.
+// The default paper is a FLAT #F6F5F3; the perceived 'texture' is these page-edge
+// shadows and the stacked-page strip on the right (see reading-ergonomics / static analysis).
+private val paperLeftEdge = longArrayOf(
+    0xFFA3A2A1, 0xFFA7A6A5, 0xFFAEADAC, 0xFFAFAEAC, 0xFFB2B1AF, 0xFFB7B7B5, 0xFFB9B8B7, 0xFFBBBAB9,
+    0xFFC1C0BF, 0xFFC3C2C0, 0xFFC6C5C3, 0xFFC9C8C6, 0xFFCDCDCB, 0xFFD0D0CE, 0xFFD2D1D0, 0xFFD6D5D4,
+    0xFFD9D8D6, 0xFFDCDBD9, 0xFFE0DFDD, 0xFFE2E1DF, 0xFFE5E4E2, 0xFFE7E6E4, 0xFFEAE9E8, 0xFFECEBE9,
+    0xFFEDECEA, 0xFFF0EFED, 0xFFF1F0EE, 0xFFF1F0EE, 0xFFF3F2F0, 0xFFF4F3F1, 0xFFF4F3F1,
+)
+private val paperRightEdge = longArrayOf(
+    0xFF9C9991, 0xFF9C9991, 0xFFE4E3E0, 0xFFF5F4F2, 0xFFF5F4F2, 0xFFF3F2F0, 0xFFF3F2F0, 0xFFF2F1EF,
+    0xFFF1F0EE, 0xFFDFDEDB, 0xFF98948D, 0xFF98948D, 0xFFDAD9D7, 0xFFE8E7E5, 0xFFE5E4E2, 0xFFE2E1DF,
+    0xFFDFDEDC, 0xFFD7D6D5, 0xFFAAA8A2, 0xFF94928B, 0xFFD0D0CE, 0xFFCECECC, 0xFFCCCBC9, 0xFFCAC9C7,
+    0xFFC8C7C5, 0xFFC7C6C4, 0xFF817E76, 0xFFA5A49F, 0xFFC2C1C0, 0xFFC3C2C1, 0xFFC3C2C1,
+)
+private val paperTopEdge = longArrayOf(
+    0xFFDFDEDC, 0xFFE0DFDD, 0xFFE2E1DF, 0xFFE3E2E0, 0xFFE5E4E2, 0xFFE6E5E3, 0xFFE8E7E5, 0xFFE8E8E6,
+    0xFFEAE9E8, 0xFFEBEAE9, 0xFFECEBE9, 0xFFEEEDEB, 0xFFEFEEEC, 0xFFF1F0EE, 0xFFF2F1EF, 0xFFF4F3F1, 0xFFF5F4F2,
+)
+
+@Composable
+private fun ReaderPaperEdges(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.width / 1080f
+        val leftW = paperLeftEdge.size * s
+        val rightW = paperRightEdge.size * s
+        val topH = paperTopEdge.size * s
+        for (i in paperLeftEdge.indices) {
+            drawRect(Color(paperLeftEdge[i]), topLeft = Offset(i * s, 0f), size = Size(s, size.height))
+        }
+        for (i in paperRightEdge.indices) {
+            drawRect(Color(paperRightEdge[i]), topLeft = Offset(size.width - rightW + i * s, 0f), size = Size(s, size.height))
+        }
+        for (i in paperTopEdge.indices) {
+            drawRect(Color(paperTopEdge[i]), topLeft = Offset(0f, i * s), size = Size(size.width, s))
+            drawRect(Color(paperTopEdge[i]), topLeft = Offset(0f, size.height - (i + 1) * s), size = Size(size.width, s))
+        }
+    }
+}
+
 @Composable
 private fun PageContent(page: ReaderPage?, style: BookStyle, tone: ReadingTone, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
@@ -2188,7 +2230,7 @@ private fun PagedChapterReader(
     volumeActive: Boolean,
     onProgress: (Int, Float, String) -> Unit,
     onToggleChrome: () -> Unit,
-    onChapter: (Int) -> Unit,
+    onChapter: (Int, Float?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -2232,10 +2274,15 @@ private fun PagedChapterReader(
         var turnTo by remember(chapterIndex) { mutableIntStateOf(-1) }
         var turnDir by remember(chapterIndex) { mutableIntStateOf(1) }
         val turnAnim = remember(chapterIndex) { Animatable(0f) }
-        val curlSheet = remember(turning, turnTo, pageIndex, turnDir, style, tone, pages, pageWidthPx, pageHeightPx) {
-            if (turning && style.pageMode == 0 && turnTo in pages.indices) {
-                val sheetIndex = if (turnDir > 0) pageIndex else turnTo
-                renderPageBitmap(pages.getOrNull(sheetIndex), style, tone, constraints.maxWidth, constraints.maxHeight, density, context)
+        var turnChapterTo by remember(chapterIndex) { mutableIntStateOf(-1) }
+        var turnChapterPage by remember(chapterIndex) { mutableStateOf<ReaderPage?>(null) }
+        var dragActive by remember(chapterIndex) { mutableStateOf(false) }
+        var dragProgress by remember(chapterIndex) { mutableFloatStateOf(0f) }
+        val curlSheet = remember(turning, turnTo, turnChapterTo, turnChapterPage, pageIndex, turnDir, style, tone, pages, pageWidthPx, pageHeightPx) {
+            if (turning && style.pageMode == 0) {
+                val sheetPage = if (turnDir > 0) pages.getOrNull(pageIndex)
+                    else if (turnChapterTo >= 0) turnChapterPage else pages.getOrNull(turnTo)
+                if (sheetPage != null) renderPageBitmap(sheetPage, style, tone, constraints.maxWidth, constraints.maxHeight, density, context) else null
             } else null
         }
         val curlRenderer = remember { PageCurlWaveRenderer() }
@@ -2267,10 +2314,135 @@ private fun PagedChapterReader(
                     }
                 } else {
                     val nextChapter = chapterIndex + direction
-                    if (nextChapter in chapters.indices) onChapter(nextChapter)
+                    if (nextChapter in chapters.indices) {
+                        val startFraction = if (direction > 0) null else 1f
+                        if (style.pageMode == 3) {
+                            onChapter(nextChapter, startFraction)
+                        } else {
+                            val boundaryPages = paginateChapter(
+                                chapters[nextChapter], nextChapter + 1, chapters.size,
+                                style, tone, pageWidthPx, pageHeightPx, measurer, density,
+                            )
+                            val targetPage = if (direction > 0) boundaryPages.firstOrNull() else boundaryPages.lastOrNull()
+                            if (targetPage == null) {
+                                onChapter(nextChapter, startFraction)
+                            } else {
+                                turning = true
+                                turnTo = -1
+                                turnDir = direction
+                                turnChapterTo = nextChapter
+                                turnChapterPage = targetPage
+                                scope.launch {
+                                    turnAnim.snapTo(0f)
+                                    turnAnim.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(
+                                            durationMillis = if (style.pageMode == 0) 420 else 280,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    )
+                                    turning = false
+                                    turnChapterTo = -1
+                                    turnChapterPage = null
+                                    onChapter(nextChapter, startFraction)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+        val dragStep: (Float, Float) -> Unit = dragStep@ { totalX, totalY ->
+            if (style.pageMode == 3) return@dragStep
+            val axis = if (style.pageMode == 2) totalY else totalX
+            if (!turning && !dragActive) {
+                if (abs(axis) > 1f) {
+                    val forward = axis < 0f
+                    val direction = if (forward) 1 else -1
+                    val extent = if (style.pageMode == 2) pageHeight else pageWidth
+                    val target = pageIndex + direction
+                    if (target in pages.indices) {
+                        turnTo = target
+                        turnDir = direction
+                        turnChapterTo = -1
+                        turnChapterPage = null
+                        turning = true
+                        dragActive = true
+                        dragProgress = 0f
+                    } else {
+                        val nextChapter = chapterIndex + direction
+                        if (nextChapter in chapters.indices) {
+                            val boundaryPages = paginateChapter(
+                                chapters[nextChapter], nextChapter + 1, chapters.size,
+                                style, tone, pageWidthPx, pageHeightPx, measurer, density,
+                            )
+                            val targetPage = if (direction > 0) boundaryPages.firstOrNull() else boundaryPages.lastOrNull()
+                            if (targetPage != null) {
+                                turnTo = -1
+                                turnDir = direction
+                                turnChapterTo = nextChapter
+                                turnChapterPage = targetPage
+                                turning = true
+                                dragActive = true
+                                dragProgress = 0f
+                            }
+                        }
+                    }
+                }
+            }
+            if (dragActive) {
+                val extent = if (style.pageMode == 2) pageHeight else pageWidth
+                dragProgress = (-axis * turnDir / extent.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            }
+        }
+        val finishDrag: () -> Unit = {
+            if (dragActive && turning) {
+                val complete = dragProgress >= 0.18f
+                val started = dragProgress
+                scope.launch {
+                    turnAnim.snapTo(started)
+                    dragActive = false
+                    if (complete) {
+                        turnAnim.animateTo(1f, tween(if (style.pageMode == 0) 260 else 180, easing = FastOutSlowInEasing))
+                        val chapterTarget = turnChapterTo
+                        if (chapterTarget >= 0) {
+                            val startFraction = if (turnDir > 0) null else 1f
+                            turning = false
+                            turnChapterTo = -1
+                            turnChapterPage = null
+                            onChapter(chapterTarget, startFraction)
+                        } else {
+                            if (turnTo in pages.indices) anchor = pages[turnTo].startOffset
+                            turning = false
+                            turnTo = -1
+                        }
+                    } else {
+                        turnAnim.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                        turning = false
+                        turnTo = -1
+                        turnChapterTo = -1
+                        turnChapterPage = null
+                    }
+                }
+            }
+        }
+        val cancelDrag: () -> Unit = {
+            if (dragActive && turning) {
+                val started = dragProgress
+                scope.launch {
+                    turnAnim.snapTo(started)
+                    dragActive = false
+                    turnAnim.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
+                    turning = false
+                    turnTo = -1
+                    turnChapterTo = -1
+                    turnChapterPage = null
+                }
+            }
+        }
+        val currentDragStep by rememberUpdatedState(dragStep)
+        val currentDragFinish by rememberUpdatedState(finishDrag)
+        val currentDragCancel by rememberUpdatedState(cancelDrag)
         val currentTurn by rememberUpdatedState(requestTurn)
         val currentToggle by rememberUpdatedState(onToggleChrome)
         val currentChapterIndex by rememberUpdatedState(chapterIndex)
@@ -2311,11 +2483,11 @@ private fun PagedChapterReader(
                         when {
                             position.x <= edge -> {
                                 val target = currentChapterIndex - 1
-                                if (target in 0 until currentChapterCount) currentOnChapter(target)
+                                if (target in 0 until currentChapterCount) currentOnChapter(target, null)
                             }
                             position.x >= width - edge -> {
                                 val target = currentChapterIndex + 1
-                                if (target in 0 until currentChapterCount) currentOnChapter(target)
+                                if (target in 0 until currentChapterCount) currentOnChapter(target, null)
                             }
                             fraction < 0.34f -> currentTurn(false)
                             fraction > 0.66f -> currentTurn(true)
@@ -2329,32 +2501,41 @@ private fun PagedChapterReader(
                     val threshold = 56.dp.toPx()
                     detectDragGestures(
                         onDragStart = { totalX = 0f; totalY = 0f },
-                        onDragCancel = { totalX = 0f; totalY = 0f },
+                        onDragCancel = { totalX = 0f; totalY = 0f; if (style.pageMode != 3) currentDragCancel() },
                         onDragEnd = {
-                            if (style.pageMode == 2) {
-                                if (totalY < -threshold) currentTurn(true)
-                                else if (totalY > threshold) currentTurn(false)
+                            if (style.pageMode == 3) {
+                                if (style.pageMode == 2) {
+                                    if (totalY < -threshold) currentTurn(true)
+                                    else if (totalY > threshold) currentTurn(false)
+                                } else {
+                                    if (totalX < -threshold) currentTurn(true)
+                                    else if (totalX > threshold) currentTurn(false)
+                                }
                             } else {
-                                if (totalX < -threshold) currentTurn(true)
-                                else if (totalX > threshold) currentTurn(false)
+                                currentDragFinish()
                             }
+                            totalX = 0f
+                            totalY = 0f
                         },
                         onDrag = { change, amount ->
                             totalX += amount.x
                             totalY += amount.y
+                            if (style.pageMode != 3) currentDragStep(totalX, totalY)
                             change.consume()
                         },
                     )
                 },
         ) {
-            if (!turning || turnTo !in pages.indices) {
+            val targetPage = if (turnChapterTo >= 0) turnChapterPage else pages.getOrNull(turnTo)
+            if (!turning || targetPage == null) {
                 PageContent(pages.getOrNull(pageIndex), style, tone, Modifier.fillMaxSize())
             } else {
+                val sourcePage = pages.getOrNull(pageIndex)
                 when (style.pageMode) {
                     0 -> {
                         val forward = turnDir > 0
-                        val baseIndex = if (forward) turnTo else pageIndex
-                        PageContent(pages[baseIndex], style, tone, Modifier.fillMaxSize())
+                        val basePage = if (forward) targetPage else sourcePage
+                        PageContent(basePage, style, tone, Modifier.fillMaxSize())
                         val sheet = curlSheet
                         if (sheet != null) {
                             Canvas(Modifier.fillMaxSize()) {
@@ -2362,7 +2543,7 @@ private fun PagedChapterReader(
                                     drawContext.canvas.nativeCanvas,
                                     sheet,
                                     forward,
-                                    turnAnim.value,
+                                    if (dragActive) dragProgress else turnAnim.value,
                                     pageWidth,
                                     pageHeight,
                                     density.density,
@@ -2371,34 +2552,79 @@ private fun PagedChapterReader(
                         }
                     }
                     1 -> {
-                        PageContent(pages[pageIndex], style, tone, Modifier.fillMaxSize())
+                        PageContent(sourcePage, style, tone, Modifier.fillMaxSize())
                         PageContent(
-                            pages[turnTo], style, tone,
-                            Modifier.fillMaxSize().graphicsLayer { translationX = (1f - turnAnim.value) * pageWidth * turnDir },
+                            targetPage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; translationX = (1f - p) * pageWidth * turnDir },
                         )
                     }
                     2 -> {
                         PageContent(
-                            pages[pageIndex], style, tone,
-                            Modifier.fillMaxSize().graphicsLayer { translationY = -turnAnim.value * pageHeight * turnDir },
+                            sourcePage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; translationY = -p * pageHeight * turnDir },
                         )
                         PageContent(
-                            pages[turnTo], style, tone,
-                            Modifier.fillMaxSize().graphicsLayer { translationY = (1f - turnAnim.value) * pageHeight * turnDir },
+                            targetPage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; translationY = (1f - p) * pageHeight * turnDir },
+                        )
+                    }
+                    5 -> {
+                        PageContent(sourcePage, style, tone, Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; alpha = 1f - p })
+                        PageContent(targetPage, style, tone, Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; alpha = p })
+                    }
+                    6 -> {
+                        PageContent(
+                            sourcePage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val p = if (dragActive) dragProgress else turnAnim.value
+                                rotationY = -p * 70f
+                                alpha = 1f - p
+                                cameraDistance = 12f * density.density
+                            },
+                        )
+                        PageContent(
+                            targetPage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val p = if (dragActive) dragProgress else turnAnim.value
+                                rotationY = (1f - p) * 70f
+                                alpha = p
+                                cameraDistance = 12f * density.density
+                            },
+                        )
+                    }
+                    7 -> {
+                        PageContent(
+                            sourcePage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val p = if (dragActive) dragProgress else turnAnim.value
+                                scaleX = 1f - 0.08f * p
+                                scaleY = 1f - 0.08f * p
+                                alpha = 1f - p
+                            },
+                        )
+                        PageContent(
+                            targetPage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val p = if (dragActive) dragProgress else turnAnim.value
+                                scaleX = 0.92f + 0.08f * p
+                                scaleY = 0.92f + 0.08f * p
+                                alpha = p
+                            },
                         )
                     }
                     else -> {
                         PageContent(
-                            pages[pageIndex], style, tone,
-                            Modifier.fillMaxSize().graphicsLayer { translationX = -turnAnim.value * pageWidth * turnDir },
+                            sourcePage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; translationX = -p * pageWidth * turnDir },
                         )
                         PageContent(
-                            pages[turnTo], style, tone,
-                            Modifier.fillMaxSize().graphicsLayer { translationX = (1f - turnAnim.value) * pageWidth * turnDir },
+                            targetPage, style, tone,
+                            Modifier.fillMaxSize().graphicsLayer { val p = if (dragActive) dragProgress else turnAnim.value; translationX = (1f - p) * pageWidth * turnDir },
                         )
                     }
                 }
             }
+
         }
     }
 }
