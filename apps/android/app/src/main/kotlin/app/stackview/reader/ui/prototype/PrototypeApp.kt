@@ -2632,7 +2632,8 @@ private fun PagedChapterReader(
                 } else null
             } else null
         }
-        val curlRenderer = remember { PageCurlCylinderRenderer() }
+        // 用户选定：改用干净室贝塞尔纸角卷页（见 PageCurlBezier.kt）；iReader 圆柱 renderer 留档未用。
+        val curlRenderer = remember { PageCurlBezierRenderer() }
 
         val requestTurn: (Boolean) -> Unit = { forward ->
             if (!turning) {

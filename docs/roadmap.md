@@ -108,3 +108,6 @@
 ## 参考
 
 [ADR-0002](adr/0002-stackview-novel-pivot.md) · [小说体验宪章](product/novel-experience-charter.md) · [小说排版规范](product/novel-typography.md) · [源格式研究](research/source-format-study.md) · [双源契约 v2](research/source-contract-v2.md)
+
+
+- **第十轮（2026-12-25 凌晨）**：用户改选贝塞尔；mode0 换 `PageCurlBezierRenderer`（clean-room legado 式），旧 cylinder 留档；PTQFlipper 源码核对（Compose 贝塞尔+mesh）。
