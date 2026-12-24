@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 780" width="1440" height="780" role="img" aria-labelledby="t d">
+  <title id="t">栈View StackView 平台级标识 · 字标关系与深浅底 Lockup</title>
+  <desc id="d">偏转图形标 + 栈View 中文主字标 + StackView 衬线字标的浅底与深底 lockup。字标沿用 Page Stack v1 方向稿。</desc>
+  <defs><symbol id="pf-mark" viewBox="0 0 256 256">
+      <rect x="38" y="32" width="112" height="112" rx="26" fill="#191C19"/>
+      <rect x="134" y="106" width="84" height="84" rx="24" fill="#E7DFD0"/>
+      <rect x="156" y="142" width="80" height="80" rx="18" fill="#EBA24E" transform="rotate(45 196 182)"/>
+      <rect x="142" y="128" width="84" height="84" rx="20" fill="#D95C36" transform="rotate(45 184 170)"/>
+    </symbol>
+    <symbol id="pf-mark-small" viewBox="0 0 256 256">
+      <rect x="32" y="26" width="116" height="116" rx="28" fill="#191C19"/>
+      <rect x="142" y="104" width="84" height="84" rx="24" fill="#E7DFD0"/>
+      <rect x="155" y="139" width="78" height="78" rx="18" fill="#EBA24E" transform="rotate(45 194 178)"/>
+      <rect x="140" y="124" width="88" height="88" rx="22" fill="#D95C36" transform="rotate(45 184 168)"/>
+    </symbol>
+    <symbol id="pf-mark-dark" viewBox="0 0 256 256">
+      <rect x="38" y="32" width="112" height="112" rx="26" fill="#FBF8F2"/>
+      <rect x="134" y="106" width="84" height="84" rx="24" fill="#2B2E29"/>
+      <rect x="156" y="142" width="80" height="80" rx="18" fill="#EBA24E" transform="rotate(45 196 182)"/>
+      <rect x="142" y="128" width="84" height="84" rx="20" fill="#D95C36" transform="rotate(45 184 170)"/>
+    </symbol>
+    <symbol id="pf-mark-small-dark" viewBox="0 0 256 256">
+      <rect x="32" y="26" width="116" height="116" rx="28" fill="#FBF8F2"/>
+      <rect x="142" y="104" width="84" height="84" rx="24" fill="#2B2E29"/>
+      <rect x="155" y="139" width="78" height="78" rx="18" fill="#EBA24E" transform="rotate(45 194 178)"/>
+      <rect x="140" y="124" width="88" height="88" rx="22" fill="#D95C36" transform="rotate(45 184 168)"/>
+    </symbol>
+    <symbol id="pf-mark-ink" viewBox="0 0 256 256">
+      <rect x="38" y="32" width="112" height="112" rx="26" fill="#191C19"/>
+      <rect x="134" y="106" width="84" height="84" rx="24" fill="#E7DFD0"/>
+      <rect x="156" y="142" width="80" height="80" rx="18" fill="#191C19" opacity="0.32" transform="rotate(45 196 182)"/>
+      <rect x="142" y="128" width="84" height="84" rx="20" fill="#191C19" transform="rotate(45 184 170)"/>
+    </symbol>
+    <symbol id="pf-mark-reverse" viewBox="0 0 256 256">
+      <rect x="38" y="32" width="112" height="112" rx="26" fill="#FBF8F2"/>
+      <rect x="134" y="106" width="84" height="84" rx="24" fill="#2B2E29"/>
+      <rect x="156" y="142" width="80" height="80" rx="18" fill="#FBF8F2" opacity="0.45" transform="rotate(45 196 182)"/>
+      <rect x="142" y="128" width="84" height="84" rx="20" fill="#FBF8F2" transform="rotate(45 184 170)"/>
+    </symbol>
+    <symbol id="pf-app-icon" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="116" fill="#191C19"/>
+      <use href="#pf-mark-dark" x="12" y="29" width="430" height="430"/>
+    </symbol>
+  </defs>
+  <rect width="1440" height="780" fill="#EFE8DA"/>
+  <text x="64" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#D95C36" font-weight="700" text-anchor="start" letter-spacing="2.2">STACKVIEW  ·  栈View  ·  平台级抽象标识系列  ·  字标关系</text>
+  <text x="64" y="112" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="40" fill="#191C19" font-weight="700" text-anchor="start">字标沿用「栈View」，图形标换为「偏转」。</text>
+  <text x="64" y="146" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#4E4A40" font-weight="400" text-anchor="start">平台系列不重写字标：中文「栈View」是主字标，StackView 衬线是英文/平台副字标；只把左侧图形换成新的平台图形标。</text>
+  <text x="1376" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="end">2026-12-24 · 概念稿 v2</text>
+  <g transform="translate(64 168)">
+    <rect width="640" height="400" rx="28" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+    <text x="32" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="start" letter-spacing="2">LIGHT · 纸底</text>
+    <text x="608" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="end" letter-spacing="1.4">LOCKUP · 图形标 + 栈View 主字标</text>
+    <use href="#pf-mark" x="46" y="104" width="170" height="170"/>
+    <text x="246" y="214" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="68" fill="#191C19" font-weight="700" text-anchor="start" letter-spacing="2">栈View</text>
+    <text x="248" y="274" font-family="Georgia,'Times New Roman','Noto Serif SC',serif" font-size="46" fill="#191C19" letter-spacing="-0.3">Stack<tspan font-style="italic">View</tspan></text>
+    <text x="250" y="318" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#4E4A40" font-weight="400" text-anchor="start" letter-spacing="1.4">平台级标识 · 小说 / 漫画 / 听书 / 视频</text>
+    <text x="32" y="370" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="400" text-anchor="start">字标沿用 Page Stack v1 方向稿；图形标换为「偏转」。字标为系统字形示意，非最终定制字形。</text>
+  </g>
+  <g transform="translate(736 168)">
+    <rect width="640" height="400" rx="28" fill="#191C19"/>
+    <text x="32" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="700" text-anchor="start" letter-spacing="2">DARK · 墨底</text>
+    <text x="608" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="700" text-anchor="end" letter-spacing="1.4">LOCKUP · 图形标 + 栈View 主字标</text>
+    <use href="#pf-mark-dark" x="46" y="104" width="170" height="170"/>
+    <text x="246" y="214" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="68" fill="#FBF8F2" font-weight="700" text-anchor="start" letter-spacing="2">栈View</text>
+    <text x="248" y="274" font-family="Georgia,'Times New Roman','Noto Serif SC',serif" font-size="46" fill="#FBF8F2" letter-spacing="-0.3">Stack<tspan font-style="italic">View</tspan></text>
+    <text x="250" y="318" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#D8D1C4" font-weight="400" text-anchor="start" letter-spacing="1.4">平台级标识 · 小说 / 漫画 / 听书 / 视频</text>
+    <text x="32" y="370" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="400" text-anchor="start">字标沿用 Page Stack v1 方向稿；图形标换为「偏转」。字标为系统字形示意，非最终定制字形。</text>
+  </g>
+  <text x="64" y="606" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start">组合规则 ① 图形标高度 = 中文「栈View」字身高的 1.25 倍；两者视觉中心对齐，间距 = 图形标宽 × 0.28。</text>
+  <text x="64" y="632" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start">组合规则 ② 浅底：主标 + 墨字；深底：pf-mark-dark + 纸白字。单色时菱形与方块同为墨，靠形状保留偏转关系。</text>
+  <text x="64" y="658" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start">组合规则 ③ 不把 45° 菱形换回正方形、不改 45° 以外的旋转角；不放大到抢过中文字标。</text>
+  <text x="64" y="684" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start">现状：字标仍是 Page Stack v1 的系统字形方向稿，需定制轮廓 / 授权字体；Page Stack 图标仅作历史备选，不与此图形标混用。</text>
+  <text x="64" y="744" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="start">栈View · StackView 平台级标识系列  ·  概念稿 v2，非终稿  ·  原创几何构形 · 未做正式商标近似检索</text>
+</svg>

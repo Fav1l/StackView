@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 stackview-core = { path = "../../crates/stackview-core" }
 windows = { version = "0.101.0", features = [
+    "Foundation_Numerics",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Direct2D",

@@ -6,6 +6,7 @@
 
 use stackview_core::design_tokens::semantic::light as l;
 use windows::core::PCWSTR;
+use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_COLOR_F, D2D_RECT_F, D2D_SIZE_F,
 };
@@ -278,20 +279,35 @@ fn draw_rail(c: &mut Canvas<'_>, rail_w: f32, h: f32) {
     c.dot(rail_w - 35.0, h - 79.0, 3.0, l::ACCENT_DEFAULT);
 }
 
-/// Draw the PAGE STACK mark from the shared 256-unit grid. Dark surfaces use sv-mark-dark.
+fn rotation_about(cx: f32, cy: f32, degrees: f32) -> Matrix3x2 {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    Matrix3x2 {
+        m11: cos, m12: sin, m21: -sin, m22: cos,
+        m31: cx - cx * cos + cy * sin,
+        m32: cy - cx * sin - cy * cos,
+    }
+}
+
+/// Fill an axis-aligned rounded rect in a coordinate space rotated about (cx, cy).
+fn fill_rotated_square(c: &mut Canvas<'_>, x: f32, y: f32, w: f32, h: f32, radius: f32, rgb: u32, cx: f32, cy: f32, degrees: f32) {
+    let matrix = rotation_about(cx, cy, degrees);
+    unsafe { c.rt.SetTransform(&matrix) };
+    c.fill(x, y, w, h, radius, rgb);
+    unsafe { c.rt.SetTransform(&Matrix3x2::identity()) };
+}
+
+/// Draw the selected platform mark — 01 DEFLECT — on the shared 256-unit grid.
+/// Dark surfaces use pf-mark-dark (paper seat, dark slot, vermilion diamond, amber echo).
 fn draw_brand_mark(c: &mut Canvas<'_>, x: f32, y: f32, size: f32, dark: bool) {
     let s = size / 256.0;
-    let back = if dark { 0x2B2E29 } else { l::TEXT_PRIMARY };
-    let front = if dark { 0xFBF8F2 } else { l::TEXT_PRIMARY };
-    let line = if dark { l::TEXT_PRIMARY } else { 0xFBF8F2 };
-    c.fill(x + 56.0 * s, y + 26.0 * s, 146.0 * s, 202.0 * s, 16.0 * s, back);
-    c.fill(x + 68.0 * s, y + 33.0 * s, 140.0 * s, 198.0 * s, 16.0 * s, 0xEBA24E);
-    c.fill(x + 80.0 * s, y + 40.0 * s, 140.0 * s, 196.0 * s, 16.0 * s, front);
-    c.fill(x + 104.0 * s, y + 82.0 * s, 92.0 * s, 14.0 * s, 7.0 * s, line);
-    c.fill(x + 104.0 * s, y + 110.0 * s, 72.0 * s, 14.0 * s, 7.0 * s, line);
-    c.fill(x + 104.0 * s, y + 142.0 * s, 96.0 * s, 14.0 * s, 7.0 * s, l::ACCENT_DEFAULT);
-    c.fill(x + 104.0 * s, y + 180.0 * s, 58.0 * s, 14.0 * s, 7.0 * s, line);
+    let seat = if dark { 0xFBF8F2 } else { 0x191C19 };
+    let slot = if dark { 0x2B2E29 } else { 0xE7DFD0 };
+    c.fill(x + 38.0 * s, y + 32.0 * s, 112.0 * s, 112.0 * s, 26.0 * s, seat);
+    c.fill(x + 134.0 * s, y + 106.0 * s, 84.0 * s, 84.0 * s, 24.0 * s, slot);
+    fill_rotated_square(c, x + 156.0 * s, y + 142.0 * s, 80.0 * s, 80.0 * s, 18.0 * s, 0xEBA24E, x + 196.0 * s, y + 182.0 * s, 45.0);
+    fill_rotated_square(c, x + 142.0 * s, y + 128.0 * s, 84.0 * s, 84.0 * s, 20.0 * s, 0xD95C36, x + 184.0 * s, y + 170.0 * s, 45.0);
 }
+
 
 fn draw_reader(rt: &ID2D1HwndRenderTarget, fonts: &Fonts, state: &PrototypeState, w: f32, h: f32) -> windows::core::Result<()> {
     let mut c = Canvas::new(rt, fonts, D2D_SIZE_F { width: w, height: h })?;

@@ -18,16 +18,19 @@
 - **设置不迷宫**：只给 9 组阅读选项（字体 / 字号 / 行距 / 段距 / 段首缩进 / 版心 / 主题 / 翻页方式 / 亮度）；不提供自定义色盘、不上传字体、不下载字体；全局默认 + 本书覆盖（按书记住），首次打开不弹设置。
 - **换字号不丢位置**：任何排版、主题、字体、模式变化都锚定「章节 + 字符 offset」重排，不跳回章首；进度不靠页码保存。
 
-## 1. 正文字体策略（平台本地宋 / 黑）
+## 1. 正文字体策略（内置霞鹜文楷 + 平台字体）
 
-### 1.1 字体族（本地字体，不打包、不下载）
+### 1.1 字体族（内置文楷 Lite + 系统备选，无网络）
 
 | 逻辑字体 | Windows（DirectWrite 回退链） | Android（Compose） | 说明 |
 |---|---|---|---|
-| **宋（serif，默认）** | `SimSun`（宋体）→ `NSimSun` → `Source Han Serif SC`（仅当本机已安装）→ `Microsoft YaHei` 兜底 | `FontFamily.Serif`（系统 serif；通常为 Noto Serif CJK / 厂商字体）→ 系统 sans 兜底 | 正文默认宋体，偏书卷气；设备无 serif 时静默回退系统默认 sans，并在排版面板脚注提示「当前设备没有宋体，已用系统默认字体」 |
+| **霞鹜文楷（默认）** | 后续内置同一 TTF（Windows 资源加载待接入；当前仍回退系统宋体） | **已内置** `LXGW WenKai Lite Regular`（`res/font/lxgw_wenkai_lite_regular.ttf`；13,949,472 B；OFL 1.1，随 APK 附 OFL.txt） | 用户指定偏好；楷体带书卷气；Lite 为官方建议嵌入软件的轻便版；文件未裁剪、未改名 |
+| **宋（serif，可选）** | `SimSun`（宋体）→ `NSimSun` → `Source Han Serif SC`（仅当本机已安装）→ `Microsoft YaHei` 兜底 | `FontFamily.Serif`（系统 serif；通常为 Noto Serif CJK / 厂商字体）→ 系统 sans 兜底 | 正文默认宋体，偏书卷气；设备无 serif 时静默回退系统默认 sans，并在排版面板脚注提示「当前设备没有宋体，已用系统默认字体」 |
 | **黑（sans，可选）** | `Microsoft YaHei UI` → `Microsoft YaHei` → `DengXian` → `Segoe UI` | `FontFamily.SansSerif` | 偏工具感；适合小屏、短段落或用户偏好；HUD / 目录 / 面板始终用系统 sans（设计系统 `type.*`） |
 
-- **不打包 CJK 字体、不从网络拉字体、不允许用户导入字体（M1）**。不覆盖用户系统字体设置；只读取系统 `fontScale` / DPI。
+- **2026-12-24 修订（用户偏好）：** Android 侧撤回“绝不打包 CJK 字体”的旧决定，内置**霞鹜文楷 轻便版 Lite Regular**；许可 OFL 1.1，须随附 [OFL.txt](../licenses/LXGWWenKai-Lite-OFL.txt)、不得单独售卖字体、不得用保留名做修改版。当前 APK 由约 18.4 MB 增至约 27.05 MB（debug）；若后续坚持轻量，可改为用户可选下载（待评估）。
+- 不从网络拉字体、不允许用户导入字体；不覆盖用户系统字体设置；只读取系统 `fontScale` / DPI。Windows 还使用系统宋/黑，文楷内嵌待下一轮实现。
+- **字重**：正文用 Regular 400；章标题 600（如字体只有 Regular，合成粗体仅作原型，需评估是否引入 Medium）；不用斜体。
 - Windows 使用 DirectWrite，提交 `DWRITE_FONT_WEIGHT_NORMAL` (400) / `SEMIBOLD` (600)，locale `zh-CN`；拉丁与数字走所选 family 的系统 fallback；数字（页码 / 字数）启用 `tnum`。Android 用 Compose 的 `FontWeight.Normal` / `SemiBold`，系统 `fontScale` 必须生效。
 - **字重**：正文只用 400；章标题 / 小节标题 600；不用 700、不用合成粗体、不用斜体（中文无真斜体）；强调用 600，不用颜色或下划线。
 - **字距**：中文 0；不加 `letter-spacing`；不人为插入空格；不两端对齐（不拉伸字距）。
@@ -36,7 +39,7 @@
 
 ### 1.2 字体选项与状态
 
-- 排版面板的「字体」是 2 选项分段控件：`宋` / `黑`；默认 `宋`；标签可读，不只显示字形。
+- 排版面板的「字体」是 3 选项分段控件：`霞鹜文楷` / `宋` / `黑`；默认 `霞鹜文楷`；标签可读，不只显示字形。
 - 当用户选「宋」但设备没有 serif：仍显示「宋」被选中，脚注说明已回退；不弹出错误、不要求重启、不隐藏选项。
 - 加载期间正文使用系统默认 sans（不空白）；字体就绪后若使用本地字体，按字符 offset 原位重排。
 
@@ -275,11 +278,11 @@
 
 | 分组 | 控件 | 选项 / 范围 | 默认 |
 |---|---|---|---|
-| 字体 | 分段控件（2 项） | 宋 / 黑 | 宋 |
+| 字体 | 分段控件（3 项） | 霞鹜文楷 / 宋 / 黑 | 霞鹜文楷 |
 | 字号 | − / 数值 / +，可加整数滑杆 | 14–26，步长 1 | 18 |
 | 行距 | 分段控件（3 项） | 紧凑 1.6 / 适中 1.8 / 宽松 2.0 | 适中 1.8 |
 | 段距 | 分段控件（3 项） | 紧凑 0.4em / 适中 0.6em / 宽松 1.0em | 适中 0.6em |
-| 段首缩进 | Switch | 关 / 缩进 2 字符 | 关 |
+| 段首缩进 | Switch | 关 / 缩进 2 字符 | 缩进 2 字符（2026-12-24 按掌阅参考与中文书籍惯例改默认） |
 | 版心 / 页边距 | 分段控件（3 项） | 紧凑 30em / 标准 36em / 宽松 40em（含对应 inline 边距，见 §2.4） | 标准 36em |
 | 阅读主题 | 5 个色板（名称 + 色块 + 选中勾） | 纸白 / 暖黄 / 护眼绿 / 深灰 / 纯黑 | 纸白 |
 | 翻页方式 | 分段控件（2 项） | 滚动 / 翻页 | 滚动 |
@@ -428,12 +431,12 @@
 - 主题：`novel.theme.<paper|warm|eye|grey|black>.<bg|fg|secondary|tertiary|line|accent|accentText|selected|focus>`；HUD 映射 `novel.hud.*`（= 当前主题值）。
 - 界面：`novel.hud.top.height`、`.bottom.height`、`.icon`、`.hit.android/.win`、`.auto-hide`、`.progress.height`、`novel.progress.hit`、`novel.page-number.hold`、`novel.toc.width.win`、`novel.toc.row.*`、`novel.typography.panel.width.win`、`novel.import.dialog.width`、`novel.import.row.*`、`novel.theme.swatch`。
 - 所有 `novel.*` 与设计系统不冲突；旧 `reader.*`、`type.*`、`space.*`、`radius.*`、`motion.*`、`color.*` 原样保留。新增颜色 / 字号 / 时长必须先进本表并重新验证对比度。
-- 实现顺序：共享 token 模块加 `novel` 模块（light 五主题表 + HC 覆盖）→ Windows DirectWrite 字体解析（SimSun / Microsoft YaHei UI）+ 重排锚点 → Android Compose 字体（Serif / SansSerif）+ fontScale → 目录 / 排版面板 → 书源导入对话框 → 真机验证。
-- 当前仅新增本文件；不修改 [design-system.md](design-system.md) / [components.md](components.md) / 代码。
+- 实现顺序：共享 token 模块加 `novel` 模块（light 五主题表 + HC 覆盖）→ Windows DirectWrite 字体解析（SimSun / Microsoft YaHei UI）+ 重排锚点 → Android Compose 字体（**LXGW WenKai Lite / Serif / SansSerif**）+ fontScale → 目录 / 排版面板 → 书源导入对话框 → 真机验证。
+- 当前以本文件为小说排版基线；实现见 `PrototypeApp.kt`（五主题 + 文楷/宋/黑 + 字号 + 行距/段距/缩进 + 目录）。字体许可见 [LXGWWenKai-Lite.md](../licenses/LXGWWenKai-Lite.md)。
 
 ### 10.2 验收清单
 
-- [ ] 字号 14–26 每档可选；默认 18；行高默认 1.8（18 → 32）；段距默认 0.6em；默认不缩进；默认宋体；默认纸白；默认滚动；默认版心标准 36em；默认亮度 100%。
+- [ ] 字号 14–26 每档可选；默认 18；行高默认 1.8（18 → 32）；段距默认 0.6em；**默认缩进 2 字符**；**默认霞鹜文楷**（宋 / 黑可切）；默认纸白；默认滚动；默认版心标准 36em；默认亮度 100%。
 - [ ] 全局默认 + 本书覆盖：改字号 / 主题 / 模式只写当前书，`应用到所有书` 才更新全局默认；重开同一书保持；新书沿用全局默认。
 - [ ] 五主题全部按 §5.2 达标；新配对补算；`line` 未被当作控件边界；`accent` 未用于正文小字。
 - [ ] 每行字数：360dp 默认约 17 全角字；Windows 版心 ≤36em（≤36 字），超宽不拉长；无横向滚动。

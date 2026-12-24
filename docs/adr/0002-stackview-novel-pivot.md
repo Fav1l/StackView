@@ -2,7 +2,8 @@
 
 - 状态：**已接受**（2026-12-24，用户直接决定）
 - 修订：[ADR-0001](0001-native-dual-platform.md) 的产品定位、命名与源模型；**保留**其 Rust 共享内核 + Win32/Direct2D/DirectWrite + Android Kotlin/Compose 的技术路线。
-- 输入：用户重大改变（更名栈View / StackView；小说阅读；本地导入；适配开源阅读/喵公子书源与异次元图源；轻悦时光可研究）；[源格式实证研究](../research/source-format-study.md)；[双源契约 v2](../research/source-contract-v2.md)；[小说体验宪章](../product/novel-experience-charter.md)；[小说排版规范](../product/novel-typography.md)；[新品牌](../brand/stackview-identity.md)。
+- 输入：用户重大改变（更名栈View / StackView；小说阅读；本地导入；适配开源阅读/喵公子书源与异次元图源；轻悦时光可研究）；[源格式实证研究](../research/source-format-study.md)；[双源契约 v2](../research/source-contract-v2.md)；[小说体验宪章](../product/novel-experience-charter.md)；[小说排版规范](../product/novel-typography.md)；[新品牌](../brand/stackview-platform-identity.md)。
+- **二次修订（2026-12-24）**：用户偏好旧 D 的抽象度 → 平台级 v2 **偏转 DEFLECT** 取代 Page Stack v1；参考掌阅 iReader → 内置霞鹜文楷 Lite、默认 2 字缩进、5 阅读主题、字号 14–26、行距/段距/缩进、目录 sheet。[掌阅参考拆解](../product/ireader-reference-review.md) · [字体许可](../licenses/LXGWWenKai-Lite.md)。
 - 取代/归档：漫画版 `functional-spec.md`、`experience-charter.md`、`brand-direction.md`、`source-contract.md` 与旧 D「破格」标识。`design-system.md`、`components.md`、`icon-system.md` 仅部分保留。
 
 ## 1. 背景
@@ -16,7 +17,7 @@
 ### 2.1 产品与品牌
 
 - 产品名 **栈View / StackView**；定位为 **Windows + Android 的低占用原生小说阅读器**。主线：打开书 → 文字阅读 → 一次点击回到原句。
-- 新品牌选定第三轮 **01 页栈 PAGE STACK**：三张错位书页 + 纸白正文行 + 唯一朱红当前行 + 琥珀后页。含义：Stack = 未读厚度，View = 只取当下一页/当前一行。旧 D「破格」是漫画分格，作废；E「页签」只留作章节索引辅助语言。
+- 新品牌（二轮修订）选定平台级 **01 偏转 DEFLECT**：墨色方座 + 纸色空位 + 一枚滑出并顺时针转 45° 的朱红方块 + 琥珀回声；不绑书/页/文字/音频/视频。它从旧 D「破格」的空位/滑出/叠层演化而来，D 不再「作废」而是种子。第三轮 **页栈 PAGE STACK** 与 E「页签」归档为历史备选。详见 [stackview-platform-identity.md](../brand/stackview-platform-identity.md)。
 - 保留视觉底座：暖纸 / 墨 / 朱、克制平涂；保留 `design_tokens.rs` 的颜色与无障碍基础。小说正文排版是新增权威：[novel-typography.md](../product/novel-typography.md)。
 - 仓库目录仍是 `E:\MangaStack`（历史路径，不强制改文件夹）；产品、Cargo 包、JNI 符号与 Android applicationId 已改为 StackView：`app.stackview.reader`，二进制 `StackView.exe`，JNI 库 `libstackview_core.so`。
 
@@ -58,7 +59,7 @@
 | 核心 | `library_model.rs` 从 MangaRef/page_index 改为 BookRef / BookSummary / ReadingPosition{chapter_index,char_offset} | 2 项模型测试；不再沿用页索引 |
 | 探针 | `examples/source_probe.rs` 输出可复跑统计 | [source-probe-output.txt](../research/source-probe-output.txt)；Declarative 4 / NeedsScript 17 / Login 1；图源 413 / 384 / 20 / 31 |
 | Android | 改名到 `app.stackview.reader`；新主标与启动图标；小说书架/阅读器/书源分轨页；真实 TXT 导入 | 魅族 17 真机：安装、冷启、继续读→第二章、Aa 字号、下一章→第三章、返回→67%、系统选择器导入 `stackview-import-test.txt` 3 章/UTF-8、打开导入书 |
-| Windows | 改名；新 PAGE STACK 主标；3 本书架；正文阅读器；修正抓取脚本坐标（`y<<16`）并验证进入阅读器 | `StackView.exe` Release 构建；`stackview-windows-library.png` / `stackview-windows-reader.png` 1800×1200 |
+| Windows | 改名；新「偏转 DEFLECT」主标（D2D 旋转）；3 本书架；正文阅读器；修正抓取脚本坐标（`y<<16`）并验证进入阅读器 | `StackView.exe` Release 构建；`stackview-windows-library.png` / `stackview-windows-reader.png` 1800×1200 |
 | 文档 | 新品牌、体验宪章、排版规范、双源契约、实证研究、本 ADR；旧漫画文档加归档标记 | 旧文档不再具权威性 |
 
 **不宣称已完成**：联网书源规则执行、JS 沙箱、搜索/详情/目录真实抓取、EPUB/DOCX、SQLite/持久化、图源阅读器、主题/行高/边距/亮度、Windows 键盘导航完善与续读、任何在线兼容率。

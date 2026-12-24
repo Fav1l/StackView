@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:fillColor="#2B2E29" android:pathData="M34.51,23.00 H68.17 A4.72,4.72 0 0 1 72.90,27.72 V77.91 A4.72,4.72 0 0 1 68.17,82.64 H34.51 A4.72,4.72 0 0 1 29.79,77.91 V27.72 A4.72,4.72 0 0 1 34.51,23.00 Z" />
-    <path android:fillColor="#EBA24E" android:pathData="M38.06,25.07 H69.94 A4.72,4.72 0 0 1 74.67,29.79 V78.80 A4.72,4.72 0 0 1 69.94,83.52 H38.06 A4.72,4.72 0 0 1 33.33,78.80 V29.79 A4.72,4.72 0 0 1 38.06,25.07 Z" />
-    <path android:fillColor="#FBF8F2" android:pathData="M41.60,27.13 H73.49 A4.72,4.72 0 0 1 78.21,31.86 V80.28 A4.72,4.72 0 0 1 73.49,85.00 H41.60 A4.72,4.72 0 0 1 36.88,80.28 V31.86 A4.72,4.72 0 0 1 41.60,27.13 Z" />
-    <path android:fillColor="#191C19" android:pathData="M46.03,39.53 H69.06 A2.07,2.07 0 0 1 71.12,41.60 V41.60 A2.07,2.07 0 0 1 69.06,43.67 H46.03 A2.07,2.07 0 0 1 43.96,41.60 V41.60 A2.07,2.07 0 0 1 46.03,39.53 Z" />
-    <path android:fillColor="#191C19" android:pathData="M46.03,47.80 H63.15 A2.07,2.07 0 0 1 65.22,49.87 V49.87 A2.07,2.07 0 0 1 63.15,51.93 H46.03 A2.07,2.07 0 0 1 43.96,49.87 V49.87 A2.07,2.07 0 0 1 46.03,47.80 Z" />
-    <path android:fillColor="#D95C36" android:pathData="M46.03,57.25 H70.24 A2.07,2.07 0 0 1 72.30,59.31 V59.31 A2.07,2.07 0 0 1 70.24,61.38 H46.03 A2.07,2.07 0 0 1 43.96,59.31 V59.31 A2.07,2.07 0 0 1 46.03,57.25 Z" />
-    <path android:fillColor="#191C19" android:pathData="M46.03,68.47 H59.02 A2.07,2.07 0 0 1 61.09,70.53 V70.53 A2.07,2.07 0 0 1 59.02,72.60 H46.03 A2.07,2.07 0 0 1 43.96,70.53 V70.53 A2.07,2.07 0 0 1 46.03,68.47 Z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="12.0" android:translateY="14.9" android:scaleX="0.289" android:scaleY="0.289">
+        <path android:fillColor="#FBF8F2" android:pathData="M64.00,32.00 H124.00 A26.00,26.00 0 0 1 150.00,58.00 V118.00 A26.00,26.00 0 0 1 124.00,144.00 H64.00 A26.00,26.00 0 0 1 38.00,118.00 V58.00 A26.00,26.00 0 0 1 64.00,32.00 Z" />
+        <path android:fillColor="#2B2E29" android:pathData="M158.00,106.00 H194.00 A24.00,24.00 0 0 1 218.00,130.00 V166.00 A24.00,24.00 0 0 1 194.00,190.00 H158.00 A24.00,24.00 0 0 1 134.00,166.00 V130.00 A24.00,24.00 0 0 1 158.00,106.00 Z" />
+        <group android:rotation="45" android:pivotX="196" android:pivotY="182">
+            <path android:fillColor="#EBA24E" android:pathData="M174.00,142.00 H218.00 A18.00,18.00 0 0 1 236.00,160.00 V204.00 A18.00,18.00 0 0 1 218.00,222.00 H174.00 A18.00,18.00 0 0 1 156.00,204.00 V160.00 A18.00,18.00 0 0 1 174.00,142.00 Z" />
+        </group>
+        <group android:rotation="45" android:pivotX="184" android:pivotY="170">
+            <path android:fillColor="#D95C36" android:pathData="M162.00,128.00 H206.00 A20.00,20.00 0 0 1 226.00,148.00 V192.00 A20.00,20.00 0 0 1 206.00,212.00 H162.00 A20.00,20.00 0 0 1 142.00,192.00 V148.00 A20.00,20.00 0 0 1 162.00,128.00 Z" />
+        </group>
+    </group>
 </vector>

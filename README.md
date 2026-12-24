@@ -2,14 +2,14 @@
 
 > 一个 **flash、lite、低占用、好看、好用** 的原生小说阅读器。Windows 与 Android 双端，本地优先，支持导入开源阅读书源与独立的异次元图源轨。
 
-**当前状态（2026-12-24）：刚完成从漫画阅读器到小说阅读器的重大转向。** 设计、源契约、品牌与核心模块已重评估；**还不是可用的小说阅读器**。Android 原型已上真机验证：继续读、换章、字号、本地 TXT 导入；Windows 原型已验证书架与正文阅读器。网络书源规则执行、EPUB/DOCX、SQLite 持久化尚未实现。
+**当前状态（2026-12-24）：小说版原型第二轮。** 产品从漫画转向小说；Android 真机已验证继续读、换章、本地 TXT 导入，以及文楷阅读、5 主题、字号/行距/段距/缩进与目录（参考掌阅 iReader 后取舍）。Windows 原型已验证小说书架与正文阅读器。**还不是可用的小说阅读器**：网络书源规则执行、EPUB/DOCX、SQLite 持久化尚未实现。
 
 ## 现在能看到的（原型，不是完成品）
 
-- **Android 小说原型**：书脊式书架、继续读卡（章 + 位置）、正文阅读器（字号 3 档、上一章/下一章）、书源双轨页。**真实本地 TXT 导入**：系统文件选择器 → JNI → Rust（编码 / 章节切分）→ 书架与正文。魅族 17 实测通过。
-- **Windows 小说原型**：新「页栈」主标、3 本小说书架、正文阅读器（滚轮 / 方向键 / 空格 / Esc 返回，左上可点返回）。
+- **Android 小说原型**：书脊式书架、继续读卡（章 + 位置）、正文阅读器（**默认霞鹜文楷 18 号 / 2 字缩进**，字号 14–26、行距、段距、5 阅读主题、目录 sheet、Aa 阅读设置、上一章/下一章）、书源双轨页。**真实本地 TXT 导入**：系统文件选择器 → JNI → Rust（编码 / 章节切分）→ 书架与正文。魅族 17 实测通过。
+- **Windows 小说原型**：新「偏转 DEFLECT」平台主标、3 本小说书架、正文阅读器（滚轮 / 方向键 / 空格 / Esc 返回，左上可点返回）。
 - **共享 Rust 内核**：两种书源/图源方言的解析、归一化、静态能力分级；TXT 编码识别、章节切分与字符偏移；26 项单测。
-- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（当前进度在内存）、图源阅读器、主题/行距等排版设置。
+- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（当前进度在内存）、图源阅读器、亮度/版心/翻页/自动阅读/听书、书签/笔记。
 
 ![Android 小说书架（魅族 17）](docs/assets/stackview-android-library.png)
 
@@ -17,17 +17,23 @@
 
 ![Android 本地 TXT 导入成功（3 章 · UTF-8）](docs/assets/stackview-android-imported.png)
 
+![Android 阅读设置：文楷 / 字号 / 5 主题](docs/assets/stackview-android-reading-settings.png)
+
+![Android 目录 sheet](docs/assets/stackview-android-toc.png)
+
 ![Android 书源双轨与能力报告](docs/assets/stackview-android-sources.png)
 
 ![Windows 小说阅读器](docs/assets/stackview-windows-reader.png)
 
-更多证据：[Windows 书架](docs/assets/stackview-windows-library.png) · [Android 导入书阅读](docs/assets/stackview-android-import-reader.png) · [Android 改字号/滚动](docs/assets/stackview-android-reader-scrolled.png) · [Android 第三章](docs/assets/stackview-android-reader-chapter3.png) · [Android 返回后 67%](docs/assets/stackview-android-library-after.png) · [品牌板](docs/assets/stackview-brand-board.png)。
+更多证据：[Windows 书架](docs/assets/stackview-windows-library.png) · [Android 导入书阅读](docs/assets/stackview-android-import-reader.png) · [Android 深色阅读设置](docs/assets/stackview-reading-settings.png) · [Android 深色目录](docs/assets/stackview-toc-sheet.png) · [平台品牌板](docs/assets/stackview-platform-board.png)。
 
 ## 重新评估后的决定
 
 完整决定见 [ADR-0002](docs/adr/0002-stackview-novel-pivot.md)。
 
-- **名称与品牌**：栈View / StackView；第三轮选定 **01 页栈 PAGE STACK**（三张错位书页 + 纸白正文行 + 唯一朱红当前行 + 琥珀后页）。旧 D「破格」的漫画分格不再使用；E「页签」只作辅助。详见 [品牌身份](docs/brand/stackview-identity.md) 与 [品牌板](docs/assets/stackview-brand-board.png)。
+- **名称与品牌**：栈View / StackView；用户反馈更喜欢旧 D 的抽象度后，以 D 的空位 / 滑出 / 叠层为种子重做平台级 v2：**01 偏转 DEFLECT**（墨座 + 纸色空位 + 45° 朱红方块 + 琥珀回声）。不绑书/页/文字/音频/视频；旧 Page Stack v1 与「破格」原图保留为历史备选。详见 [平台标识](docs/brand/stackview-platform-identity.md) 与 [品牌板](docs/assets/stackview-platform-board.png)。
+- **阅读版式参考掌阅 iReader（只取优点）**：文楷 / 宋 / 黑、字号 14–26、行距 / 段距 / 缩进、5 主题、目录。不复制 23 项设置长页；自动阅读 / 听书 / 仿真翻页为 Defer/Drop，不照搬悬浮听、常驻页脚进度。详见 [掌阅参考拆解](docs/product/ireader-reference-review.md)。
+- **字体**：Android 原型内置 [霞鹜文楷 轻便版 Lite](docs/licenses/LXGWWenKai-Lite.md) Regular（OFL 1.1，13.95MB，debug APK 18.4→27.05MB）；因用户点名喜欢而先内置，如需更轻可改可选下载。
 - **保留**：Rust 共享内核 + Windows 原生 Win32/Direct2D/DirectWrite + Android Kotlin/Compose；暖纸/墨/朱的视觉底座；设计系统色彩与无障碍基础。
 - **归档**：漫画版功能规范、体验宪章、源契约、第二轮品牌决定已加归档标记；不再按它们实现。旧漫画截图留在目录里仅作历史。
 - **书源与图源分轨**：开源阅读/喵公子系 BookSource 是小说文本轨（`Text`）；**异次元是漫画平台，848 条是图源（`Image`），永不进入小说搜索**。两套 JSON 方言归一后共享 slot。
@@ -75,7 +81,8 @@ cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs buil
 - [ADR-0002：小说转向与双轨源](docs/adr/0002-stackview-novel-pivot.md) · [ADR-0001 技术栈（仍有效）](docs/adr/0001-native-dual-platform.md)
 - [源格式实证研究](docs/research/source-format-study.md) · [双源契约 v2](docs/research/source-contract-v2.md)
 - [小说体验宪章](docs/product/novel-experience-charter.md) · [小说排版与阅读视觉规范](docs/product/novel-typography.md)
-- [StackView 品牌身份](docs/brand/stackview-identity.md) · [品牌板 PNG](docs/assets/stackview-brand-board.png)
+- [StackView 平台标识：偏转 DEFLECT](docs/brand/stackview-platform-identity.md) · [品牌板](docs/assets/stackview-platform-board.png) · [旧 Page Stack（历史备选）](docs/brand/stackview-identity.md)
+- [掌阅 iReader 参考拆解](docs/product/ireader-reference-review.md) · [霞鹜文楷 Lite 许可](docs/licenses/LXGWWenKai-Lite.md)
 - [路线图](docs/roadmap.md)
 - 归档（漫画版，仅历史）：`functional-spec.md`、`experience-charter.md`、`brand-direction.md`、`source-contract.md`、旧品牌 A–E。
 
