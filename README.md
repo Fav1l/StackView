@@ -2,9 +2,26 @@
 
 > 一个 **flash、lite、低占用、好看、好用** 的原生漫画阅读器。Windows 与 Android 双端，独立开发。
 
-**当前状态：M0 技术路线验证（2026-12-24）。** 技术路线已经确定，双端壳均可构建，共享内核已有第一个可测的纯 Rust 模块；**还不是可用的漫画阅读器**。截图里的页面、圆角方标与文案均为技术验证占位，不是最终 UI 或 Logo。
+**当前状态：M0 技术路线验证完成，M1 体验设计 + 双端可交互原型进行中（2026-12-24）。** 技术路线已确定，双端壳均可构建，共享内核已有可测模块；M1 已建立设计系统、图标系统与功能规范，并在 Windows / Android 落地了可点击的书架与阅读器原型。**还不是可用的漫画阅读器**，原型中的书单均为演示数据。
 
 ![Windows M0 技术验证壳](docs/assets/m0-windows.png)
+
+### M1 设计与原型（2026-12-24）
+
+- **设计系统**：颜色 / 字阶 / 间距 / 动效 / 状态 / 双端差异 / 无障碍，含对比度修订。
+- **图标系统**：24 个原创语义 SVG，`fill=none`、`stroke=currentColor`、1.8 描边，已过 16px 实测。
+- **功能规范**：11 个屏幕、F-01–F-11、质量门 G1–G6、约 100 条验收标准。
+- **双端原型**：Windows 书架 + 阅读器可点击/键盘滚动；Android 书架 + 阅读器已上真机，点击「继续读」→ 滚动阅读 → 返回后进度可见。
+
+![Windows M1 书架原型](docs/assets/m1-windows-library.png)
+
+![Windows M1 阅读器原型](docs/assets/m1-windows-reader.png)
+
+![Android M1 书架原型](docs/assets/m1-android-library.png)
+
+![Android M1 阅读器原型](docs/assets/m1-android-reader.png)
+
+![Android M1 阅读后返回书架（进度已更新）](docs/assets/m1-android-library-after.png)
 
 ## 已确定的路线（ADR-0001）
 

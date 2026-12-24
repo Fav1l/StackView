@@ -1,9 +1,10 @@
-//! Direct2D / DirectWrite painting for the MangaStack Windows shell.
+//! Direct2D / DirectWrite painting for the MangaStack Windows M1 prototype.
 //!
-//! The shell intentionally owns its visual language: a warm paper canvas, an
-//! ink-coloured rail and one persimmon accent.  All geometry is laid out in
-//! DIPs so per-monitor DPI scaling stays crisp.
+//! The shell owns its visual language: warm paper, near-black ink, and the D
+//! OFF-GRID brand mark. Colors come from the shared Rust semantic tokens so
+//! Windows and Android cannot drift apart.
 
+use mangastack_core::design_tokens::semantic::light as l;
 use windows::core::PCWSTR;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_COLOR_F, D2D_RECT_F, D2D_SIZE_F,
@@ -18,23 +19,18 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP,
 };
 
-// Warm paper, near-black ink, and a single persimmon accent.
-const PAPER: u32 = 0xF4F0E7;
-const PAPER_DEEP: u32 = 0xECE6D8;
-const CARD: u32 = 0xFCFAF5;
-const RAIL: u32 = 0x191C19;
-const RAIL_SOFT: u32 = 0x2A2E29;
-const RAIL_LINE: u32 = 0x343A33;
-const RAIL_TEXT: u32 = 0xF2EEE4;
-const RAIL_MUTED: u32 = 0x9DA397;
-const INK: u32 = 0x1F211D;
-const MUTED: u32 = 0x73776E;
-const FAINT: u32 = 0xA3A69C;
-const HAIRLINE: u32 = 0xDED7C8;
-const ACCENT: u32 = 0xD95C36;
-const ACCENT_DARK: u32 = 0xB54725;
-const GREEN: u32 = 0x3D7A59;
-const GREEN_SOFT: u32 = 0xE2EDE2;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Screen { Library, Reader }
+
+pub struct PrototypeState {
+    pub screen: Screen,
+    pub selected_book: usize,
+    pub reader_page: u32,
+    pub reader_scroll: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LibraryHit { Continue, Book(usize) }
 
 fn color(rgb: u32, alpha: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
@@ -51,7 +47,6 @@ pub struct Fonts {
     pub nav: IDWriteTextFormat,
     pub eyebrow: IDWriteTextFormat,
     pub hero: IDWriteTextFormat,
-    pub hero_small: IDWriteTextFormat,
     pub subtitle: IDWriteTextFormat,
     pub card_title: IDWriteTextFormat,
     pub body: IDWriteTextFormat,
@@ -68,9 +63,8 @@ impl Fonts {
             nav: format(dwrite, 14.0, DWRITE_FONT_WEIGHT_NORMAL, false)?,
             eyebrow: format(dwrite, 10.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
             hero: format(dwrite, 30.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
-            hero_small: format(dwrite, 22.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
             subtitle: format(dwrite, 14.0, DWRITE_FONT_WEIGHT_NORMAL, false)?,
-            card_title: format(dwrite, 16.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
+            card_title: format(dwrite, 22.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
             body: format(dwrite, 13.0, DWRITE_FONT_WEIGHT_NORMAL, true)?,
             small: format(dwrite, 11.5, DWRITE_FONT_WEIGHT_NORMAL, true)?,
             button: format(dwrite, 13.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
@@ -128,38 +122,19 @@ struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    fn new(
-        rt: &'a ID2D1HwndRenderTarget,
-        fonts: &'a Fonts,
-        size: D2D_SIZE_F,
-    ) -> windows::core::Result<Self> {
+    fn new(rt: &'a ID2D1HwndRenderTarget, fonts: &'a Fonts, size: D2D_SIZE_F) -> windows::core::Result<Self> {
         let brush = unsafe {
             rt.CreateSolidColorBrush(
-                &D2D1_COLOR_F {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0,
-                },
+                &D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 1.0 },
                 None,
             )?
         };
-        Ok(Self {
-            rt,
-            fonts,
-            brush,
-            size,
-        })
+        Ok(Self { rt, fonts, brush, size })
     }
 
     fn fill(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, rgb: u32) {
         let rect = D2D1_ROUNDED_RECT {
-            rect: D2D_RECT_F {
-                left: x,
-                top: y,
-                right: x + w,
-                bottom: y + h,
-            },
+            rect: D2D_RECT_F { left: x, top: y, right: x + w, bottom: y + h },
             radiusX: radius,
             radiusY: radius,
         };
@@ -182,22 +157,13 @@ impl<'a> Canvas<'a> {
         rgb: u32,
     ) {
         let utf16: Vec<u16> = text.encode_utf16().collect();
-        let rect = D2D_RECT_F {
-            left: x,
-            top: y,
-            right: x + w,
-            bottom: y + h,
-        };
+        let rect = D2D_RECT_F { left: x, top: y, right: x + w, bottom: y + h };
         let color = color(rgb, 1.0);
         unsafe {
             self.brush.SetColor(&color);
             let brush: &ID2D1Brush = &self.brush;
             self.rt.DrawText(
-                &utf16,
-                font,
-                &rect,
-                brush,
-                D2D1_DRAW_TEXT_OPTIONS_NONE,
+                &utf16, font, &rect, brush, D2D1_DRAW_TEXT_OPTIONS_NONE,
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
@@ -211,139 +177,162 @@ impl<'a> Canvas<'a> {
 pub fn draw(
     rt: &ID2D1HwndRenderTarget,
     fonts: &Fonts,
+    state: &PrototypeState,
     width_dip: f32,
     height_dip: f32,
 ) -> windows::core::Result<()> {
     unsafe { rt.BeginDraw() };
-    let result = draw_inner(rt, fonts, width_dip, height_dip);
+    let result = match state.screen {
+        Screen::Library => draw_library(rt, fonts, width_dip, height_dip),
+        Screen::Reader => draw_reader(rt, fonts, state, width_dip, height_dip),
+    };
     let end = unsafe { rt.EndDraw(None, None) };
     result?;
     end
 }
 
-fn draw_inner(
-    rt: &ID2D1HwndRenderTarget,
-    fonts: &Fonts,
-    width_dip: f32,
-    height_dip: f32,
-) -> windows::core::Result<()> {
-    let mut c = Canvas::new(rt, fonts, D2D_SIZE_F { width: width_dip, height: height_dip })?;
-    let w = c.size.width;
-    let h = c.size.height;
-    let paper = color(PAPER, 1.0);
-    unsafe { rt.Clear(Some(&paper)) };
+fn draw_library(rt: &ID2D1HwndRenderTarget, fonts: &Fonts, w: f32, h: f32) -> windows::core::Result<()> {
+    let mut c = Canvas::new(rt, fonts, D2D_SIZE_F { width: w, height: h })?;
+    let canvas_bg = color(l::BG_CANVAS, 1.0);
+    unsafe { rt.Clear(Some(&canvas_bg)) };
 
     let rail_w = if w < 960.0 { 212.0 } else { 232.0 };
     let margin = if w < 1100.0 { 32.0 } else { 44.0 };
     let main_x = rail_w + margin;
     let main_w = (w - main_x - margin).max(320.0);
-
     draw_rail(&mut c, rail_w, h);
-    draw_main(&mut c, main_x, main_w, h);
+
+    c.text("PERSONAL LIBRARY · 本地书架", &c.fonts.eyebrow, main_x, 38.0, main_w - 180.0, 18.0, l::ACCENT_TEXT);
+    c.text("我的书架", &c.fonts.hero, main_x, 58.0, 360.0, 46.0, l::TEXT_PRIMARY);
+    c.text("把想看的故事，收进自己的栈。", &c.fonts.subtitle, main_x + 2.0, 107.0, 480.0, 28.0, l::TEXT_SECONDARY);
+
+    let pill_w = 146.0;
+    let pill_x = main_x + main_w - pill_w;
+    c.fill(pill_x, 56.0, pill_w, 30.0, 15.0, l::BG_SUNKEN);
+    c.dot(pill_x + 17.0, 71.0, 3.0, l::STATUS_SUCCESS_SOLID);
+    c.text("M1 原型 · 演示", &c.fonts.footer, pill_x + 28.0, 61.0, pill_w - 34.0, 20.0, l::TEXT_PRIMARY);
+    c.fill(main_x, 142.0, main_w, 1.0, 0.5, l::BORDER_SUBTLE);
+
+    let hero_y = 164.0;
+    let hero_h = if h > 760.0 { 200.0 } else { 180.0 };
+    c.fill(main_x, hero_y, main_w, hero_h, 16.0, l::BG_SURFACE);
+    c.fill(main_x, hero_y, 4.0, hero_h, 2.0, l::ACCENT_DEFAULT);
+    c.text("继续读", &c.fonts.eyebrow, main_x + 28.0, hero_y + 22.0, 220.0, 18.0, l::ACCENT_TEXT);
+    c.text("山海拾遗 · 第 12 话 · 9 / 24 页", &c.fonts.card_title, main_x + 28.0, hero_y + 46.0, 360.0, 30.0, l::TEXT_STRONG);
+    c.text("点击卡片或继续读，进入阅读器原型。", &c.fonts.body, main_x + 28.0, hero_y + 86.0, 460.0, 44.0, l::TEXT_SECONDARY);
+    c.fill(main_x + 28.0, hero_y + hero_h - 56.0, 170.0, 34.0, 17.0, l::ACTION_PRIMARY_BG);
+    c.text("继续读  →", &c.fonts.button, main_x + 50.0, hero_y + hero_h - 50.0, 140.0, 22.0, l::TEXT_ON_ACCENT);
+
+    let section_y = hero_y + hero_h + 29.0;
+    c.text("在读 · 想读", &c.fonts.card_title, main_x, section_y, 240.0, 26.0, l::TEXT_STRONG);
+    c.text("4 本 · 演示数据", &c.fonts.small, main_x + 152.0, section_y + 5.0, 240.0, 22.0, l::TEXT_TERTIARY);
+
+    let cards_y = section_y + 40.0;
+    let gap = 14.0;
+    let cols = if main_w >= 700.0 { 3.0 } else { 2.0 };
+    let card_w = (main_w - gap * (cols - 1.0)) / cols;
+    let card_h = 158.0;
+    let books = ["山海拾遗", "纸上的星图", "夜航船", "雨巷奇谭"];
+    let covers = [0xFFC95B36, 0xFF3F6B5C, 0xFF455D79, 0xFF9A6A3F];
+    for index in 0..books.len() {
+        let cx = main_x + (card_w + gap) * (index as f32 % cols);
+        let cy = cards_y + (card_h + gap) * (index as f32 / cols);
+        c.fill(cx, cy, card_w, card_h, 14.0, l::BG_SURFACE);
+        let cover_w = card_w - 28.0;
+        let cover_h = cover_w * 0.76;
+        c.fill(cx + 14.0, cy + 14.0, cover_w, cover_h, 10.0, covers[index]);
+        c.text(&books[index], &c.fonts.small, cx + 14.0, cy + cover_h + 26.0, card_w - 28.0, 24.0, l::TEXT_PRIMARY);
+        c.text("第 12 话 · 9/24 页", &c.fonts.footer, cx + 14.0, cy + cover_h + 54.0, card_w - 28.0, 20.0, l::TEXT_SECONDARY);
+    }
+
+    let footer_y = (cards_y + card_h + 18.0).min(h - 36.0);
+    c.fill(main_x, footer_y, main_w, 1.0, 0.5, l::BORDER_SUBTLE);
+    c.text("本地优先 · 无账号也能开始 · 这是 M1 原型演示数据", &c.fonts.footer, main_x, footer_y + 12.0, main_w * 0.62, 20.0, l::TEXT_SECONDARY);
+    c.text("MangaStack  /  M1 · 2026.12", &c.fonts.footer, main_x + main_w - 270.0, footer_y + 12.0, 270.0, 20.0, l::TEXT_TERTIARY);
     Ok(())
 }
 
 fn draw_rail(c: &mut Canvas<'_>, rail_w: f32, h: f32) {
-    c.fill(0.0, 0.0, rail_w, h, 0.0, RAIL);
+    c.fill(0.0, 0.0, rail_w, h, 0.0, l::BG_RAIL);
+    draw_brand_mark(c, 25.0, 26.0, 42.0, true);
+    c.text("漫栈", &c.fonts.brand, 74.0, 28.0, 110.0, 34.0, l::TEXT_ON_RAIL);
+    c.text("MANGASTACK", &c.fonts.brand_sub, 76.0, 64.0, 130.0, 16.0, l::TEXT_ON_RAIL_MUTED);
 
-    // Brand mark: three bars stacked inside a persimmon tile.
-    c.fill(28.0, 30.0, 36.0, 36.0, 10.0, ACCENT);
-    c.fill(37.0, 39.0, 16.0, 3.0, 1.5, RAIL_TEXT);
-    c.fill(37.0, 46.0, 12.0, 3.0, 1.5, RAIL_TEXT);
-    c.fill(37.0, 53.0, 19.0, 3.0, 1.5, RAIL_TEXT);
-    c.text("漫栈", &c.fonts.brand, 74.0, 28.0, 110.0, 34.0, RAIL_TEXT);
-    c.text("MANGASTACK", &c.fonts.brand_sub, 76.0, 64.0, 130.0, 16.0, RAIL_MUTED);
-
-    c.text("浏览", &c.fonts.eyebrow, 30.0, 131.0, 100.0, 18.0, RAIL_MUTED);
-    let items = [("书架", "01", true), ("发现", "02", false), ("搜索", "03", false), ("缓存", "04", false)];
-    for (index, (label, number, active)) in items.iter().enumerate() {
+    c.text("本地导航", &c.fonts.eyebrow, 30.0, 131.0, 100.0, 18.0, l::TEXT_ON_RAIL_MUTED);
+    let items = [("书架", true), ("搜索", false), ("历史", false), ("设置", false)];
+    for (index, (label, active)) in items.iter().enumerate() {
         let y = 157.0 + index as f32 * 49.0;
         if *active {
-            c.fill(17.0, y, rail_w - 34.0, 42.0, 10.0, RAIL_SOFT);
-            c.fill(17.0, y + 11.0, 3.0, 20.0, 1.5, ACCENT);
+            c.fill(17.0, y, rail_w - 34.0, 42.0, 10.0, l::BG_RAIL_RAISED);
+            c.fill(17.0, y + 11.0, 3.0, 20.0, 1.5, l::ACCENT_DEFAULT);
         }
-        c.text(number, &c.fonts.footer, 33.0, y + 13.0, 30.0, 20.0, if *active { ACCENT } else { 0x697168 });
-        c.text(label, &c.fonts.nav, 66.0, y + 8.0, 120.0, 28.0, if *active { RAIL_TEXT } else { 0xC8CDC2 });
+        c.text(label, &c.fonts.nav, 66.0, y + 8.0, 120.0, 28.0, if *active { l::TEXT_ON_RAIL } else { l::TEXT_ON_RAIL_MUTED });
     }
 
-    c.fill(28.0, h - 112.0, rail_w - 56.0, 1.0, 0.5, RAIL_LINE);
-    c.text("M0 · 原生内核预览", &c.fonts.footer, 28.0, h - 88.0, rail_w - 40.0, 20.0, 0xBAC0B4);
-    c.text("Windows · Rust + Win32", &c.fonts.footer, 28.0, h - 66.0, rail_w - 40.0, 20.0, 0x7E877C);
-    c.dot(rail_w - 35.0, h - 79.0, 3.0, ACCENT);
+    c.fill(28.0, h - 112.0, rail_w - 56.0, 1.0, 0.5, l::BORDER_ON_RAIL);
+    c.text("M1 原型", &c.fonts.footer, 28.0, h - 88.0, rail_w - 40.0, 20.0, 0xBAC0B4);
+    c.text("演示数据 · 非真实书单", &c.fonts.footer, 28.0, h - 66.0, rail_w - 40.0, 20.0, 0x7E877C);
+    c.dot(rail_w - 35.0, h - 79.0, 3.0, l::ACCENT_DEFAULT);
 }
 
-fn draw_main(c: &mut Canvas<'_>, x: f32, w: f32, h: f32) {
-    c.text("PERSONAL LIBRARY · 本地书架", &c.fonts.eyebrow, x, 38.0, w - 180.0, 18.0, ACCENT);
-    c.text("我的书架", &c.fonts.hero, x, 58.0, 360.0, 46.0, INK);
-    c.text("把想看的故事，收进自己的栈。", &c.fonts.subtitle, x + 2.0, 107.0, 480.0, 28.0, MUTED);
+/// Draw the selected D / OFF-GRID mark from the shared 256-unit grid.
+fn draw_brand_mark(c: &mut Canvas<'_>, x: f32, y: f32, size: f32, dark: bool) {
+    let s = size / 256.0;
+    let panel = if dark { l::TEXT_ON_RAIL } else { l::TEXT_PRIMARY };
+    let slot = if dark { 0x2A2E29 } else { 0xECE5D7 };
+    c.fill(x + 26.0 * s, y + 34.0 * s, 96.0 * s, 188.0 * s, 6.0 * s, panel);
+    c.fill(x + 138.0 * s, y + 34.0 * s, 92.0 * s, 78.0 * s, 6.0 * s, panel);
+    c.fill(x + 138.0 * s, y + 126.0 * s, 92.0 * s, 96.0 * s, 6.0 * s, slot);
+    c.fill(x + 166.0 * s, y + 152.0 * s, 84.0 * s, 90.0 * s, 6.0 * s, 0xEBA24E);
+    c.fill(x + 154.0 * s, y + 142.0 * s, 86.0 * s, 92.0 * s, 6.0 * s, l::ACCENT_DEFAULT);
+}
 
-    // A quiet status pill on the right of the heading.
-    let pill_w = 146.0;
-    let pill_x = x + w - pill_w;
-    c.fill(pill_x, 56.0, pill_w, 30.0, 15.0, PAPER_DEEP);
-    c.dot(pill_x + 17.0, 71.0, 3.0, GREEN);
-    c.text("技术预览 · M0", &c.fonts.footer, pill_x + 28.0, 61.0, pill_w - 34.0, 20.0, INK);
+fn draw_reader(rt: &ID2D1HwndRenderTarget, fonts: &Fonts, state: &PrototypeState, w: f32, h: f32) -> windows::core::Result<()> {
+    let mut c = Canvas::new(rt, fonts, D2D_SIZE_F { width: w, height: h })?;
+    let bg = color(l::BG_RAIL, 1.0);
+    unsafe { rt.Clear(Some(&bg)) };
+    c.fill(0.0, 0.0, w, 48.0, 0.0, 0x121412);
+    c.fill(12.0, 14.0, 96.0, 28.0, 14.0, l::BG_RAIL_RAISED);
+    c.text("‹ 返回", &c.fonts.button, 28.0, 18.0, 60.0, 22.0, l::TEXT_ON_RAIL);
+    c.text("山海拾遗 · 第 12 话 · 雾岭", &c.fonts.small, 120.0, 21.0, w - 240.0, 20.0, l::TEXT_ON_RAIL);
+    c.text("M1 原型", &c.fonts.footer, w - 78.0, 21.0, 66.0, 20.0, l::TEXT_ON_RAIL_MUTED);
 
-    c.fill(x, 142.0, w, 1.0, 0.5, HAIRLINE);
-
-    // Hero: the route decision, shown as the first screen of the shell.
-    let hero_y = 164.0;
-    let hero_h = if h > 760.0 { 224.0 } else { 200.0 };
-    c.fill(x, hero_y, w, hero_h, 16.0, CARD);
-    c.fill(x, hero_y, 4.0, hero_h, 2.0, ACCENT);
-    c.text("M0 / 基础骨架", &c.fonts.eyebrow, x + 28.0, hero_y + 22.0, 220.0, 18.0, ACCENT_DARK);
-    c.text("先把地基打稳。", &c.fonts.hero_small, x + 28.0, hero_y + 43.0, 360.0, 34.0, INK);
-    c.text("Rust 共享内核 · Windows 原生界面 · Android 原生 UI。", &c.fonts.body, x + 28.0, hero_y + 86.0, 460.0, 44.0, MUTED);
-    c.fill(x + 28.0, hero_y + hero_h - 56.0, 198.0, 34.0, 17.0, ACCENT);
-    c.text("下一步：接入漫画源  →", &c.fonts.button, x + 49.0, hero_y + hero_h - 50.0, 170.0, 22.0, 0xFFF9F1);
-
-    // The stack motif, deliberately geometric and quiet.
-    let stack_x = (x + w - 242.0).max(x + 470.0);
-    if w > 650.0 {
-        c.fill(stack_x, hero_y + 46.0, 146.0, 98.0, 14.0, 0xE9DFCE);
-        c.fill(stack_x + 28.0, hero_y + 66.0, 164.0, 102.0, 14.0, 0xD9B69B);
-        c.fill(stack_x + 57.0, hero_y + 86.0, 158.0, 100.0, 14.0, ACCENT);
-        c.text("M", &c.fonts.hero, stack_x + 91.0, hero_y + 106.0, 100.0, 52.0, 0xFFF9F1);
-        c.fill(stack_x + 125.0, hero_y + 157.0, 48.0, 4.0, 2.0, 0xFFF9F1);
-        c.dot(stack_x + 60.0, hero_y + 54.0, 4.0, GREEN);
+    let page_w = if w > 720.0 { 560.0 } else { w - 64.0 };
+    let page_h = page_w * 1.35;
+    let page_x = (w - page_w) / 2.0;
+    let page_y = 72.0 + state.reader_scroll;
+    for page in 0..24 {
+        let py = page_y + page as f32 * (page_h + 12.0);
+        if py + page_h < 72.0 || py > h { continue; }
+        c.fill(page_x, py, page_w, page_h, 14.0, l::BG_SURFACE);
+        c.fill(page_x + 32.0, py + 32.0, page_w - 64.0, page_h - 84.0, 10.0, l::BG_SUNKEN);
+        c.text(&format!("第 {} 页 · 原型页面", page + 1), &c.fonts.eyebrow, page_x + 32.0, py + page_h - 42.0, page_w - 64.0, 20.0, l::TEXT_TERTIARY);
     }
+    Ok(())
+}
 
-    // Milestone status cards.
-    let mut status_y = hero_y + hero_h + 29.0;
-    if h < 700.0 { status_y = hero_y + hero_h + 20.0; }
-    c.text("M0 技术验证", &c.fonts.card_title, x, status_y, 240.0, 26.0, INK);
-    c.text("以可运行的双端骨架为准，不靠口头承诺。", &c.fonts.small, x + 152.0, status_y + 5.0, 360.0, 22.0, MUTED);
-
-    let cards_y = status_y + 40.0;
+pub fn hit_library(x: f32, y: f32, w: f32, h: f32) -> Option<LibraryHit> {
+    let rail_w = if w < 960.0 { 212.0 } else { 232.0 };
+    let margin = if w < 1100.0 { 32.0 } else { 44.0 };
+    let main_x = rail_w + margin;
+    let main_w = (w - main_x - margin).max(320.0);
+    let hero_y = 164.0;
+    let hero_h = if h > 760.0 { 200.0 } else { 180.0 };
+    if x >= main_x && x <= main_x + main_w && y >= hero_y && y <= hero_y + hero_h {
+        return Some(LibraryHit::Continue);
+    }
+    let section_y = hero_y + hero_h + 29.0;
+    let cards_y = section_y + 40.0;
     let gap = 14.0;
-    let cols = if w >= 700.0 { 3.0 } else { 1.0 };
-    let card_w = (w - gap * (cols - 1.0)) / cols;
-    let card_h = if cols == 3.0 { 164.0 } else { 84.0 };
-    let statuses = [
-        ("01", "共享内核", "Rust 1.100 · 图片 v7 transform 单测通过", "已验证", GREEN, GREEN_SOFT),
-        ("02", "Windows 壳", "Win32 + Direct2D + DirectWrite · 无 WebView", "已验证", GREEN, GREEN_SOFT),
-        ("03", "Android 壳", "Kotlin + Jetpack Compose · 原生界面与输入", "已验证", GREEN, GREEN_SOFT),
-    ];
-    for (index, (number, title, description, badge, badge_ink, badge_bg)) in statuses.iter().enumerate() {
-        let cx = x + (card_w + gap) * index as f32;
-        let cy = cards_y + if cols == 1.0 { (card_h + 8.0) * index as f32 } else { 0.0 };
-        c.fill(cx, cy, card_w, card_h, 14.0, CARD);
-        c.text(number, &c.fonts.footer, cx + 18.0, cy + 16.0, 30.0, 18.0, ACCENT_DARK);
-        c.text(title, &c.fonts.card_title, cx + 46.0, cy + 11.0, card_w - 64.0, 28.0, INK);
-        c.fill(cx + 18.0, cy + 55.0, 30.0, 3.0, 1.5, ACCENT);
-        c.text(description, &c.fonts.small, cx + 18.0, cy + 70.0, card_w - 36.0, if cols == 3.0 { 48.0 } else { 24.0 }, MUTED);
-        let badge_w = 74.0;
-        let badge_x = cx + card_w - badge_w - 14.0;
-        let badge_y = cy + card_h - 32.0;
-        if cols == 3.0 {
-            c.fill(badge_x, badge_y, badge_w, 22.0, 11.0, *badge_bg);
-            c.dot(badge_x + 12.0, badge_y + 11.0, 2.5, *badge_ink);
-            c.text(badge, &c.fonts.footer, badge_x + 20.0, badge_y + 3.0, badge_w - 24.0, 18.0, *badge_ink);
+    let cols = if main_w >= 700.0 { 3.0 } else { 2.0 };
+    let card_w = (main_w - gap * (cols - 1.0)) / cols;
+    let card_h = 158.0;
+    for index in 0..4usize {
+        let cx = main_x + (card_w + gap) * (index as f32 % cols);
+        let cy = cards_y + (card_h + gap) * (index as f32 / cols);
+        if x >= cx && x <= cx + card_w && y >= cy && y <= cy + card_h {
+            return Some(LibraryHit::Book(index));
         }
     }
-
-    let footer_y = (cards_y + card_h + 18.0).min(h - 36.0);
-    c.fill(x, footer_y, w, 1.0, 0.5, HAIRLINE);
-    c.text("本地优先 · 不登录也能开始整理自己的书架", &c.fonts.footer, x, footer_y + 12.0, w * 0.62, 20.0, MUTED);
-    c.text("MangaStack  /  tech route · 2026.12", &c.fonts.footer, x + w - 270.0, footer_y + 12.0, 270.0, 20.0, FAINT);
+    None
 }

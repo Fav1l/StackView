@@ -33,7 +33,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, PostQuitMessage, RegisterClassExW, ShowWindow, TranslateMessage,
     CREATESTRUCTW, GWLP_USERDATA, IDC_ARROW, MSG, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW,
     SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, WINDOW_EX_STYLE, WM_DPICHANGED, WM_DESTROY,
-    WM_ERASEBKGND, WM_NCCREATE, WM_PAINT, WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT,
+    WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
 const WINDOW_CLASS: PCWSTR = w!("MangaStackMainWindow");
@@ -42,6 +43,7 @@ struct AppState {
     factory: ID2D1Factory,
     _dwrite: IDWriteFactory,
     fonts: paint::Fonts,
+    prototype: paint::PrototypeState,
     target: Option<ID2D1HwndRenderTarget>,
     dpi: f32,
 }
@@ -57,6 +59,12 @@ impl AppState {
             factory,
             _dwrite: dwrite,
             fonts,
+            prototype: paint::PrototypeState {
+                screen: paint::Screen::Library,
+                selected_book: 0,
+                reader_page: 0,
+                reader_scroll: 0.0,
+            },
             target: None,
             dpi: 96.0,
         })
@@ -111,7 +119,7 @@ impl AppState {
             let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96) as f32;
             let width_dip = pixel_width as f32 * 96.0 / dpi;
             let height_dip = pixel_height as f32 * 96.0 / dpi;
-            paint::draw(target, &self.fonts, width_dip, height_dip)?;
+            paint::draw(target, &self.fonts, &self.prototype, width_dip, height_dip)?;
         }
         Ok(())
     }
@@ -190,6 +198,86 @@ unsafe extern "system" fn wnd_proc(
                 unsafe { (&mut *state).on_dpi_changed(hwnd) };
             }
             return LRESULT(0);
+        }
+        WM_LBUTTONDOWN => {
+            if !state.is_null() {
+                unsafe {
+                    let state = &mut *state;
+                    if state.prototype.screen == paint::Screen::Library {
+                        let (cw, ch) = client_size(hwnd).unwrap_or((0, 0));
+                        let dpi = GetDpiForWindow(hwnd).max(96) as f32;
+                        let x = (lparam.0 & 0xFFFF) as f32 * 96.0 / dpi;
+                        let y = (((lparam.0 >> 16) & 0xFFFF) as f32 * 96.0 / dpi);
+                        let w = cw as f32 * 96.0 / dpi;
+                        let h = ch as f32 * 96.0 / dpi;
+                        if let Some(hit) = paint::hit_library(x, y, w, h) {
+                            state.prototype.screen = paint::Screen::Reader;
+                            state.prototype.selected_book = match hit {
+                                paint::LibraryHit::Continue => 0,
+                                paint::LibraryHit::Book(index) => index,
+                            };
+                            state.prototype.reader_page = 0;
+                            state.prototype.reader_scroll = 0.0;
+                            let _ = InvalidateRect(Some(hwnd), None, false);
+                        }
+                    }
+                }
+            }
+            return LRESULT(0);
+        }
+        WM_MOUSEWHEEL => {
+            if !state.is_null() {
+                unsafe {
+                    let state = &mut *state;
+                    if state.prototype.screen == paint::Screen::Reader {
+                        let delta = ((wparam.0 >> 16) as f32) * 24.0;
+                        state.prototype.reader_scroll = (state.prototype.reader_scroll - delta).max(0.0);
+                        let _ = InvalidateRect(Some(hwnd), None, false);
+                    }
+                }
+            }
+            return LRESULT(0);
+        }
+        WM_KEYDOWN => {
+            if !state.is_null() {
+                unsafe {
+                    let state = &mut *state;
+                    let handled = match wparam.0 as u32 {
+                       0x28 | 0x22 | 0x20 => {
+                           if state.prototype.screen == paint::Screen::Reader {
+                                state.prototype.reader_scroll =
+                                    (state.prototype.reader_scroll + 220.0).max(0.0);
+                               true
+                           } else {
+                               false
+                           }
+                       }
+                       0x26 | 0x21 => {
+                           if state.prototype.screen == paint::Screen::Reader {
+                                state.prototype.reader_scroll =
+                                    (state.prototype.reader_scroll - 220.0).max(0.0);
+                               true
+                           } else {
+                               false
+                           }
+                       }
+                        0x1B => {
+                            if state.prototype.screen == paint::Screen::Reader {
+                                state.prototype.screen = paint::Screen::Library;
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        _ => false,
+                    };
+                    if handled {
+                        let _ = InvalidateRect(Some(hwnd), None, false);
+                        return LRESULT(0);
+                    }
+                }
+            }
+            return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
         }
         WM_DESTROY => {
             unsafe { PostQuitMessage(0) };

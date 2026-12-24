@@ -161,28 +161,14 @@ private fun BrandHeader() {
 @Composable
 private fun LogoMark(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val radius = 11.dp.toPx()
-        drawRoundRect(color = Accent, cornerRadius = CornerRadius(radius, radius))
-        val bar = 2.7.dp.toPx()
-        val barRadius = CornerRadius(1.3.dp.toPx(), 1.3.dp.toPx())
-        drawRoundRect(
-            color = RailText,
-            topLeft = Offset(size.width * 0.28f, size.height * 0.27f),
-            size = Size(size.width * 0.42f, bar),
-            cornerRadius = barRadius,
-        )
-        drawRoundRect(
-            color = RailText,
-            topLeft = Offset(size.width * 0.28f, size.height * 0.45f),
-            size = Size(size.width * 0.30f, bar),
-            cornerRadius = barRadius,
-        )
-        drawRoundRect(
-            color = RailText,
-            topLeft = Offset(size.width * 0.28f, size.height * 0.63f),
-            size = Size(size.width * 0.48f, bar),
-            cornerRadius = barRadius,
-        )
+        // Brand direction D — OFF-GRID on the shared 256-unit grid.
+        val s = size.width / 256f
+        val radius = CornerRadius(6f * s, 6f * s)
+        drawRoundRect(color = Ink, topLeft = Offset(26f * s, 34f * s), size = Size(96f * s, 188f * s), cornerRadius = radius)
+        drawRoundRect(color = Ink, topLeft = Offset(138f * s, 34f * s), size = Size(92f * s, 78f * s), cornerRadius = radius)
+        drawRoundRect(color = Color(0xFFECE5D7), topLeft = Offset(138f * s, 126f * s), size = Size(92f * s, 96f * s), cornerRadius = radius)
+        drawRoundRect(color = Color(0xFFEBA24E), topLeft = Offset(166f * s, 152f * s), size = Size(84f * s, 90f * s), cornerRadius = radius)
+        drawRoundRect(color = Accent, topLeft = Offset(154f * s, 142f * s), size = Size(86f * s, 92f * s), cornerRadius = radius)
     }
 }
 

@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import app.mangastack.reader.ui.M0Screen
+import app.mangastack.reader.ui.prototype.PrototypeApp
 import app.mangastack.reader.ui.theme.MangaStackTheme
 
 class MainActivity : ComponentActivity() {
@@ -12,7 +12,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MangaStackTheme { M0Screen() }
+            MangaStackTheme { PrototypeApp() }
         }
     }
 }
