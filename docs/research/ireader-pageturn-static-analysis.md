@@ -6,6 +6,8 @@
 > 对象：`C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk`，`com.chaozh.iReaderFree` 8.7.5.2，78,181,599 B。
 > 范围：**只做静态分析**，不改 app 代码、不提交 git。所有“推断”与“证据”分开标注。
 > 关联：[page-turn-references.md](page-turn-references.md)（开源仿真实现调研/当前 8 模式改动方案）、[ireader-menu-reference.md](../product/ireader-menu-reference.md)（S10 五卡选择器截图证据）。
+>
+> **后续（第二轮）**：native 深度逆向见 [ireader-pageturn-native-deep.md](ireader-pageturn-native-deep.md)。那里已还原 mode 1 仿真翻页的**圆柱卷页网格映射**（R·sin(t/R)）、R 公式（clamp(D/π, W/10, W/5 或 W/7)）、网格尺寸（round(W/mx)+2）、`drawBitmapMesh` 流程、±1.5R 旋转渐变阴影；本报告 §2.3/§3 中“几何/参数未恢复”的表述以新报告为准。
 
 ## 0. 一句话结论
 

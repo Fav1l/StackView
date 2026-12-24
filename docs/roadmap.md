@@ -1,6 +1,6 @@
 # 栈View StackView 路线图（漫画 + 小说）
 
-> 更新：2026-12-24 晚 · 状态：**漫画 + 小说双内容**（第五/六轮按用户反馈改回；旧 M0/M1 封面 UI 已回归书架视觉，但真实漫画阅读器仍未完成，不假装完成）。旧 ADR-0002 的小说-only 口径由本轮补丁修订（见 [ADR-0002](adr/0002-stackview-novel-pivot.md) 顶部）。
+> 更新：2026-12-24 23:55 · 状态：**漫画 + 小说双内容**（第五/六轮按用户反馈改回；旧 M0/M1 封面 UI 已回归书架视觉，但真实漫画阅读器仍未完成，不假装完成）。旧 ADR-0002 的小说-only 口径由本轮补丁修订（见 [ADR-0002](adr/0002-stackview-novel-pivot.md) 顶部）。
 > 这不是交付承诺表；每一关的退出标准必须由实测证据满足。
 
 ## 已完成（历史 + 本轮转向基础）
@@ -49,7 +49,15 @@
   - 阅读 chrome 200ms（顶栏 200ms decelerate / 底栏整块 200ms）；内部换 panel 300ms（`fadeIn(initialAlpha=0.3)` + `animateContentSize` 高度近似）；顶栏 48dp icon-only；新原创 `ReaderGlyphs`（Menu/Sun/Moon/Gear/ChevronDown）；新草稿标记 **「出格 OUT OF FRAME」**（`StackViewMark`，app header + launcher，待用户签核，未复制 iReader）。
   - **未做（下一轮 P0）**：app 壳层对齐——设置页仍是构建日志（→「我的」30sp 头 + 16sp 平铺行）、书源仍是研究卡（→真实管理列表 + 双轨分段）、书架头 5 层 / 旧「长篇小说阅读器」副标、底栏灰胶囊 + 字形图标（→24dp 两态 / 第三 tab「我的」/ ≥48dp）、空书架 `books.first()` crash。见 [app 壳层对齐报告](research/ireader-app-surface-alignment.md)。**Windows 仍第六轮、本轮未改；漫画阅读器仍未完成**。
   - 文档：[round5-design-sync §12](product/round5-design-sync.md) · [immersive-reading §14](product/immersive-reading.md) · [翻页静态分析](research/ireader-pageturn-static-analysis.md) · [菜单动效静态分析](research/ireader-ui-motion-static-analysis.md) · [背景/19+19 §9](research/ireader-background-static-analysis.md)。
-**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、**真实漫画阅读器/图源加载**、笔记/划线、更多背景上传图 / 自定义取色器（19+19 已接入）、自动阅读/听书、真正的 charOffset 续读、**app 壳层对齐（我的 / 书源 / 底栏 / 空书架）**；见 ADR-0002 §3。
+- **第八轮迭代（2026-12-24 23:20–23:55，Android 仿真翻页重构 + Logo 选项；工作区未提交）**：
+  - **mode 0 换引擎**：旧 MIT `PageCurlWaveRenderer`（64×48 正弦波）不再走 UI 路径（文件 / 许可保留历史）；新 `PageCurlCylinderRenderer`（`PageCurlCylinder.kt`）接管。口径是 **iReader-style cylindrical curl built from recovered native formulas + runtime measurements**，不是 complete port、不是 pixel-identical。其他 4 个模式不变；额外 3 种仍隐藏。
+  - **静态证据**：iReader mode 1 vtable `0x4963d8`，`Canvas.drawBitmapMesh` 圆柱网格；顶点映射 `0x10cbd4`；`R=clamp(D/π, W/10, W/5)`、卷心 A、折线端点 P1/P2、子分网格 + 两 bitmap、旋转线性渐变 `±1.5R`（非 blur / 非 GL）。**运行时 60fps（MuMu 1080×1920，350ms 水平 swipe）**：折线严格竖直、`x_fold≈x_touch−56px`、旧页左侧逐像素不变、24px 折痕、30% 镜像旧页 ghost、平台 0→242px、258px 不对称阴影槽（最低约 37% 暗、58% 谷底）；松手重置 fold 后 133ms 收尾（无平台、折痕更浅）；斜向 / 右上 / 右下是弯曲狗耳。
+  - **我们实现**：forward 水平拖动（`|totalY|<0.30|totalX|`）用实测竖直折线（fold=touchX−56、24px crease、opaque strip + 30% flipped ghost、258px shadow stops `0/.44/.58/1`、peak α.36、新页从 shadow start 可见；plateau/shadow 查运行时表）；斜向 / 角落 / 点击用 clean-room 圆柱网格（right/left 锚点、top/bottom 由 drag-start Y、合成 path `dx=1.05W·p, dy=0.70H·p`、A / P1 / P2 → `R·sin(t/R)` / `πR−t` → `drawBitmapMesh`、±1.5R gradient）；backward 水平走 cylinder（未实测 prev）。
+  - **app 实测（MuMu 1080×1920）**：水平 1600ms 中帧 fold≈500、折痕 500–523、平台≈62px、阴影≈186px、阴影最低 L≈163 vs 背景 246、旧页左侧不变；斜向右上 p≈0.5 出现弯曲狗耳 + 翻起 backface 文字 + 折痕阴影；p≈0.3 仅阴影（还没顶点越过 πR）——**p 控制几何阶段**。不是与 iReader 的像素对账。
+  - **未解 / 不能声称**：iReader 动画时钟 / 时长 / 缓动 / release 阈值未知；420 / 280ms、≥18%、`anchorTop` 取 drag-start Y、斜向合成 path、松手继续 progress、backward 路径、阴影颜色都是我们自己的近似。iReader 松手会重置并丢 plateau；zone→anchor 表未完全解；无 pixel equality / complete port 声明。
+  - **Logo 仍未定**：新选项板 A 破格（旧 D，用户曾确认）/ B 偏转 / C 出格（Android 当前草稿）/ D 叠扇 / E 缺口 / F 叠圆；[选项板](brand/stackview-logo-options.md) · [图](assets/stackview-logo-options.png)。**C 不是 final**，最终等用户选（可混搭）；Windows 仍是旧标。
+  - **范围**：本轮只改 mode 0；Windows 仍第六轮；app 壳层 P0 仍下一轮；README / 截图由 lead。文档：[round5-design-sync §13](product/round5-design-sync.md) · [immersive-reading §15](product/immersive-reading.md) · [native deep](research/ireader-pageturn-native-deep.md) · [runtime frames](research/ireader-pageturn-runtime-frames.md)。
+**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、**真实漫画阅读器/图源加载**、笔记/划线、更多背景上传图 / 自定义取色器（19+19 已接入）、自动阅读/听书、真正的 charOffset 续读、**app 壳层对齐（我的 / 书源 / 底栏 / 空书架）**、**最终 Logo 选择（A–F 待用户）**；见 ADR-0002 §3。
 
 ## N1 — 可用的本地小说闭环（当前优先级最高）
 

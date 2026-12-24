@@ -2613,17 +2613,31 @@ private fun PagedChapterReader(
         var turnChapterPage by remember(chapterIndex) { mutableStateOf<ReaderPage?>(null) }
         var dragActive by remember(chapterIndex) { mutableStateOf(false) }
         var dragProgress by remember(chapterIndex) { mutableFloatStateOf(0f) }
-        val curlSheet = remember(turning, turnTo, turnChapterTo, turnChapterPage, pageIndex, turnDir, style, tone, pages, pageWidthPx, pageHeightPx) {
+        var dragStartY by remember(chapterIndex) { mutableFloatStateOf(-1f) }
+        var dragStartX by remember(chapterIndex) { mutableFloatStateOf(-1f) }
+        var dragHorizontal by remember(chapterIndex) { mutableStateOf(false) }
+        // For the iReader-style cylinder curl we need both the lifting page (current source)
+        // and the page that becomes visible underneath (target). Back face is the same base
+        // bitmap turned over by the mesh (no second bitmap needed for the visible result).
+        val curlPages = remember(turning, turnTo, turnChapterTo, turnChapterPage, pageIndex, turnDir, style, tone, pages, pageWidthPx, pageHeightPx) {
             if (turning && style.pageMode == 0) {
-                val sheetPage = if (turnDir > 0) pages.getOrNull(pageIndex)
-                    else if (turnChapterTo >= 0) turnChapterPage else pages.getOrNull(turnTo)
-                if (sheetPage != null) renderPageBitmap(sheetPage, style, tone, constraints.maxWidth, constraints.maxHeight, density, context) else null
+                val source = pages.getOrNull(pageIndex)
+                val target = if (turnChapterTo >= 0) turnChapterPage else pages.getOrNull(turnTo)
+                if (source != null && target != null) {
+                    PageCurlBitmaps(
+                        base = renderPageBitmap(source, style, tone, constraints.maxWidth, constraints.maxHeight, density, context),
+                        reveal = renderPageBitmap(target, style, tone, constraints.maxWidth, constraints.maxHeight, density, context),
+                    )
+                } else null
             } else null
         }
-        val curlRenderer = remember { PageCurlWaveRenderer() }
+        val curlRenderer = remember { PageCurlCylinderRenderer() }
 
         val requestTurn: (Boolean) -> Unit = { forward ->
             if (!turning) {
+                dragStartY = -1f
+                dragStartX = -1f
+                dragHorizontal = false
                 val direction = if (forward) 1 else -1
                 val target = pageIndex + direction
                 if (target in pages.indices) {
@@ -2692,6 +2706,7 @@ private fun PagedChapterReader(
             val axis = if (style.pageMode == 2) totalY else totalX
             if (!turning && !dragActive) {
                 if (abs(axis) > 1f) {
+                    if (style.pageMode == 0) dragHorizontal = abs(totalY) < abs(totalX) * 0.30f
                     val forward = axis < 0f
                     val direction = if (forward) 1 else -1
                     val extent = if (style.pageMode == 2) pageHeight else pageWidth
@@ -2835,7 +2850,7 @@ private fun PagedChapterReader(
                     var totalY = 0f
                     val threshold = 56.dp.toPx()
                     detectDragGestures(
-                        onDragStart = { totalX = 0f; totalY = 0f },
+                        onDragStart = { pos -> totalX = 0f; totalY = 0f; dragStartY = pos.y; dragStartX = pos.x },
                         onDragCancel = { totalX = 0f; totalY = 0f; if (style.pageMode != 3) currentDragCancel() },
                         onDragEnd = {
                             if (style.pageMode == 3) {
@@ -2869,21 +2884,25 @@ private fun PagedChapterReader(
                 when (style.pageMode) {
                     0 -> {
                         val forward = turnDir > 0
-                        val basePage = if (forward) targetPage else sourcePage
-                        PageContent(basePage, style, tone, Modifier.fillMaxSize())
-                        val sheet = curlSheet
-                        if (sheet != null) {
+                        val cp = curlPages
+                        if (cp != null) {
                             Canvas(Modifier.fillMaxSize()) {
                                 curlRenderer.draw(
                                     drawContext.canvas.nativeCanvas,
-                                    sheet,
-                                    forward,
-                                    if (dragActive) dragProgress else turnAnim.value,
-                                    pageWidth,
-                                    pageHeight,
-                                    density.density,
+                                    cp,
+                                    progress = if (dragActive) dragProgress else turnAnim.value,
+                                    forward = forward,
+                                    anchorTop = if (dragStartY >= 0f) dragStartY < pageHeight * 0.5f else true,
+                                    width = pageWidth,
+                                    height = pageHeight,
+                                    density = density.density,
+                                    horizontalDrag = dragHorizontal && forward && dragStartX >= 0f,
+                                    dragStartX = dragStartX,
+                                    paperColor = tone.bg.toArgb(),
                                 )
                             }
+                        } else {
+                            PageContent(sourcePage, style, tone, Modifier.fillMaxSize())
                         }
                     }
                     1 -> {

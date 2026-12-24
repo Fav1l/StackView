@@ -1,5 +1,7 @@
 # 第五轮设计同步：双内容、封面书架、内联面板与护眼滤镜（2026-12-24）
 
+> **2026-12-24 23:55 第八轮（Android 工作区，未提交）**：mode 0 仿真翻页已从 MIT `PageCurlWaveRenderer` 换为 `PageCurlCylinderRenderer`（`PageCurlCylinder.kt`；iReader native 恢复公式 + MuMu 60fps 实测构建的 iReader-style cylindrical curl，**不是 complete port / 不是 pixel-identical**）；其他 4 个模式不变，额外 3 种仍隐藏。Logo 仍未定：A 破格（用户曾确认）/ B 偏转 / C 出格（Android 当前草稿）/ D 叠扇 / E 缺口 / F 叠圆，见 [Logo 选项板](../brand/stackview-logo-options.md)，最终等用户选。**Windows 仍第六轮；app 壳层 P0 仍下一轮。** 详见 [round5-design-sync.md](round5-design-sync.md) §13 与 [immersive-reading.md](immersive-reading.md) §15。
+
 
 > **2026-12-24 22:55 第七轮（Android 工作区，未提交）**：以文末 **§12** 为准——翻页主列表回到掌阅五选（8 种说法作废，额外 3 种隐藏）；快捷 5 预设与夜间改为 纸白 / 羊皮纸 / 米灰 / 护眼绿 / 夜墨（夜间 = 纸白↔夜墨）；阅读 chrome 200ms、内部换面板 300ms；更多背景 19+19；书边可关 + 全幅贴边。
 > **2026-12-24 22:05 静态逆向完成——色值冻结解除。** 最终 token 与边缘质感见 §11；§1 的“数值待定”措辞保留作过程记录。**翻页方式已扩为 8 种，拖动改为跟手，跨章也走同一动效**（§11.6；本文件旧处“5 选”以该节为准；**第七轮已收回五选，见 §12.4**）。
@@ -470,3 +472,53 @@ Windows 刷新截图：[书架](../assets/stackview-windows-library.png) · [阅
 - [ ] chrome 200ms、内部 300ms + 高度近似；顶栏 48dp icon-only；reduce-motion 0ms。
 - [ ] ReaderGlyphs 为原创线稿；StackViewMark 草稿已接 header / launcher 且标注待签核；未复制 iReader 资产。
 - [ ] 下一轮 P0 清单登记在案且**没有**在本轮被写成已完成；Windows 仍写第六轮；README / 截图由 lead 收口。
+---
+
+## 13. 第八轮（2026-12-24 23:20–23:55）：mode 0 圆柱卷页重构、运行时逐帧与 Logo 选项板
+
+> 范围：Android 仿真翻页（mode 0）及其静态 / 运行时研究 + Logo 选项；工作区未提交。**其他 4 个翻页模式不变，额外 3 种仍隐藏**；**Windows 仍第六轮、本轮未动**；**app 壳层 P0 仍下一轮、未做**；README / 截图由 lead 收口。
+> 证据：[ireader-pageturn-native-deep.md](../research/ireader-pageturn-native-deep.md)（mode 1 native 深层逆向）· [ireader-pageturn-runtime-frames.md](../research/ireader-pageturn-runtime-frames.md)（MuMu 60fps iReader 实测）· [stackview-logo-options.md](../brand/stackview-logo-options.md) + [选项板图](../assets/stackview-logo-options.png)。
+> 覆盖：§10.3 / §11.6 / §12.4 的「仿真 = MIT PageCurlWave / GoogleCurl 波浪网格」描述作废；旧 `PageCurlWave.kt` 不再接 mode 0、仅保留历史与 MIT 许可。新实现是 **iReader-style cylindrical curl built from recovered native formulas + runtime measurements**，**不是 complete port、不是 pixel-identical**。
+
+### 13.1 代码落地：`PageCurlCylinderRenderer` 接管 mode 0
+
+- 新文件 `apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PageCurlCylinder.kt`（`PageCurlCylinderRenderer`）；`PagedChapterReader` 的 mode 0 调用它。`PageCurlWave.kt`（MIT GoogleCurl 形状 / 原 64×48 正弦波）**不再被 mode 0 调用**，文件与许可保留为历史。
+- **A. 主要水平的向前拖动**（`|totalY| < 0.30|totalX|`，仅 forward）→ 按 iReader 运行时测得的**竖直折线模型**：`fold = touchX − 56px`；折线左侧旧页**完全不变形**；24px 渐变折痕；opaque strip + **30% alpha、1:1 水平翻转的旧页 ghost**（宽度来自实测 plateau 表）；258px 实测阴影槽（stops `0 / .44 / .58 / 1`、峰值 alpha .36）；**新页从阴影起点才可见**。plateau / shadow 宽度按水平拖动比例查运行时 §3.3 表插值。
+- **B. 斜向 / 角落拖动与点击** → clean-room **圆柱网格**：forward 锚点在右（backward 在左），top / bottom 由拖动起始 Y 选；合成触控路径由 progress 驱动（`dx = 1.05W·p`, `dy = 0.70H·p`）；`D=|touch−anchor|`，`R = clamp(D/π, W/10, W/5)`，卷心 `A = anchor + ((D+πR)/(2D))·(touch−anchor)`，折线端点 `P1/P2`；逐顶点 `t → d' = R·sin(t/R)`（`t≤πR`）否则 `πR − t`，`drawBitmapMesh`；底图翻过去显示镜像 backface；旋转线性渐变带 **±1.5R**（不是 blur）。
+- **C. 方向边界**：只有 forward 水平拖动使用竖直折线实测模型；**backward 水平走圆柱路径**（iReader 的 prev 方向没有运行时测量）。主列表仍是 5 个模式（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移）；上轮额外 3 种仍隐藏。
+
+### 13.2 iReader 证据：native 公式 + 60fps 实测
+
+- **native（静态）**：mode 1 的 vtable **0x4963d8**；不是贝塞尔弧线 + blur，而是 **`Canvas.drawBitmapMesh` 圆柱卷页**：顶点变形 **0x10cbd4**；`R = clamp(D/π, W/10, W/5)` + 卷心 / 折线端点；子分网格（round(W/mx)+2 等，两格出血边）；两次 drawBitmapMesh（front + back bitmap）；阴影是沿折线旋转的线性渐变，折线法向延伸 **±1.5R**，两套 paint；**没有 GL / 纹理 / 顶点颜色 / blur**。未找到 Java 侧 duration / shadow 调用者，native tick 循环也未定位。
+- **运行时（MuMu 60fps，1080×1920）**：水平拖 350ms swipe → 折线是**严格竖直直线**（斜率 0，最大残差 ≤1px）；`x_fold ≈ x_touch − 56px`（约 70ms 后稳定 ±3px）；旧页前脸逐像素不变。五层：旧页前脸 → **24px 折痕**（暗 46–54%）→ **背面平台**（旧页 **1:1 水平镜像**、墨约 30% alpha，宽度 **0→242px** 随进度）→ **258px 不对称阴影槽**（最低约 37% 暗，谷底在 58% 处，叠在新页上）→ 新页。拖动跟手；**松手会先把折线重置到约 264px，再用约 133ms 扫完；收尾段没有背面平台、折痕更浅（Lmin≈208）**。斜向 / 右上 / 右下是**弯曲狗耳**（折线轮廓实测，进度中角度变化）。
+- 以上是 iReader 8.7.5.2 runtime；与我们自己的手势时长 / 阈值 / 收尾不同，不能混写成最终实现参数。
+
+### 13.3 我们在 MuMu 1080×1920 的本轮验证
+
+- 水平 1600ms 拖动 `(1000,1200) → (100,1200)` 的中帧：折线约 x=500；折痕 500–523（24px）；平台到 x≈585（约 62px）；阴影 586–772（约 186px）；阴影最低 L≈163、背景 L≈246；**旧页左侧不变**。
+- 斜向右上拖动 `(1040,260) → (400,900)`、3000ms，抓 p≈0.5：出现**弯曲狗耳 + 翻起 backface 文字 + 折痕阴影**。p≈0.3 时只看到阴影，因为**还没有顶点越过 πR**——**p 控制几何阶段**，不要用「p=0.3 没有折痕」判失败；p≈0.5 才有 backface。
+- 这是我们的 app 实测（focus checked），不是对 iReader 的像素比对；水平测试手势时长不同，不能把坐标 / L 值当作 iReader 原始测量。
+
+### 13.4 诚实差距 / 未知（不能写成 fully aligned）
+
+- iReader 的**动画时钟 / 时长 / 缓动 / 松手阈值**仍未恢复；我们的 **420ms / 280ms、≥18%** 是自己的；静态也没有找到 native tick loop。
+- **zone → anchor 完整表**未解；我们的 `anchorTop` 取拖动起始 Y 是近似，不是 iReader 原查表。
+- 斜向 / 角落的**触摸路径是合成 progress 驱动**，不是跟真实手指位置；iReader 狗耳曲线也未被我们参数化拟合，只做了 clean-room cylinder 近似。
+- **松手行为不同**：iReader 实测会 fold 重置、去掉 plateau（133ms 收尾）；我们仍从当前 progress 继续动画；backward 方向也无 runtime 证据（用 cylinder 路径）。
+- 阴影**颜色 / alpha 未恢复**；我们用的是调过的中性近似（水平槽 stops 已在 §13.1）。**不能主张 exact pixel equality / complete port**。
+- 其他 4 模式未做新验证；上轮「上下滑动」语义差距（iReader 可能连续纵向滚动）仍在。
+
+### 13.5 Logo：A–F 六个候选，最终由用户选（C 不是 final）
+
+- 新选项板：[stackview-logo-options.md](../brand/stackview-logo-options.md) · [stackview-logo-options.png](../assets/stackview-logo-options.png)（A–F 同规则对比，含 32px / 16px 浅深底小样）。
+- 六个候选：**A 破格 OFF-GRID**（旧 D，**用户之前亲自确认过**，原样收进选项板）· **B 偏转 DEFLECT** · **C 出格 OUT OF FRAME**（**Android 当前显示的草稿**）· D 叠扇 FAN OUT · E 缺口 NOTCH · F 叠圆 ECLIPSE。
+- **没有最终 Logo**；最终待用户从 A–F 选择（可混搭）。上一轮文档里的 `StackViewMark` 草稿 = **候选 C**，不能写成已定稿；Android 当前是 C，Windows 仍是旧标。品牌文档 / 新品牌文档由 lead 另行处理。
+
+### 13.6 未做 / 验收追加
+
+- 范围提醒：本轮只动 mode 0 的渲染与相关验证；**Windows 仍第六轮**；**app 壳层 P0（我的 / 书源 / 书架头 / 底栏 / 空书架 crash）仍下一轮**；README / 截图由 lead 收口。
+- [ ] mode 0 已接 `PageCurlCylinderRenderer`；`PageCurlWave.kt` 不再走 UI 路径（仅历史 + MIT 许可），旧「MIT wave」说法已标为历史。
+- [ ] forward 水平：旧页左侧不变、24px 折痕、30% 镜像 ghost、258px 阴影（stops `0/.44/.58/1`，peak .36）、新页从阴影起点可见；plateau / shadow 用运行时表。
+- [ ] diagonal / corner / tap 走 cylinder mesh：R 公式、A、P1/P2、`R·sin(t/R)` / `πR−t`、`drawBitmapMesh`、±1.5R 旋转渐变；p≈0.5 有 backface，p≈0.3 仅阴影可解释。
+- [ ] 不写成「complete port / identical」：420 / 280ms、18%、anchorTop、合成斜向路径、松手继续 progress、backward 路径、阴影颜色都是我们自己的或未验证。
+- [ ] 其他 4 模式不变；额外 3 种仍不可达；Logo 板 A–F 已链接，C 不是 final，A 是用户曾确认的选项，最终等用户。

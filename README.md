@@ -2,15 +2,16 @@
 
 > 一个 **flash、lite、低占用、好看、好用** 的原生 **漫画 + 小说** 阅读器。Windows 与 Android 双端，本地优先，支持导入开源阅读书源与独立的异次元图源轨。
 
-**当前状态（2026-12-24 深夜）：原型第七轮 · 掌阅五预设 / 19+19 自选色、纸纹羊皮纸、书边开关、全幅纸边、五卡翻页选择器与菜单动效。** Android 端已验证（本轮 MuMu 1080×1920 截图；前几轮魅族 17 真机）：M1 封面书架；白底 UI；阅读「纸白 #F6F5F3 + 纸页边缘」/「羊皮纸（自研纸纹）」/米灰/护眼绿/夜墨 5 预设；「更多背景」掌阅 19 字色 + 19 底色；书边效果可开关且全幅贴顶；内联菜单 200/300ms；翻页方式为掌阅同序五卡贴底选择器；跟手拖动、跨章动画仍在；目录/笔记/书签、书签、全文搜索、音量键、状态栏、进度；《仙逆》13.67MB / 2095 章导入曾测。**Windows 仍停在第六轮（本轮 Android 改动未同步）；漫画阅读器仍未完成；书源规则执行、EPUB/DOCX、SQLite 持久化仍未实现；全应用掌阅化 P0 未做。**
+**当前状态（2026-12-24 深夜）：原型第八轮 · iReader 风格圆柱仿真卷页（native 公式 + MuMu 逐帧实测）+ 第七轮 19+19 色盘 / 羊皮纸 / 书边开关 / 五卡翻页 / 菜单动效。** Android 端已验证（本轮 MuMu 1080×1920 截图；前几轮魅族 17 真机）：M1 封面书架；白底 UI；阅读「纸白 #F6F5F3 + 纸页边缘」/「羊皮纸（自研纸纹）」/米灰/护眼绿/夜墨 5 预设；「更多背景」掌阅 19 字色 + 19 底色；书边效果可开关且全幅贴顶；内联菜单 200/300ms；翻页方式为掌阅同序五卡贴底选择器；跟手拖动、跨章动画仍在；目录/笔记/书签、书签、全文搜索、音量键、状态栏、进度；《仙逆》13.67MB / 2095 章导入曾测。**Windows 仍停在第六轮（本轮 Android 改动未同步）；漫画阅读器仍未完成；书源规则执行、EPUB/DOCX、SQLite 持久化仍未实现；全应用掌阅化 P0 未做。**
 
 ## 现在能看到的（原型，不是完成品）
 
-- **Android 原型（第七轮）**：M1 封面书架（**新原创候选标「出格 OUT OF FRAME」** + 本地 TXT 导入）；点中间呼内联菜单。**顶栏只留返回 / 更多**；读菜单 **200ms** 整块进出（底栏从下方滑入 + 淡入；顶栏从上方滑入）；菜单内切面板 **300ms**（高度 + alpha 0.3→1）；底栏 目录/亮度/夜间/设置 换成**自绘线性矢量图标**。**点设置**：同位置切快捷设置——A−/字号/A+、字体、4 档行距、**5 个掌阅同款预设**（第 2 个羊皮纸带纹理预览）、更多间距/更多背景、仿真翻页/更多设置；**点亮度**：滑杆 + 系统亮度 + 护眼 switch。**纸白阅读** = `#F6F5F3` / `#3A3938` 平色 + 掌阅纸页边缘；**「更多背景」= 掌阅 APK 的 19 字体色 + 19 背景色**（独立两排、实时对比度、低对比警告、自动配字色、恢复纸白；上传背景图/自定义取色器未做）；**快捷 5 预设** = 纸白 / 羊皮纸 / 米灰 `#E6DED5` / 护眼绿 `#CCDBBF` / 夜墨 `#393435`；**羊皮纸 = 自研程序纸纹**（不是平色、不是掌阅图片素材）；**「书边效果」= 更多设置 里的关闭/开启开关**（默认开；全屏时贴到屏幕最上/最下，含系统状态栏 inset；关闭后回到干净底色）。**翻页方式 = 贴底五卡 overlay**（掌阅同序：仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移；横向滚动、选中 1.0 / 未选 0.4；额外淡入/3D/缩放已移出主选择器）；跟手拖动（≥18% 完成，否则回弹）、跨章也动画仍在。**护眼 = SYSTEM_ALERT_WINDOW 全屏暖色悬浮滤镜**（1000–6000K / 蓝光 0–80% / 背光 0–40%）。目录/笔记/书签三 tab、书签、全文搜索、音量键、显示系统状态栏、进度范围/格式。前几轮魅族 17 真机实测、本轮 MuMu 截图。
+- **Android 原型（第七/八轮）**：M1 封面书架（**新原创候选标「出格 OUT OF FRAME」** + 本地 TXT 导入）；点中间呼内联菜单。**顶栏只留返回 / 更多**；读菜单 **200ms** 整块进出（底栏从下方滑入 + 淡入；顶栏从上方滑入）；菜单内切面板 **300ms**（高度 + alpha 0.3→1）；底栏 目录/亮度/夜间/设置 换成**自绘线性矢量图标**。**点设置**：同位置切快捷设置——A−/字号/A+、字体、4 档行距、**5 个掌阅同款预设**（第 2 个羊皮纸带纹理预览）、更多间距/更多背景、仿真翻页/更多设置；**点亮度**：滑杆 + 系统亮度 + 护眼 switch。**纸白阅读** = `#F6F5F3` / `#3A3938` 平色 + 掌阅纸页边缘；**「更多背景」= 掌阅 APK 的 19 字体色 + 19 背景色**（独立两排、实时对比度、低对比警告、自动配字色、恢复纸白；上传背景图/自定义取色器未做）；**快捷 5 预设** = 纸白 / 羊皮纸 / 米灰 `#E6DED5` / 护眼绿 `#CCDBBF` / 夜墨 `#393435`；**羊皮纸 = 自研程序纸纹**（不是平色、不是掌阅图片素材）；**「书边效果」= 更多设置 里的关闭/开启开关**（默认开；全屏时贴到屏幕最上/最下，含系统状态栏 inset；关闭后回到干净底色）。**翻页方式 = 贴底五卡 overlay**（掌阅同序：仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移；横向滚动、选中 1.0 / 未选 0.4；额外淡入/3D/缩放已移出主选择器）；跟手拖动（≥18% 完成，否则回弹）、跨章也动画仍在。**护眼 = SYSTEM_ALERT_WINDOW 全屏暖色悬浮滤镜**（1000–6000K / 蓝光 0–80% / 背光 0–40%）。目录/笔记/书签三 tab、书签、全文搜索、音量键、显示系统状态栏、进度范围/格式。前几轮魅族 17 真机实测、本轮 MuMu 截图。
+  **第八轮：仿真翻页（mode 0）已换成 `PageCurlCylinderRenderer`（按掌阅 native 0x10cbd4 圆柱映射 + MuMu 逐帧实测）：横向拖动=竖折线/24px 折痕/30% 镜像 ghost/258px 阴影；斜向拖动=圆柱 drawBitmapMesh 狗耳 + 背面镜像。旧 MIT GoogleCurl 正弦波不再用于 mode 0。**
 - **默认排版（依据 [阅读工效学调研](docs/research/reading-ergonomics.md)）**：霞鹜文楷 18sp、400 字重、1.8× 行高、2 字缩进、**0.4em 段距**、左右 24dp/上 26dp/下 54dp；标题随字号 1.5em；<360dp 边距 16dp、>32em 版心自动加边；纸白默认（bg #F6F5F3 / fg #3A3938，掌阅同款；UI #F7F7F7），夜墨/纯黑只作选项。文楷是用户偏好，不宣称“更科学”。
-- **Windows 原型（停在第六轮，本轮未同步）**：白底 M1 封面网格书架、带封面的继续读卡、3 本小说；分页阅读（当前一章一页）、点中间内联 chrome、目录跳章、亮度循环、夜间切换、字号循环、方向键/滚轮/空格、分层 Esc。**尚未同步第七轮**：新标、5 掌阅预设、19+19 背景、羊皮纸纹理、书边开关、五卡翻页选择器/新菜单动效；也缺 TXT 导入、书签/搜索、护眼悬浮窗、阅读设置子页、翻页动画/真正章内分页、持久化。
+- **Windows 原型（停在第六轮，本轮未同步）**：白底 M1 封面网格书架、带封面的继续读卡、3 本小说；分页阅读（当前一章一页）、点中间内联 chrome、目录跳章、亮度循环、夜间切换、字号循环、方向键/滚轮/空格、分层 Esc。**尚未同步第七/八轮**：新标、5 掌阅预设、19+19 背景、羊皮纸纹理、书边开关、五卡翻页选择器/新菜单动效、iReader 风格仿真卷页；也缺 TXT 导入、书签/搜索、护眼悬浮窗、阅读设置子页、翻页动画/真正章内分页、持久化。
 - **共享 Rust 内核**：两种书源/图源方言的解析、归一化、静态能力分级；TXT 编码识别、章节切分与字符偏移；26 项单测。
-- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（进度/书签在内存）、**真实漫画阅读器/图源加载（仅完成图源解析与能力报告）**、笔记/划线、**上传背景图 / 自定义取色器**、自动阅读/听书、版心预设。**全应用掌阅化 P0 未做**：设置 tab 仍像构建日志（应为「我的」）；书源仍是研究报告卡；书架首屏品牌层过重；底栏仍是整格灰底 + 线性矢量图标；空书架 `books.first()` 仍会崩——见 [全应用对齐盘点](docs/research/ireader-app-surface-alignment.md)，留待下一轮。**掌阅五翻页是 native（libUiControl.so）**；静态分析未恢复可信的时长/曲线/阈值/阴影：我们的 420/280ms、≥18% 是自定值；仿真仍是 MIT 波浪网格（不是掌阅几何）；**上下滑动仍是两页纵向平移**（掌阅可能为连续纵向滚动，中等置信，未证实）。>40 章全书页码回退本章页码；当前没有连续滚动阅读模式。护眼悬浮窗回后台自动移除，首次开启需授权。
+- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（进度/书签在内存）、**真实漫画阅读器/图源加载（仅完成图源解析与能力报告）**、笔记/划线、**上传背景图 / 自定义取色器**、自动阅读/听书、版心预设。**全应用掌阅化 P0 未做**：设置 tab 仍像构建日志（应为「我的」）；书源仍是研究报告卡；书架首屏品牌层过重；底栏仍是整格灰底 + 线性矢量图标；空书架 `books.first()` 仍会崩——见 [全应用对齐盘点](docs/research/ireader-app-surface-alignment.md)，留待下一轮。**掌阅五翻页是 native（libUiControl.so）**；更深静态+MuMu 逐帧实测恢复到了 mode 1 的圆柱公式与层级（见 [native 深挖](docs/research/ireader-pageturn-native-deep.md) / [逐帧实测](docs/research/ireader-pageturn-runtime-frames.md)）；但**动画时钟/时长/松手阈值、zone→anchor 完整表、阴影颜色与 alpha 仍未解**。我们的 420/280ms、≥18% 仍是自定值；横向拖用实测竖折线+平台/阴影表，斜向用圆柱 mesh 的合成 touch path；**不是完整同构的掌阅 native 实现**。**上下滑动仍是两页纵向平移**（掌阅可能为连续纵向滚动，中等置信，未证实）。>40 章全书页码回退本章页码；当前没有连续滚动阅读模式。护眼悬浮窗回后台自动移除，首次开启需授权。
 
 ![Android 书架：新原创候选标「出格」、双内容副标题与 M1 2 列封面（MuMu 1080×1920）](docs/assets/stackview-android-library.png)
 
@@ -40,7 +41,9 @@
 
 ![三 tab 书内导航：目录 / 笔记 / 书签](docs/assets/stackview-android-toc-tabs.png)
 
-![仿真翻页：MIT GoogleCurl 网格波浪中帧](docs/assets/stackview-android-curl.png)
+![仿真翻页（右上斜拖，p≈0.5）：圆柱 drawBitmapMesh 狗耳 + 背面镜像 + 折痕阴影](docs/assets/stackview-android-curl-corner.png)
+
+![仿真翻页（横向拖动）：竖折线 + 24px 折痕 + 30% 镜像 ghost + 258px 阴影（实测层参数）](docs/assets/stackview-android-curl-horizontal.png)
 
 ![《仙逆》13.67MB / 2095 章导入成功（书名/作者解析）](docs/assets/stackview-android-xianni-library.png)
 
@@ -60,11 +63,12 @@
 
 完整决定见 [ADR-0002](docs/adr/0002-stackview-novel-pivot.md)。
 
-- **名称与品牌**：栈View / StackView。2026-12-24 晚：用户质疑白底上的旧「偏转 DEFLECT」并让**我们自己设计**；App 现换为**原创候选「出格 OUT OF FRAME」**（墨线 View 框 + 橙块滑出框外 + 琥珀回声），已接书架头与 Android 启动图标；**仍待用户最终确认，不称终稿**。旧 [平台标识文档](docs/brand/stackview-platform-identity.md) 与品牌板保留为历史；新标见 [stackview-mark-outofframe.md](docs/brand/stackview-mark-outofframe.md)。Windows 尚未换标。
-- **阅读版式参考掌阅 iReader（只取优点，但第七轮确认不能只取结构）**：掌阅是全局参照——阅读、菜单、背景、翻页选择器都按它的静态分析对齐；但**不复制其商标/logo、图片素材或代码**。掌阅 5 种翻页是 native，未恢复可信的时长/曲线/阈值；更多背景内置 19+19 色已实现；上传背景图/取色器未做。自动阅读/听书仍 Defer/Drop，不照搬悬浮听、常驻页脚进度。详见 [翻页静态分析](docs/research/ireader-pageturn-static-analysis.md)、[菜单动效](docs/research/ireader-ui-motion-static-analysis.md)、[全应用对齐盘点](docs/research/ireader-app-surface-alignment.md)。
+- **名称与品牌**：栈View / StackView。2026-12-24 晚：用户质疑白底上的旧「偏转 DEFLECT」后让我们**自己设计**；我已出 **A–F 多选板**（[stackview-logo-options.md](docs/brand/stackview-logo-options.md) / [1600×1500 对比板](docs/assets/stackview-logo-options.png)）：A 旧 D「破格」（**用户之前亲自确认的那款，原样收录**）、B「偏转」、C「出格 OUT OF FRAME」（App 当前草稿，书架头 + Android 启动图标）、D「叠扇」、E「缺口」、F「叠圆」。**App 暂仍是 C 草稿——由用户选，不称终稿**；旧平台标识文档/品牌板留作历史。Windows 尚未换标。
+- **阅读版式参考掌阅 iReader（只取优点，但第七轮确认不能只取结构）**：掌阅是全局参照——阅读、菜单、背景、翻页选择器都按它的静态分析对齐；但**不复制其商标/logo、图片素材或代码**。掌阅 5 种翻页是 native，未恢复可信的时长/曲线/阈值；更多背景内置 19+19 色已实现；上传背景图/取色器未做。自动阅读/听书仍 Defer/Drop，不照搬悬浮听、常驻页脚进度。详见 [翻页静态分析](docs/research/ireader-pageturn-static-analysis.md)、[native 深挖](docs/research/ireader-pageturn-native-deep.md)、[逐帧实测](docs/research/ireader-pageturn-runtime-frames.md)、[菜单动效](docs/research/ireader-ui-motion-static-analysis.md)、[全应用对齐盘点](docs/research/ireader-app-surface-alignment.md)。
 - **第五轮（用户反馈后）**：书架恢复旧 M1 漫画 UI 的封面网格；设置/亮度改为**内联面板**（再点即还原），完整设置收进全屏子页；护眼改为有颜色/蓝光/背光参数的 **SYSTEM_ALERT_WINDOW 悬浮滤镜**；上下 chrome 与面板切换加 140–180ms 淡入/滑动（第七轮按掌阅实测改为 **200ms 进出 / 300ms 内切**），底部三 tab 加 140ms 淡入淡出。用户明确否定“文字书脊样式的小说演示 UI”，因此不再使用。
 - **第六轮（2026-12-24 晚）**：静态逆向确认掌阅**默认纸白** `#F6F5F3` 平色 + 四周纸页阴影/右侧叠页条纹（截图内无纸纹）；app UI 白 `#F7F7F7`。当时把翻页扩到 8 种并做跟手拖拽、跨章动画；Windows 同步到部分对齐；产品定位改回 **漫画 + 小说**。
 - **第七轮（2026-12-24 深夜）**：① 「更多背景」用掌阅 APK 的 **19 字体色 + 19 背景色**（`custom_color_font_array` / `custom_color_bg_array`）；② 快捷 5 预设 = 纸白 / 羊皮纸 / 米灰 / 护眼绿 / 夜墨；**羊皮纸是自研程序纸纹**（截图实测 bg 均值 ~232.5/216.2/182.5、σ≈4.5–5.0；我们生成 1080×2340 JPEG，**不是掌阅原图**）；③ 「书边效果」成为 更多设置 的独立开关（默认开）；全屏时全幅贴顶，含系统状态栏 inset（MuMu 实测 y=0 有阴影）；④ 翻页方式 = 贴底 5 卡 overlay、主列表只留掌阅 5 种、选中 alpha 1 vs 0.4（额外 3 种移出）；⑤ 菜单 **200ms 进出 / 300ms 内切面板**、顶栏 icon-only、自绘 24dp 线形图标；⑥ **新原创候选 logo「出格 OUT OF FRAME」**上 App 顶栏 + Android 启动图标，旧偏转标/品牌板保留历史。证据：[背景逆向 §9](docs/research/ireader-background-static-analysis.md) · [翻页静态分析](docs/research/ireader-pageturn-static-analysis.md) · [菜单动效](docs/research/ireader-ui-motion-static-analysis.md) · [新标](docs/brand/stackview-mark-outofframe.md)。
+- **第八轮（2026-12-24 深夜）· 仿真翻页真逆向**：用户指出 MIT 波浪不是掌阅仿真。`ireader-turn-analyst` 深挖 `libUiControl.so`：mode 1 是 **Canvas.drawBitmapMesh 圆柱卷页**（vtable 0x4963d8；0x10cbd4 逐顶点映射 d′=`R·sin(t/R)` 或 `πR−t`；R=clamp(D/π,W/10,W/5)；折线端点；网格；±1.5R 旋转线性渐变）。`curl-runtime-capture` 在 MuMu 60fps 实录 iReader：横拖是**竖直折线**（x_fold≈touch−56px）、24px 折痕、30% 1:1 水平镜像旧页 ghost、258px 阴影谷底 58%、松手重置再扫完；斜拖是**曲线狗耳**。据此新写 `PageCurlCylinderRenderer`（[PageCurlCylinder.kt]），mode 0 改为：横向=实测竖折层；斜向=圆柱 mesh + 合成 touch path；旧 [PageCurlWave.kt] 保留未用。**仍未知**：动画时钟/时长/阈值、zone→anchor 完整表、阴影颜色 alpha；我们的 420/280ms/18% 还是自定值，不宣称逐像素一致。另出 **logo A–F 多选板**（含用户确认的旧 D「破格」）；App 暂仍是 C「出格」草稿，等用户选。证据：[native deep](docs/research/ireader-pageturn-native-deep.md) · [runtime frames](docs/research/ireader-pageturn-runtime-frames.md) · [logo options](docs/brand/stackview-logo-options.md)。
 - **字体**：Android 原型内置 [霞鹜文楷 轻便版 Lite](docs/licenses/LXGWWenKai-Lite.md) Regular（OFL 1.1，13.95MB，debug APK 18.4→27.05MB）；因用户点名喜欢而先内置，如需更轻可改可选下载。
 - **保留**：Rust 共享内核 + Windows 原生 Win32/Direct2D/DirectWrite + Android Kotlin/Compose；纸/墨/朱的视觉底座（纸白现在为掌阅同款 #F6F5F3）；设计系统色彩与无障碍基础。
 - **漫画线不归档**：旧 M1 漫画 UI 的封面语言已回归为全应用书架；**真实漫画阅读器（图源加载）仍未完成，列回主线、不假称完成**。漫画时代的功能规范/体验宪章仍保留历史标记，其封面/Cover 设计语言按新规范适用。
@@ -115,7 +119,7 @@ cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs buil
 - [小说体验宪章](docs/product/novel-experience-charter.md) · [小说排版与阅读视觉规范](docs/product/novel-typography.md)
 - [StackView 平台标识：偏转 DEFLECT](docs/brand/stackview-platform-identity.md) · [品牌板](docs/assets/stackview-platform-board.png) · [旧 Page Stack（历史备选）](docs/brand/stackview-identity.md)
 - [掌阅 iReader 参考拆解](docs/product/ireader-reference-review.md) · [掌阅最新菜单拆解](docs/product/ireader-menu-reference.md) · [沉浸式阅读：全屏 / 翻页 / 音量键 / 进度](docs/product/immersive-reading.md)
-- [阅读工效学证据与默认排版](docs/research/reading-ergonomics.md) · [翻页实现与许可调研](docs/research/page-turn-references.md) · [PlayLikeCurl MIT 许可](docs/licenses/PlayLikeCurl-MIT.txt) · [霞鹜文楷 Lite 许可](docs/licenses/LXGWWenKai-Lite.md)
+- [阅读工效学证据与默认排版](docs/research/reading-ergonomics.md) · [翻页实现与许可调研](docs/research/page-turn-references.md) · [PlayLikeCurl MIT 许可（旧 PageCurlWave，保留未用）](docs/licenses/PlayLikeCurl-MIT.txt) · [霞鹜文楷 Lite 许可](docs/licenses/LXGWWenKai-Lite.md)
 - [第五轮设计同步：双内容 / 内联面板 / 护眼 / 封面书架](docs/product/round5-design-sync.md) · [掌阅背景与白底静态逆向](docs/research/ireader-background-static-analysis.md) · [纹理推导样本](docs/research/ireader-texture-samples/)
 - [路线图](docs/roadmap.md)
 - 漫画时代旧文档（历史参考）：`functional-spec.md`、`experience-charter.md`、`brand-direction.md`、`source-contract.md`、旧品牌 A–E；封面/Cover 设计语言已按第五轮规格回归。

@@ -1,5 +1,7 @@
 # 沉浸式阅读：全屏、系统栏、翻页、音量键与进度
 
+> **2026-12-24 23:55 第八轮（Android 工作区，未提交）**：mode 0 仿真翻页已从 MIT `PageCurlWaveRenderer` 换为 `PageCurlCylinderRenderer`（`PageCurlCylinder.kt`；iReader native 恢复公式 + MuMu 60fps 实测构建的 iReader-style cylindrical curl，**不是 complete port / 不是 pixel-identical**）；其他 4 个模式不变，额外 3 种仍隐藏。Logo 仍未定：A 破格（用户曾确认）/ B 偏转 / C 出格（Android 当前草稿）/ D 叠扇 / E 缺口 / F 叠圆，见 [Logo 选项板](../brand/stackview-logo-options.md)，最终等用户选。**Windows 仍第六轮；app 壳层 P0 仍下一轮。** 详见 [round5-design-sync.md](round5-design-sync.md) §13 与 [immersive-reading.md](immersive-reading.md) §15。
+
 > 状态：第三/四轮 Android 原型已落真机（2026-12-24，魅族 17 · 1080×2340）。**第四轮变化见文末 §10，覆盖前文点击区、仿真翻页实现和设置入口的旧描述。**用户看过掌阅参考截图后明确要求；覆盖 [掌阅参考拆解](ireader-reference-review.md) 中此前把仿真翻页 / 音量键 / 系统状态栏 / 护眼 / 进度偏好列为 Defer/Drop 的决定——以用户本轮要求为准。
 > 代码：`apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PrototypeApp.kt`、`VolumeKeyGate.kt`、`MainActivity.kt`。
 
@@ -248,3 +250,51 @@
 - 静态来源见上述报告（APK 8.7.5.2；截图包名与 APK 不同，不能证明同一构建）。
 - 书边 MuMu 1080×1920 像素锚点见 §14.3；其余为工作区代码 / lead 汇总的实现事实；本文件不新声称真机帧率、对比度重算或读屏回归。
 - 工作区改动尚未提交；截图与 README 未由本文件修改。
+---
+
+## 15. 第八轮（2026-12-24 23:20–23:55）：mode 0 仿真翻页圆柱重构与 Logo 选项板
+
+> 状态：Android 工作区改动（未提交）——本轮只改 **mode 0 仿真翻页**的渲染并做新研究；**其他 4 个模式不变，额外 3 种仍隐藏**；**Windows 仍第六轮、未改**；app 壳层 P0 仍下一轮；README / 截图由 lead 收口。
+> 证据：[ireader-pageturn-native-deep.md](../research/ireader-pageturn-native-deep.md) · [ireader-pageturn-runtime-frames.md](../research/ireader-pageturn-runtime-frames.md) · [stackview-logo-options.md](../brand/stackview-logo-options.md)。设计规则以 [round5-design-sync.md](round5-design-sync.md) §13 为准。
+
+### 15.1 实现替换：`PageCurlWave.kt` → `PageCurlCylinder.kt`
+
+- 新 `PageCurlCylinder.kt` 的 `PageCurlCylinderRenderer` 已接到 `PagedChapterReader` 的 mode 0；旧 `PageCurlWave.kt`（MIT GoogleCurl / 64×48 正弦波）**不再被调用**，文件 / 许可保留为历史。
+- 文字口径：**iReader-style cylindrical curl built from recovered native formulas + runtime measurements**；**不是 complete port，不是 pixel-identical**。旧文中的「MIT wave」描述均属历史。
+
+### 15.2 两条 mode 0 路径
+
+**A. 主要水平向前拖动**（`|totalY| < 0.30|totalX|`，forward）——按 iReader 运行时竖直折线模型：
+- `fold = touchX − 56px`；折线左侧旧页不变形；24px 渐变折痕；`30% alpha`、1:1 水平翻转的旧页 ghost；258px 阴影槽（`0/.44/.58/1`，peak alpha .36）；新页从阴影起点才可见；plateau/shadow 宽度用运行时 §3.3 表按水平拖动比例插值。
+- backward 水平不走这个模型（用 cylinder 路径）；iReader prev 方向没有 runtime 测量。
+
+**B. 斜向 / 角落拖动与点击** —— clean-room 圆柱网格（`PageCurlCylinderRenderer`）：
+- forward 锚点右侧 / backward 左侧；top/bottom 由拖动起始 Y；合成路径 `dx=1.05W·p, dy=0.70H·p`；`D=|touch−anchor|`，`R=clamp(D/π, W/10, W/5)`，`A=anchor+((D+πR)/(2D))·(touch−anchor)`，P1/P2，`t→R·sin(t/R)`（`t≤πR`）/ `πR−t`，`drawBitmapMesh`，backface 为翻转底图；旋转线性渐变带 `±1.5R`。
+- 斜向 / 角落是**合成 progress 路径**，不是 iReader 的逐点触摸映射 / 狗耳参数化；不声称等同。
+
+### 15.3 iReader 证据（简要）
+
+- **native**：mode 1 vtable `0x4963d8`，`Canvas.drawBitmapMesh` 圆柱网格；顶点映射 `0x10cbd4`，`R=clamp(D/π,W/10,W/5)`，卷心 / 折线端点，两次 mesh 绘制（前 / 背面 bitmap），阴影为旋转 linear gradient、法向 `±1.5R`（非 blur / 非 GL）。
+- **runtime（MuMu 60fps，1080×1920，350ms 水平 swipe）**：折线严格竖直，`x_fold≈x_touch−56px`（约 70ms 后 ±3px）；旧页左侧逐像素不变；24px 折痕暗 46–54%；背面 1:1 水平镜像、约 30% 墨色、平台 0→242px；258px 不对称阴影槽、最低约 37% 暗、谷底 58%；**松手先把 fold 重置到约 264px，再 133ms 扫完；收尾无平台、折痕更浅**。斜向 / 右上 / 右下是弯曲狗耳。
+- iReader 的动画时钟 / 时长 / 缓动 / 松手阈值未恢复（静态没有 Java duration/shadow caller，也没找到 tick loop）；阴影颜色/alpha 未知。
+
+### 15.4 本轮 app 实测（MuMu 1080×1920）
+
+- 水平 1600ms：`(1000,1200)→(100,1200)`，中帧 fold≈500；折痕 500–523（24px）；平台到≈585（≈62px）；阴影 586–772（≈186px）；阴影最低 L≈163 / 背景 246；旧页左侧不变。
+- 斜向右上 3000ms：`(1040,260)→(400,900)`，p≈0.5 出现弯曲狗耳、翻起 backface 文字、折痕阴影；p≈0.3 只看到阴影，因为还没有顶点越过 πR。**p 控制几何阶段**。
+- 这是我们的 app 检查（focus checked），不是 iReader 像素对账。
+
+### 15.5 仍未知 / 不等同于 iReader
+
+- 420ms / 280ms、≥18%、anchorTop（取拖动起始 Y 的近似）、斜向合成路径、松手继续 progress、backward 路径、阴影颜色都是我们自己的或未验证；iReader 的 release 会重置并丢 plateau。
+- zone→anchor 完整表未解；狗耳未被参数化拟合；其它 4 模式未重做验证；上一轮「上下滑动可能是连续纵向滚动」的差距仍在。**exact pixel equality / complete port 均不声称。**
+
+### 15.6 Logo：A–F 六选一，待用户
+
+- 选项板：[stackview-logo-options.md](../brand/stackview-logo-options.md) · [stackview-logo-options.png](../assets/stackview-logo-options.png)。
+- A 破格（旧 D，用户之前确认过）/ B 偏转 / C 出格（**Android 当前草稿**）/ D 叠扇 / E 缺口 / F 叠圆。**没有任何一个是最终稿**；等用户选（可混搭）。C 不能写成已定稿；Windows 仍是旧标。
+
+### 15.7 未做 / 边界
+
+- 只改 mode 0；其他 4 模式不变，额外 3 种仍隐藏。**Windows 仍第六轮**；**app 壳层 P0 仍下一轮**；README / 截图由 lead 收口；工作区未提交。
+- 新研究仅作为证据，本次未改 research / brand 文档；本轮无新 performance / 对比度 / 读屏回归结论。
