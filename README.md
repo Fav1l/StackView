@@ -12,6 +12,7 @@
 - **图标系统**：24 个原创语义 SVG，`fill=none`、`stroke=currentColor`、1.8 描边，已过 16px 实测。
 - **功能规范**：11 个屏幕、F-01–F-11、质量门 G1–G6、约 100 条验收标准。
 - **双端原型**：Windows 书架 + 阅读器可点击/键盘滚动；Android 书架 + 阅读器已上真机，点击「继续读」→ 滚动阅读 → 返回后进度可见。
+- **已知缺口**：原型目前的语义色是设计系统的本地镜像，尚未从 `mangastack-core` 的统一 token 直接读取；下一小步是把 Windows / Android UI 改为只引用共享 token，避免两套 UI 再各存一份。
 
 ![Windows M1 书架原型](docs/assets/m1-windows-library.png)
 
