@@ -115,4 +115,47 @@
 
 ## 11. 下一步（未做）
 
-- 持久化进度与设置/书签；全书页码后台计算（长书）；仿真翻页下一步按 page-turn-references 做 legado 式贝塞尔卷页（如需 GPL 之外，独立重写）；更多背景/笔记/划线/系统亮度；文本选择；无障碍实测；Windows 端同步。
+- 持久化进度与设置/书签；全书页码后台计算（长书）；仿真翻页下一步按 page-turn-references 做 legado 式贝塞尔卷页（如需 GPL 之外，独立重写）；笔记/划线、掌阅式 28 色背景与上传；文本选择；无障碍实测；Windows 端同步。
+
+## 12. 第五轮（2026-12-24 21:30 后）：用户反馈后——旧漫画 UI、内联面板、护眼悬浮滤镜
+
+> **本节覆盖 §1、§10.2、§10.4 的冲突描述。** 用户反馈：设置与其他按钮割裂、设置/亮度不要弹窗、再次点击应恢复中心菜单、护眼是滤镜而非绿色主题且需悬浮窗、中点菜单/连续点击不丝滑、底部三 tab 切换卡、以及不喜欢“文学书脊”演示 UI、希望回到旧的漫画 UI。
+
+### 12.1 书架：回到旧 M1 漫画 UI 的语言
+- `LibraryScreen` 重写：暖纸底 + `DeflectMark` + “栈View”；**带封面的继续读卡**（78×104 封面、标题/作者·章名/章进度、进度线、继续读主按钮）；**「在栈里」2 列大封面网格**（aspect 0.76、居中大字 灯/北/纸/仙、右上淡圆点、左下 STACKVIEW 小字、下方 书名 + 章名·百分比）。
+- 书名首字作封面字，按固定色板（#C95B36 / #3F6B5C / #455D79 / #9A6A3F 等）取色：灯下客=朱红、北岸来信=墨绿、纸上星河=靛蓝；导入的《仙逆》用其它哈希色。保留 `＋ 导入本地 TXT`，状态标签改“本地书架 · 离线可读”。
+- 继续沿用 3 个底部导航（书架/书源/设置）的 M1 图标。旧的“书脊”文字列表 `BookRow` 不再被 `LibraryScreen` 调用。
+- **未恢复**：旧品牌名“漫栈/Off-Grid D”不用于主标（DEFLECT 已由用户上一轮确认）；漫画阅读器本身不恢复。
+
+### 12.2 设置/亮度：内联面板，再点还原；其他进全屏子页
+- `ReaderScreen` 改用 `chromePanel: Int`（0=中心菜单，1=亮度，2=快捷设置）。底部导航 `目录 / 亮度 / 夜间 / 设置` **始终在同一位置**；点亮度/设置是在底部区域**切换内容**，不弹 ModalBottomSheet；**再点同一个按钮回到中心菜单**（0）。
+- chrome 面板由 `AnimatedContent` 做 140ms 淡切；上下 chrome 用 `AnimatedVisibility`（上下滑 1/3 + 淡入 160–180ms）。底部 tab 根布局也换 `AnimatedContent`（140ms 淡入淡出）。内容 tab 状态仍保留在各自屏幕内。
+- **快捷设置面板**（点设置，底部出现）只展示：
+  1. `A−` / 当前字号 / `A+` / 字体名按钮（点击轮换文楷→宋→黑）；
+  2. 4 个行距图标（1.5/1.8/2.0/2.3×）+ `更多间距`；
+  3. 5 个主题色点（选中带 ✓；当前主题高亮）+ `更多背景`；
+  4. `仿真翻页 ▸` + `更多设置 ▸`。
+  （未放「自动阅读」——尚未实现，不造假入口；需要时以后再补。）
+- **亮度面板**（点亮度）只展示：亮度滑杆（40–100% 阅读页遮罩）、`系统亮度` switch（跟随系统时读一次 `SCREEN_BRIGHTNESS/255` 并禁用滑杆）、`护眼模式` switch + `›` 入口；仍保留最底部四导航。
+- **全屏子页**（`ReaderSubpage`：顶栏 ‹ + 标题，自身按下层可消费点击，BackHandler 逐层关闭）包括：更多设置、更多间距、翻页方式、阅读背景、护眼模式。`更多设置`只放 进度显示/范围/格式、音量键、全屏模式、显示系统状态栏；更多间距仍是 5 滑杆；翻页方式为 5 选一；阅读背景为 5 主题。
+- `ModalBottomSheet` 只在：目录/笔记/书签（`BookNavSheet`）、⋮ 更多菜单、全文搜索——这些在掌阅参考里本来就是 sheet。（旧的 `BrightnessSheet`、`SpacingSheet`、`ReaderSettingsSheet` 函数还留在文件里但已无调用，不再作为 UI 路径。）
+
+### 12.3 护眼模式：SYSTEM_ALERT_WINDOW 悬浮滤镜
+- 新增 `EyeCareOverlay.kt`：`WindowManager.addView(EyeCareTintView, TYPE_APPLICATION_OVERLAY)`，`FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`，匹配全屏；在 Canvas 上画暖色 tint + 黑色背光压暗。`AndroidManifest` 加 `<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>`。
+- 子页（护眼模式）：`护眼模式` switch；`过滤器颜色` 1000–6000K（默认 1500K）；`蓝光过滤比例` 0–80%（默认 25%）；`背光削弱强度` 0–40%（默认 5%）；`恢复默认`；说明它需悬浮窗权限且只在应用前台生效；含简短证据免责声明（AAO/Cochrane 2023，屏幕蓝光视网膜损害证据有限，不宣称医疗效果）。
+- 开启时检查 `Settings.canDrawOverlays`；未授权则 Toast 并 `ACTION_MANAGE_OVERLAY_PERMISSION` 跳系统授权页，返回且已授权才置 enabled=true；ON_STOP 自动移除、ON_START 恢复（`LifecycleEventObserver`），避免离开 App 后仍被滤镜盖住。
+- 默认值：温度 1500K、蓝光 25%、背光 5%；只调暖色与亮度，不改系统色温/系统亮度。之前'绿主题护眼'改为主题名「青绿」；`护眼模式` 现在是悬浮滤镜，**不是切换绿色主题**。
+- 实测：用 `adb shell appops set app.stackview.reader SYSTEM_ALERT_WINDOW allow` 授权；开关后截图明显变暖；`dumpsys window` 可见 `app.stackview.reader` 的 `appop=SYSTEM_ALERT_WINDOW` 窗口；关掉开关/返回后消失。
+
+### 12.4 本轮实测/截图
+- 新 M1 书架：[stackview-android-library.png](../assets/stackview-android-library.png)。
+- 内联快捷设置：[stackview-android-quick-settings.png](../assets/stackview-android-quick-settings.png)；再点设置→中心菜单已实测截图相同。
+- 内联亮度：[stackview-android-brightness.png](../assets/stackview-android-brightness.png)；再点亮度→中心菜单已实测。
+- 护眼子页/滤镜开启：[stackview-android-eye-settings.png](../assets/stackview-android-eye-settings.png)、[stackview-android-eye-on.png](../assets/stackview-android-eye-on.png)。
+- 全屏子页：[更多设置](../assets/stackview-android-more-settings.png)、[更多间距](../assets/stackview-android-spacing.png)、[翻页方式](../assets/stackview-android-page-modes.png)。
+- 回归：设置→更多设置→返回→间距→返回→翻页方式→返回，均回快捷设置；再点设置回中心菜单；从亮度进护眼页并返回；无 FATAL/ANR logcat。
+
+### 12.5 仍未做 / 风险
+- 没有实测帧率数据来量化“顺滑”；这轮做了结构性的内联面板+动画+去弹窗，但滑动/滚动/大书切章的实际帧时间还需 `gfxinfo`/Perfetto 量化。三 tab 切换的 140ms 淡切是体感修复，不等于性能根因修复。
+- 自动阅读仍无；更多背景只有 5 主题（无 28 色/上传）；笔记/划线无；系统亮度只读一次；悬浮窗权限被拒绝时开关保持关闭；部分设备可能限制后台/悬浮窗。
+- 旧 modal sheet 函数未清理（dead code），下轮可删；不持久化。

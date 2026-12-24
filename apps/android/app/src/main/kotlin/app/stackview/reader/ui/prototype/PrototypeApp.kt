@@ -1,6 +1,7 @@
 package app.stackview.reader.ui.prototype
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.content.ContentResolver
@@ -11,6 +12,13 @@ import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -47,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -85,6 +94,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,7 +117,7 @@ private data class BookStyle(
     val lineHeight: Float = 1.8f, // multiplier: 1.8 means 1.8x font size
     val paragraphSpacing: Float = 0.4f, // em; 0.4 chosen from CLREQ/reading-ergonomics (Chinese books often use indent only)
     val indent: Boolean = true,
-    val tone: Int = 0, // 纸白 / 暖黄 / 护眼绿 / 深灰 / 纯黑
+    val tone: Int = 0, // 纸白 / 暖黄 / 青绿 / 深灰 / 纯黑
     val immersive: Boolean = true, // open a book full-screen; tap to summon chrome
     val showSystemStatusBar: Boolean = false,
     val showProgress: Boolean = true,
@@ -113,6 +125,7 @@ private data class BookStyle(
     val progressFormat: Int = 0, // 0 = 百分比, 1 = 页码
     val pageMode: Int = 0, // 0 仿真翻页, 1 左右覆盖, 2 上下滑动, 3 无动效, 4 平移翻页
     val volumeTurn: Boolean = true,
+    val followSystemBrightness: Boolean = false,
     val brightness: Float = 1f, // 1 = full brightness; lower dims reader content via overlay
     val marginTopDp: Float = 26f,
     val marginBottomDp: Float = 54f,
@@ -128,7 +141,7 @@ private data class ReadingTone(
 private val readingTones = listOf(
     ReadingTone("纸白", Color(0xFFF4F0E7), Color(0xFF1F211D), Color(0xFF555A52), Color(0xFF636860), Color(0xFFDED7C8), Color(0xFFD95C36), Color(0xFFAD4321), Color(0xFFF8E7DE)),
     ReadingTone("暖黄", Color(0xFFF3E4C3), Color(0xFF33291A), Color(0xFF6B5B3F), Color(0xFF6C5B3D), Color(0xFFDCC9A3), Color(0xFFB54A26), Color(0xFF8F3718), Color(0xFFE9D5AA)),
-    ReadingTone("护眼绿", Color(0xFFD9E6CF), Color(0xFF1E2A1C), Color(0xFF4B5B47), Color(0xFF55654F), Color(0xFFC5D2BD), Color(0xFFA84422), Color(0xFF873418), Color(0xFFCADCBC)),
+    ReadingTone("青绿", Color(0xFFD9E6CF), Color(0xFF1E2A1C), Color(0xFF4B5B47), Color(0xFF55654F), Color(0xFFC5D2BD), Color(0xFFA84422), Color(0xFF873418), Color(0xFFCADCBC)),
     ReadingTone("深灰", Color(0xFF1E211E), Color(0xFFE6E2D8), Color(0xFFB7B4A9), Color(0xFF9C9A8F), Color(0xFF343A33), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF342720)),
     ReadingTone("纯黑", Color(0xFF000000), Color(0xFFDAD7CE), Color(0xFFA9A79E), Color(0xFF8E8C84), Color(0xFF2A2A27), Color(0xFFE8734E), Color(0xFFF08763), Color(0xFF2A1C16)),
 )
@@ -147,6 +160,13 @@ private data class Bookmark(
     val chapterTitle: String,
     val excerpt: String,
     val createdAt: Long,
+)
+
+internal data class EyeCareSettings(
+    val enabled: Boolean = false,
+    val temperatureK: Int = 1500,
+    val blueFilterPct: Int = 25,
+    val backlightDimPct: Int = 5,
 )
 
 private data class Book(
@@ -236,6 +256,8 @@ fun PrototypeApp() {
     var lastBookId by remember { mutableStateOf(demoBooks.first().id) }
     var tab by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var eyeCare by remember { mutableStateOf(EyeCareSettings()) }
+    EyeCareOverlayEffect(eyeCare)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -270,55 +292,70 @@ fun PrototypeApp() {
 
     BackHandler(enabled = openBookId == null && tab != 0) { tab = 0 }
 
-    when {
-        openBook != null -> ReaderScreen(
-            book = openBook,
-            onBack = { openBookId = null },
-            onProgress = { chapter, px, fraction ->
-                val index = books.indexOfFirst { it.id == openBook.id }
-                if (index >= 0) {
-                    val current = books[index]
-                    if (current.chapterIndex != chapter || current.scrollPx != px || current.chapterProgress != fraction) {
-                        books[index] = current.copy(chapterIndex = chapter, scrollPx = px, chapterProgress = fraction)
+    if (openBook != null) {
+        key(openBook.id) {
+            ReaderScreen(
+                book = openBook,
+                onBack = { openBookId = null },
+                eyeCare = eyeCare,
+                onEyeCare = { eyeCare = it },
+                onProgress = { chapter, px, fraction ->
+                    val index = books.indexOfFirst { it.id == openBook.id }
+                    if (index >= 0) {
+                        val current = books[index]
+                        if (current.chapterIndex != chapter || current.scrollPx != px || current.chapterProgress != fraction) {
+                            books[index] = current.copy(chapterIndex = chapter, scrollPx = px, chapterProgress = fraction)
+                        }
+                        lastBookId = current.id
                     }
-                    lastBookId = current.id
-                }
-            },
-            onStyle = { style ->
-                val index = books.indexOfFirst { it.id == openBook.id }
-                if (index >= 0) books[index] = books[index].copy(style = style)
-            },
-            onBookmarkAdd = { bookmark ->
-                val index = books.indexOfFirst { it.id == openBook.id }
-                if (index >= 0) books[index] = books[index].copy(bookmarks = books[index].bookmarks + bookmark)
-            },
-            onBookmarkRemove = { bookmark ->
-                val index = books.indexOfFirst { it.id == openBook.id }
-                if (index >= 0) books[index] = books[index].copy(
-                    bookmarks = books[index].bookmarks.filterNot { it.createdAt == bookmark.createdAt }
+                },
+                onStyle = { style ->
+                    val index = books.indexOfFirst { it.id == openBook.id }
+                    if (index >= 0) books[index] = books[index].copy(style = style)
+                },
+                onBookmarkAdd = { bookmark ->
+                    val index = books.indexOfFirst { it.id == openBook.id }
+                    if (index >= 0) books[index] = books[index].copy(bookmarks = books[index].bookmarks + bookmark)
+                },
+                onBookmarkRemove = { bookmark ->
+                    val index = books.indexOfFirst { it.id == openBook.id }
+                    if (index >= 0) books[index] = books[index].copy(
+                        bookmarks = books[index].bookmarks.filterNot { it.createdAt == bookmark.createdAt }
+                    )
+                },
+            )
+        }
+    } else {
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+            label = "rootTabs",
+            modifier = Modifier.fillMaxSize(),
+        ) { activeTab ->
+            when (activeTab) {
+                1 -> SourcesScreen(notice = notice, onImportLocal = { picker.launch(arrayOf("text/plain")) }, onTab = { tab = it })
+                2 -> StatusScreen(onTab = { tab = it })
+                else -> LibraryScreen(
+                    books = books,
+                    continueBook = continueBook,
+                    notice = notice,
+                    onDismissNotice = { notice = null },
+                    onContinue = {
+                        lastBookId = continueBook.id
+                        openBookId = continueBook.id
+                    },
+                    onOpenBook = { book ->
+                        lastBookId = book.id
+                        openBookId = book.id
+                    },
+                    onImport = { picker.launch(arrayOf("text/plain")) },
+                    onTab = { tab = it },
                 )
-            },
-        )
-        tab == 1 -> SourcesScreen(notice = notice, onImportLocal = { picker.launch(arrayOf("text/plain")) }, onTab = { tab = it })
-        tab == 2 -> StatusScreen(onTab = { tab = it })
-        else -> LibraryScreen(
-            books = books,
-            continueBook = continueBook,
-            notice = notice,
-            onDismissNotice = { notice = null },
-            onContinue = {
-                lastBookId = continueBook.id
-                openBookId = continueBook.id
-            },
-            onOpenBook = { book ->
-                lastBookId = book.id
-                openBookId = book.id
-            },
-            onImport = { picker.launch(arrayOf("text/plain")) },
-            onTab = { tab = it },
-        )
+            }
+        }
     }
 }
+
 
 @Composable
 private fun LibraryScreen(
@@ -340,29 +377,38 @@ private fun LibraryScreen(
             Spacer(Modifier.height(8.dp))
             Text("我的书架", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, lineHeight = 38.sp)
             Spacer(Modifier.height(6.dp))
-            Text("把想读的故事，收进自己的栈。", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(18.dp))
+            Text("把想看的故事，收进自己的栈。", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(20.dp))
             ContinueCard(book = continueBook, onClick = onContinue)
             if (notice != null) {
                 Spacer(Modifier.height(12.dp))
                 NoticeCard(notice = notice, onDismiss = onDismissNotice)
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("书脊 · ${books.size} 本", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("在栈里", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Text("${books.size} 本", color = Faint, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(50)).background(Ink).clickable(onClick = onImport).padding(horizontal = 13.dp, vertical = 8.dp)) {
-                    Text("＋ 导入本地 TXT", color = OnAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("＋ 导入本地 TXT", color = OnAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            books.forEach { book ->
-                BookRow(book = book, active = book.id == continueBook.id, onClick = { onOpenBook(book) })
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                books.chunked(2).forEach { rowBooks ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowBooks.forEach { book ->
+                            BookTile(book = book, modifier = Modifier.weight(1f), onClick = { onOpenBook(book) })
+                        }
+                        if (rowBooks.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(22.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Spacer(Modifier.height(10.dp))
             Text("演示样章为原创文字；导入 TXT 由 Rust 核心解析。书架与进度目前只在内存，重启不保留。", color = Muted, fontSize = 10.5.sp, lineHeight = 16.sp)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
         }
         BottomNav(selected = 0, onSelect = onTab)
         Spacer(Modifier.height(8.dp))
@@ -381,35 +427,74 @@ private fun BrandHeader() {
         Row(Modifier.clip(RoundedCornerShape(50)).background(PaperDeep).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(Green))
             Spacer(Modifier.width(6.dp))
-            Text("小说原型 · 演示", color = Ink, fontSize = 10.5.sp)
+            Text("本地书架 · 离线可读", color = Ink, fontSize = 10.sp)
         }
     }
 }
 
 @Composable
 private fun ContinueCard(book: Book, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).clickable(onClick = onClick).padding(18.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("继续读", color = AccentDark, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-            Spacer(Modifier.weight(1f))
-            Text("章 + 位置", color = Faint, fontSize = 10.sp)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(book.title, color = Ink, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(3.dp))
-        Text("${book.author} · ${book.currentChapterTitle()}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).clickable(onClick = onClick).padding(16.dp)) {
+        Text("继续读", color = AccentDark, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
         Spacer(Modifier.height(10.dp))
-        ProgressLine(book.overall())
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("全书 ${(book.overall() * 100).roundToInt()}% · 第 ${book.chapterIndex + 1} / ${book.chapters.size} 章", color = Muted, fontSize = 11.5.sp)
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.clip(RoundedCornerShape(50)).background(ActionPrimary).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text("回到原句  →", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth()) {
+            BookCover(book = book, modifier = Modifier.size(width = 78.dp, height = 104.dp), big = false)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(book.title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text("${book.author} · ${book.currentChapterTitle()}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text("第 ${book.chapterIndex + 1} / ${book.chapters.size} 章 · 全书 ${(book.overall() * 100).roundToInt()}%", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(9.dp))
+                ProgressLine(book.overall())
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.clip(RoundedCornerShape(50)).background(ActionPrimary).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text("继续读  →", color = OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
 }
+
+@Composable
+private fun BookTile(book: Book, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clickable(onClick = onClick)) {
+        BookCover(book = book, modifier = Modifier.fillMaxWidth().aspectRatio(0.76f), big = true)
+        Spacer(Modifier.height(8.dp))
+        Text(book.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
+        Spacer(Modifier.height(3.dp))
+        Text("${book.currentChapterTitle()} · ${(book.overall() * 100).roundToInt()}%", color = Muted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BookCover(book: Book, modifier: Modifier = Modifier, big: Boolean) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(coverColorFor(book))) {
+        Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(if (big) 22.dp else 14.dp).clip(RoundedCornerShape(50)).background(Paper.copy(alpha = 0.22f)))
+        Text(
+            coverGlyphFor(book),
+            color = RailText,
+            fontSize = if (big) 52.sp else 38.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Text("STACKVIEW", color = RailText.copy(alpha = 0.62f), fontSize = 8.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+    }
+}
+
+private fun coverColorFor(book: Book): Color = when (book.title.trim('《', '》')) {
+    "灯下客" -> Color(0xFFC95B36)
+    "北岸来信" -> Color(0xFF3F6B5C)
+    "纸上星河" -> Color(0xFF455D79)
+    else -> listOf(
+        Color(0xFF9A6A3F), Color(0xFF7A4B5A), Color(0xFF4E5F3A),
+        Color(0xFF6B4C7A), Color(0xFF2F5D62), Color(0xFF8A5A44),
+    )[((book.id.hashCode() and 0x7fffffff) % 6)]
+}
+
+private fun coverGlyphFor(book: Book): String =
+    book.title.trim('《', '》').firstOrNull()?.toString() ?: "书"
 
 @Composable
 private fun NoticeCard(notice: String, onDismiss: () -> Unit) {
@@ -557,14 +642,14 @@ private fun StatusScreen(onTab: (Int) -> Unit) {
                 Text("已接上", color = AccentDark, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
                 Spacer(Modifier.height(7.dp))
                 Text("本地 TXT：系统文件选择器 → JNI → Rust（编码识别 / 章节切分 / 字符偏移）。", color = Ink, fontSize = 12.5.sp, lineHeight = 20.sp)
-                Text("阅读器：全屏分页，点屏呼掌阅式菜单（滑杆/目录/亮度/夜间/设置）；⋮ 书签/全文搜索；目录/笔记/书签三 tab；亮度遮罩、更多间距、5 种翻页（仿真=MIT 波浪网格）、音量键、进度自定义、状态栏开关、纯黑/护眼、文楷/宋/黑、14–26 号、5 主题；续读位置只在内存。", color = Ink, fontSize = 12.5.sp, lineHeight = 20.sp)
+                Text("阅读器：书架=旧 M1 漫画风 2 列封面网格；全屏分页+内联菜单（滑杆/目录/亮度/夜间/设置）：亮度与设置在底部同位置切换、再点还原；快捷设置只留字号/字体/4 档行距/5 色点/更多间距/更多背景/仿真翻页/更多设置，其他进全屏子页；⋮ 书签/全文搜索；目录/笔记/书签三 tab；护眼=SYSTEM_ALERT_WINDOW 暖色悬浮滤镜（1500K/25%/5%）；5 种翻页（仿真=MIT 波浪网格）、音量键、进度自定义、状态栏；文楷/宋/黑、14–26 号；续读只在内存。", color = Ink, fontSize = 12.5.sp, lineHeight = 20.sp)
                 Text("源：两种方言解析、归一化、能力报告（纯本地，不联网）。", color = Ink, fontSize = 12.5.sp, lineHeight = 20.sp)
             }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).padding(17.dp)) {
                 Text("还没做（不假装已做）", color = AccentDark, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
                 Spacer(Modifier.height(7.dp))
-                Text("EPUB / DOCX 导入；SQLite 持久化；规则执行与 JS 沙箱；书源网络搜索；图源阅读器；笔记 / 更多背景 / 系统亮度开关 / 自动阅读 / 听书。", color = Muted, fontSize = 12.5.sp, lineHeight = 20.sp)
+                Text("EPUB / DOCX 导入；SQLite 持久化；规则执行与 JS 沙箱；书源网络搜索；图源阅读器；笔记/划线；掌阅式 28 色自定义背景与上传；自动阅读/听书。", color = Muted, fontSize = 12.5.sp, lineHeight = 20.sp)
             }
             Spacer(Modifier.height(12.dp))
             Text("平台标识「偏转 DEFLECT」：墨座 + 纸空位 + 45° 朱菱 + 琥珀回声。启动动效、空态插画与最终字标留待下一轮。", color = Muted, fontSize = 11.5.sp, lineHeight = 18.sp)
@@ -639,14 +724,19 @@ private fun ReaderScreen(
     onStyle: (BookStyle) -> Unit,
     onBookmarkAdd: (Bookmark) -> Unit,
     onBookmarkRemove: (Bookmark) -> Unit,
+    eyeCare: EyeCareSettings,
+    onEyeCare: (EyeCareSettings) -> Unit,
 ) {
     var chapterIndex by remember(book.id) { mutableIntStateOf(book.chapterIndex.coerceIn(0, (book.chapters.size - 1).coerceAtLeast(0))) }
-    var showSettings by remember(book.id) { mutableStateOf(false) }
+    var chromePanel by remember(book.id) { mutableIntStateOf(0) } // 0 centre menu, 1 brightness, 2 quick settings
     var showChapters by remember(book.id) { mutableStateOf(false) }
     var showMore by remember(book.id) { mutableStateOf(false) }
     var showSearch by remember(book.id) { mutableStateOf(false) }
-    var showBrightness by remember(book.id) { mutableStateOf(false) }
     var showSpacing by remember(book.id) { mutableStateOf(false) }
+    var showMoreSettings by remember(book.id) { mutableStateOf(false) }
+    var showPageModes by remember(book.id) { mutableStateOf(false) }
+    var showMoreBackgrounds by remember(book.id) { mutableStateOf(false) }
+    var showEyeCare by remember(book.id) { mutableStateOf(false) }
     var chromeVisible by remember(book.id) { mutableStateOf(!book.style.immersive) }
     var progressLabel by remember(book.id, chapterIndex) { mutableStateOf("") }
     var currentFraction by remember(book.id) { mutableFloatStateOf(0f) }
@@ -667,9 +757,26 @@ private fun ReaderScreen(
     val renderStyle = if (adaptiveMarginDp != style.marginHorizontalDp) style.copy(marginHorizontalDp = adaptiveMarginDp) else style
     val view = LocalView.current
     val context = LocalContext.current
-    val toggleChrome: () -> Unit = { if (style.immersive) chromeVisible = !chromeVisible }
-    val menuOpen = showSettings || showChapters || showMore || showSearch || showBrightness || showSpacing
+    val anySubpage = showSpacing || showMoreSettings || showPageModes || showMoreBackgrounds || showEyeCare
+    val toggleChrome: () -> Unit = {
+        if (style.immersive) {
+            chromeVisible = !chromeVisible
+            chromePanel = 0
+        }
+    }
+    val menuOpen = anySubpage || showChapters || showMore || showSearch
     BackHandler(onBack = onBack)
+    BackHandler(enabled = anySubpage) {
+        showSpacing = false
+        showMoreSettings = false
+        showPageModes = false
+        showMoreBackgrounds = false
+        showEyeCare = false
+    }
+    BackHandler(enabled = !anySubpage && chromeVisible) {
+        chromeVisible = false
+        chromePanel = 0
+    }
 
     LaunchedEffect(style.immersive) { chromeVisible = !style.immersive }
 
@@ -692,6 +799,24 @@ private fun ReaderScreen(
                 controller.isAppearanceLightStatusBars = true
                 controller.isAppearanceLightNavigationBars = true
             }
+        }
+    }
+
+    val systemBrightness = remember(style.followSystemBrightness) {
+        runCatching {
+            android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 255) / 255f
+        }.getOrDefault(1f).coerceIn(0.4f, 1f)
+    }
+    val effectiveBrightness = if (style.followSystemBrightness) systemBrightness else style.brightness
+    val eyeCarePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (android.provider.Settings.canDrawOverlays(context)) onEyeCare(eyeCare.copy(enabled = true))
+    }
+    val requestEyeCareEnable: (Boolean) -> Unit = { enable ->
+        if (!enable) onEyeCare(eyeCare.copy(enabled = false))
+        else if (android.provider.Settings.canDrawOverlays(context)) onEyeCare(eyeCare.copy(enabled = true))
+        else {
+            Toast.makeText(context, "开启护眼滤镜需要悬浮窗权限", Toast.LENGTH_SHORT).show()
+            eyeCarePermissionLauncher.launch(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
         }
     }
 
@@ -752,7 +877,7 @@ private fun ReaderScreen(
                 initialProgress = jumpProgress ?: if (chapterIndex == book.chapterIndex) book.chapterProgress else 0f,
                 style = renderStyle,
                 tone = tone,
-                volumeActive = !menuOpen,
+                volumeActive = !menuOpen && !chromeVisible,
                 onProgress = childProgress,
                 onToggleChrome = toggleChrome,
                 onChapter = { target -> if (target in book.chapters.indices) goChapter(target) },
@@ -760,10 +885,10 @@ private fun ReaderScreen(
             )
         }
 
-        if (style.brightness < 0.995f) {
+        if (effectiveBrightness < 0.995f) {
             Box(
                 Modifier.fillMaxSize().background(
-                    Color.Black.copy(alpha = (1f - style.brightness).coerceIn(0f, 0.6f))
+                    Color.Black.copy(alpha = (1f - effectiveBrightness).coerceIn(0f, 0.6f))
                 )
             )
         }
@@ -778,9 +903,13 @@ private fun ReaderScreen(
             }
         }
 
-        if (chromeVisible) {
-            // iReader-like centre menu: back / title / more at top, progress + 4 actions at bottom.
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(tone.bg)) {
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(tween(140)) + slideInVertically(tween(180)) { -it / 3 },
+            exit = fadeOut(tween(100)) + slideOutVertically(tween(140)) { -it / 3 },
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Column(Modifier.fillMaxWidth().background(tone.bg)) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -800,63 +929,69 @@ private fun ReaderScreen(
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(tone.bg)) {
+        }
+        AnimatedVisibility(
+            visible = chromeVisible,
+            enter = fadeIn(tween(120)) + slideInVertically(tween(160)) { it / 3 },
+            exit = fadeOut(tween(90)) + slideOutVertically(tween(140)) { it / 3 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Column(Modifier.fillMaxWidth().background(tone.bg)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
-                Column(Modifier.padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 4.dp)) {
-                    Text(
-                        if (style.showProgress && progressLabel.isNotEmpty())
-                            "第 ${chapterIndex + 1} / ${book.chapters.size} 章 · $progressLabel"
-                        else "第 ${chapterIndex + 1} / ${book.chapters.size} 章",
-                        color = tone.secondary, fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val previous = chapterIndex > 0
-                        val next = chapterIndex < book.chapters.size - 1
-                        Text(
-                            "上一章",
-                            color = if (previous) tone.fg else tone.tertiary.copy(alpha = 0.4f),
-                            fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = previous) { chapterIndex -= 1; jumpProgress = null; jumpNonce++ }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                AnimatedContent(
+                    targetState = chromePanel,
+                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+                    label = "readerChromePanel",
+                ) { panel ->
+                    when (panel) {
+                        1 -> BrightnessPanel(
+                            style = style,
+                            tone = tone,
+                            eyeCare = eyeCare,
+                            onStyle = onStyle,
+                            onToggleEyeCare = requestEyeCareEnable,
+                            onOpenEyeCare = { showEyeCare = true },
                         )
-                        Slider(
-                            value = scrub ?: overallNow,
-                            onValueChange = { value ->
-                                if (!menuOpen) scrub = value.coerceIn(0f, 1f)
-                            },
-                            onValueChangeFinished = {
-                                val value = scrub
-                                if (value != null && book.chapters.isNotEmpty()) {
+                        2 -> QuickSettingsPanel(
+                            style = style,
+                            tone = tone,
+                            onStyle = onStyle,
+                            onMoreSpacing = { showSpacing = true },
+                            onMoreBackgrounds = { showMoreBackgrounds = true },
+                            onPageModes = { showPageModes = true },
+                            onMoreSettings = { showMoreSettings = true },
+                        )
+                        else -> CenterMenuPanel(
+                            style = style,
+                            tone = tone,
+                            chapterIndex = chapterIndex,
+                            chapterCount = book.chapters.size,
+                            progressLabel = progressLabel,
+                            overallNow = overallNow,
+                            scrub = scrub,
+                            onScrub = { scrub = it },
+                            onPrevChapter = { chapterIndex -= 1; jumpProgress = null; jumpNonce++ },
+                            onNextChapter = { chapterIndex += 1; jumpProgress = null; jumpNonce++ },
+                            onJumpOverall = { value ->
+                                if (book.chapters.isNotEmpty()) {
                                     val count = book.chapters.size
                                     val position = value.coerceIn(0f, 0.9999f) * count
                                     val target = position.toInt().coerceIn(0, count - 1)
                                     jumpTo(target, position - target)
                                 }
-                                scrub = null
                             },
-                            colors = SliderDefaults.colors(
-                                thumbColor = tone.accent,
-                                activeTrackColor = tone.accent,
-                                inactiveTrackColor = tone.line,
-                            ),
-                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                         )
-                        Text(
-                            "下一章",
-                            color = if (next) tone.fg else tone.tertiary.copy(alpha = 0.4f),
-                            fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = next) { chapterIndex += 1; jumpProgress = null; jumpNonce++ }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        MenuAction("☰", "目录", tone) { showChapters = true }
-                        MenuAction("☀", "亮度", tone, active = showBrightness) { showBrightness = true }
-                        MenuAction("☾", "夜间", tone, active = toneIndex == 4) { onStyle(style.copy(tone = if (toneIndex == 4) 0 else 4)) }
-                        MenuAction("⚙", "设置", tone) { showSettings = true }
                     }
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    MenuAction("☰", "目录", tone) { showChapters = true }
+                    MenuAction("☀", "亮度", tone, active = chromePanel == 1) { chromePanel = if (chromePanel == 1) 0 else 1 }
+                    MenuAction("☾", "夜间", tone, active = toneIndex == 4) {
+                        onStyle(style.copy(tone = if (toneIndex == 4) 0 else 4))
+                    }
+                    MenuAction("⚙", "设置", tone, active = chromePanel == 2) { chromePanel = if (chromePanel == 2) 0 else 2 }
+                }
+                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -881,18 +1016,20 @@ private fun ReaderScreen(
                 onSearch = { showMore = false; showSearch = true },
             )
         }
-        if (showBrightness) {
-            BrightnessSheet(style = style, tone = tone, onStyle = onStyle, onDismiss = { showBrightness = false })
-        }
         if (showSpacing) {
-            SpacingSheet(style = style, tone = tone, onStyle = onStyle, onDismiss = { showSpacing = false })
+            SpacingPage(style = style, tone = tone, onStyle = onStyle, onBack = { showSpacing = false })
         }
-        if (showSettings) {
-            ReaderSettingsSheet(
-                style = style, tone = tone, bookTitle = book.title, onStyle = onStyle,
-                onOpenSpacing = { showSettings = false; showSpacing = true },
-                onDismiss = { showSettings = false },
-            )
+        if (showMoreSettings) {
+            MoreSettingsPage(style = style, tone = tone, onStyle = onStyle, onBack = { showMoreSettings = false })
+        }
+        if (showPageModes) {
+            PageModePage(style = style, tone = tone, onStyle = onStyle, onBack = { showPageModes = false })
+        }
+        if (showMoreBackgrounds) {
+            MoreBackgroundsPage(style = style, tone = tone, onStyle = onStyle, onBack = { showMoreBackgrounds = false })
+        }
+        if (showEyeCare) {
+            EyeCarePage(tone = tone, eyeCare = eyeCare, onChange = onEyeCare, onToggleEnable = requestEyeCareEnable, onBack = { showEyeCare = false })
         }
     }
 }
@@ -1103,7 +1240,7 @@ private fun ReaderSettingsSheet(style: BookStyle, tone: ReadingTone, bookTitle: 
             SettingLabel("阅读主题", tone)
             ToneRow(style.tone, tone) { onStyle(style.copy(tone = it)) }
             Spacer(Modifier.height(8.dp))
-            Text("夜间选「纯黑」：OLED 像素不发光，背景 #000000。护眼选「护眼绿」；点正文呼出菜单后也可用夜间 / 护眼快捷开关。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+            Text("夜间选「纯黑」：OLED 像素不发光，背景 #000000。护眼模式是暖色悬浮滤镜，从菜单「亮度」进入。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(18.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
             Spacer(Modifier.height(16.dp))
@@ -1278,7 +1415,7 @@ private fun BrightnessSheet(
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("护眼模式", color = tone.fg, fontSize = 15.sp)
-                    Text("切换为护眼绿配色；是底色调整，不是硬件滤蓝光", color = tone.tertiary, fontSize = 11.sp)
+                    Text("旧版亮度 sheet（未使用）", color = tone.tertiary, fontSize = 11.sp)
                 }
                 Switch(
                     checked = style.tone == 2,
@@ -1356,6 +1493,337 @@ private fun sliderColors(tone: ReadingTone) = SliderDefaults.colors(
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
 )
+
+@Composable
+private fun CenterMenuPanel(
+    style: BookStyle,
+    tone: ReadingTone,
+    chapterIndex: Int,
+    chapterCount: Int,
+    progressLabel: String,
+    overallNow: Float,
+    scrub: Float?,
+    onScrub: (Float?) -> Unit,
+    onPrevChapter: () -> Unit,
+    onNextChapter: () -> Unit,
+    onJumpOverall: (Float) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 2.dp)) {
+        Text(
+            if (style.showProgress && progressLabel.isNotEmpty())
+                "第 ${chapterIndex + 1} / $chapterCount 章 · $progressLabel"
+            else "第 ${chapterIndex + 1} / $chapterCount 章",
+            color = tone.secondary, fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val previous = chapterIndex > 0
+            val next = chapterIndex < chapterCount - 1
+            Text(
+                "上一章",
+                color = if (previous) tone.fg else tone.tertiary.copy(alpha = 0.4f),
+                fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = previous, onClick = onPrevChapter)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            )
+            Slider(
+                value = (scrub ?: overallNow).coerceIn(0f, 1f),
+                onValueChange = { value -> onScrub(value.coerceIn(0f, 1f)) },
+                onValueChangeFinished = {
+                    val value = scrub
+                    if (value != null) onJumpOverall(value)
+                    onScrub(null)
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = tone.accent,
+                    activeTrackColor = tone.accent,
+                    inactiveTrackColor = tone.line,
+                ),
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            Text(
+                "下一章",
+                color = if (next) tone.fg else tone.tertiary.copy(alpha = 0.4f),
+                fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = next, onClick = onNextChapter)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrightnessPanel(
+    style: BookStyle,
+    tone: ReadingTone,
+    eyeCare: EyeCareSettings,
+    onStyle: (BookStyle) -> Unit,
+    onToggleEyeCare: (Boolean) -> Unit,
+    onOpenEyeCare: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("☼", color = tone.tertiary, fontSize = 16.sp)
+            Slider(
+                value = style.brightness.coerceIn(0.4f, 1f),
+                enabled = !style.followSystemBrightness,
+                onValueChange = { value -> onStyle(style.copy(brightness = value)) },
+                valueRange = 0.4f..1f,
+                colors = sliderColors(tone),
+                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            )
+            Text("☀", color = tone.fg, fontSize = 20.sp)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("系统亮度", color = tone.fg, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Switch(
+                checked = style.followSystemBrightness,
+                onCheckedChange = { enabled -> onStyle(style.copy(followSystemBrightness = enabled)) },
+                colors = switchColors(tone),
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenEyeCare).padding(vertical = 4.dp)) {
+                Text("护眼模式", color = tone.fg, fontSize = 13.sp)
+                Text("暖色滤镜 · 悬浮窗 · 可调颜色/蓝光/背光", color = tone.tertiary, fontSize = 10.5.sp)
+            }
+            Text("›", color = tone.secondary, fontSize = 20.sp, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenEyeCare).padding(horizontal = 8.dp, vertical = 4.dp))
+            Switch(
+                checked = eyeCare.enabled,
+                onCheckedChange = onToggleEyeCare,
+                colors = switchColors(tone),
+            )
+        }
+    }
+}
+
+@Composable
+private fun switchColors(tone: ReadingTone) = SwitchDefaults.colors(
+    checkedThumbColor = tone.bg,
+    checkedTrackColor = tone.accent,
+    uncheckedThumbColor = tone.tertiary,
+    uncheckedTrackColor = tone.line,
+)
+
+private val quickLinePresets = listOf(1.5f, 1.8f, 2.0f, 2.3f)
+
+private fun fontFamilyName(index: Int): String = when (index) {
+    0 -> "霞鹜文楷"
+    1 -> "宋体"
+    else -> "黑体"
+}
+
+@Composable
+private fun QuickSettingsPanel(
+    style: BookStyle,
+    tone: ReadingTone,
+    onStyle: (BookStyle) -> Unit,
+    onMoreSpacing: () -> Unit,
+    onMoreBackgrounds: () -> Unit,
+    onPageModes: () -> Unit,
+    onMoreSettings: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickPill("A−", tone, enabled = style.fontSize > 14) { onStyle(style.copy(fontSize = (style.fontSize - 1).coerceAtLeast(14))) }
+            Text("${style.fontSize}", color = tone.fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(34.dp))
+            QuickPill("A+", tone, enabled = style.fontSize < 26) { onStyle(style.copy(fontSize = (style.fontSize + 1).coerceAtMost(26))) }
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
+                    .clickable { onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 3)) },
+                contentAlignment = Alignment.Center,
+            ) { Text(fontFamilyName(style.fontFamily), color = tone.fg, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            quickLinePresets.forEachIndexed { index, preset ->
+                val selected = abs(style.lineHeight - preset) < 0.06f
+                val fallback = if (index == 0) 1 else if (index == 3) 3 else if (style.lineHeight < 1.8f) 0 else 3
+                LineSpacingGlyph(if (selected) index else fallback, selected = selected, tone = tone) { onStyle(style.copy(lineHeight = preset)) }
+            }
+            Spacer(Modifier.weight(1f))
+            QuickPill("更多间距", tone) { onMoreSpacing() }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            readingTones.forEachIndexed { index, item ->
+                val selected = style.tone == index
+                Box(
+                    Modifier.padding(end = 8.dp).size(34.dp).clip(RoundedCornerShape(50)).background(item.bg)
+                        .border(if (selected) 2.dp else 1.dp, if (selected) tone.fg else item.line, RoundedCornerShape(50))
+                        .clickable { onStyle(style.copy(tone = index)) },
+                    contentAlignment = Alignment.Center,
+                ) { if (selected) Text("✓", color = item.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+            }
+            Spacer(Modifier.weight(1f))
+            QuickPill("更多背景", tone) { onMoreBackgrounds() }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("仿真翻页 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
+            Spacer(Modifier.weight(1f))
+            Text("更多设置 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMoreSettings).padding(horizontal = 4.dp, vertical = 6.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuickPill(label: String, tone: ReadingTone, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (enabled) tone.fg else tone.tertiary.copy(alpha = 0.4f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium) }
+}
+
+/** Four horizontal rules whose spacing illustrates the four line-height presets. */
+@Composable
+private fun LineSpacingGlyph(index: Int, selected: Boolean, tone: ReadingTone, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(end = 4.dp).size(40.dp).clip(RoundedCornerShape(50)).background(if (selected) tone.selected else Color.Transparent)
+            .border(if (selected) 1.dp else 0.dp, if (selected) tone.accent else Color.Transparent, RoundedCornerShape(50))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(width = 20.dp, height = 22.dp)) {
+            val fractions = when (index) { 0 -> listOf(0.16f, 0.34f, 0.66f, 0.84f); 1 -> listOf(0.08f, 0.36f, 0.64f, 0.92f); 2 -> listOf(0.06f, 0.30f, 0.70f, 0.94f); else -> listOf(0.02f, 0.32f, 0.68f, 0.98f) }
+            fractions.forEach { f ->
+                drawLine(
+                    color = if (selected) tone.fg else tone.secondary,
+                    start = androidx.compose.ui.geometry.Offset(0f, size.height * f),
+                    end = androidx.compose.ui.geometry.Offset(size.width, size.height * f),
+                    strokeWidth = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderSubpage(
+    tone: ReadingTone,
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().background(tone.bg)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Text("‹", color = tone.fg, fontSize = 30.sp)
+            }
+            Text(title, color = tone.fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SpacingPage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
+    ReaderSubpage(tone, "间距设置", onBack) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("即时生效 · 当前字号 ${style.fontSize}", color = tone.tertiary, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+            Text("恢复默认", color = tone.accentText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                onStyle(style.copy(lineHeight = 1.8f, paragraphSpacing = 0.4f, marginTopDp = 26f, marginBottomDp = 54f, marginHorizontalDp = 24f))
+            }.padding(horizontal = 10.dp, vertical = 8.dp))
+        }
+        SpacingSlider("行间距", style.lineHeight, 1.3f..2.4f, fmt2(style.lineHeight) + "×", tone) { onStyle(style.copy(lineHeight = it)) }
+        SpacingSlider("段间距", style.paragraphSpacing, 0f..1.4f, fmt2(style.paragraphSpacing) + " em", tone) { onStyle(style.copy(paragraphSpacing = it)) }
+        SpacingSlider("上间距", style.marginTopDp, 16f..48f, "${style.marginTopDp.roundToInt()} dp", tone) { onStyle(style.copy(marginTopDp = it)) }
+        SpacingSlider("下间距", style.marginBottomDp, 24f..64f, "${style.marginBottomDp.roundToInt()} dp", tone) { onStyle(style.copy(marginBottomDp = it)) }
+        SpacingSlider("左右间距", style.marginHorizontalDp, 16f..40f, "${style.marginHorizontalDp.roundToInt()} dp", tone) { onStyle(style.copy(marginHorizontalDp = it)) }
+        Spacer(Modifier.height(8.dp))
+        Text("行距 = 字号 × 倍数；段距以 em 计；上下左右间距按 dp。改动会重新分页，位置尽量锚定当前页首字符。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun PageModePage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
+    ReaderSubpage(tone, "翻页方式", onBack) {
+        OptionGrid(pageModes, style.pageMode, tone) { onStyle(style.copy(pageMode = it)) }
+        Spacer(Modifier.height(12.dp))
+        Text("仿真翻页 = MIT GoogleCurl 波浪网格（当前 420ms）；左右覆盖、上下滑动、平移翻页为 280ms；无动效立即切换。可在设置主子页调 5 种效果。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("点按热区：中间开合菜单；最左/最右边缘切上/下一章；其余左右区翻页。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun MoreBackgroundsPage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
+    ReaderSubpage(tone, "阅读背景", onBack) {
+        Text("选择阅读底色", color = tone.secondary, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        ToneRow(style.tone, tone) { onStyle(style.copy(tone = it)) }
+        Spacer(Modifier.height(12.dp))
+        Text("当前提供 5 套已审过的主题（纸白 / 暖黄 / 青绿 / 深灰 / 纯黑）；掌阅式 28 色自定义色盘与上传背景图尚未实现。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun MoreSettingsPage(style: BookStyle, tone: ReadingTone, onStyle: (BookStyle) -> Unit, onBack: () -> Unit) {
+    ReaderSubpage(tone, "更多设置", onBack) {
+        Text("仅本书生效 · 设置目前只在内存", color = tone.secondary, fontSize = 11.5.sp)
+        Spacer(Modifier.height(16.dp))
+        SettingLabel("阅读进度", tone)
+        SegmentedRow(listOf("隐藏", "显示"), if (style.showProgress) 1 else 0, tone) { onStyle(style.copy(showProgress = it == 1)) }
+        Spacer(Modifier.height(12.dp))
+        SettingLabel("进度范围", tone)
+        SegmentedRow(listOf("全书", "本章"), style.progressScope, tone) { onStyle(style.copy(progressScope = it)) }
+        Spacer(Modifier.height(12.dp))
+        SettingLabel("进度格式", tone)
+        SegmentedRow(listOf("百分比", "页码"), style.progressFormat, tone) { onStyle(style.copy(progressFormat = it)) }
+        Spacer(Modifier.height(18.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+        Spacer(Modifier.height(16.dp))
+        SettingLabel("音量键翻页", tone)
+        SegmentedRow(listOf("关闭", "开启"), if (style.volumeTurn) 1 else 0, tone) { onStyle(style.copy(volumeTurn = it == 1)) }
+        Spacer(Modifier.height(16.dp))
+        SettingLabel("全屏模式", tone)
+        SegmentedRow(listOf("关闭", "开启"), if (style.immersive) 1 else 0, tone) { onStyle(style.copy(immersive = it == 1)) }
+        Spacer(Modifier.height(16.dp))
+        SettingLabel("显示系统状态栏", tone)
+        SegmentedRow(listOf("隐藏", "显示"), if (style.showSystemStatusBar) 1 else 0, tone) { onStyle(style.copy(showSystemStatusBar = it == 1)) }
+        Spacer(Modifier.height(6.dp))
+        Text("开启为沉浸式状态栏：透明叠在书页上，图标随主题变亮/变暗；关闭时连手势条一起隐藏。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("恢复默认", color = tone.secondary, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onStyle(BookStyle()) }.padding(horizontal = 10.dp, vertical = 7.dp))
+            Spacer(Modifier.weight(1f))
+            Text("进度 / 音量 / 栏位之外的功能未在此", color = tone.tertiary, fontSize = 10.5.sp)
+        }
+    }
+}
+
+@Composable
+private fun EyeCarePage(tone: ReadingTone, eyeCare: EyeCareSettings, onChange: (EyeCareSettings) -> Unit, onToggleEnable: (Boolean) -> Unit, onBack: () -> Unit) {
+    ReaderSubpage(tone, "护眼模式", onBack) {
+        Text("我们是如何保护您的眼睛？", color = tone.fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("护眼模式", color = tone.fg, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Switch(checked = eyeCare.enabled, onCheckedChange = onToggleEnable, colors = switchColors(tone))
+        }
+        Text("滤镜用 SYSTEM_ALERT_WINDOW 悬浮窗覆盖，需要你在系统设置中授予「显示在其他应用上层」；仅在本应用前台显示。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+        Spacer(Modifier.height(8.dp))
+        SpacingSlider("过滤器颜色", eyeCare.temperatureK.toFloat(), 1000f..6000f, "${eyeCare.temperatureK}K", tone) { onChange(eyeCare.copy(temperatureK = it.roundToInt())) }
+        SpacingSlider("蓝光过滤比例", eyeCare.blueFilterPct.toFloat(), 0f..80f, "${eyeCare.blueFilterPct}%", tone) { onChange(eyeCare.copy(blueFilterPct = it.roundToInt())) }
+        SpacingSlider("背光削弱强度", eyeCare.backlightDimPct.toFloat(), 0f..40f, "${eyeCare.backlightDimPct}%", tone) { onChange(eyeCare.copy(backlightDimPct = it.roundToInt())) }
+        Spacer(Modifier.height(8.dp))
+        Text("恢复默认", color = tone.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onChange(EyeCareSettings()) }.padding(horizontal = 4.dp, vertical = 8.dp))
+        Spacer(Modifier.height(8.dp))
+        Text("这是暖色滤镜 + 亮度压暗的近似，不是医疗设备；屏幕蓝光与视网膜损伤的证据有限（见 reading-ergonomics 的 AAO / Cochrane 2023 摘要）。如长时间阅读，优先休息与眨眼。", color = tone.tertiary, fontSize = 11.sp, lineHeight = 17.sp)
+    }
+}
 
 private data class SearchHit(val chapterIndex: Int, val title: String, val snippet: String, val fraction: Float)
 

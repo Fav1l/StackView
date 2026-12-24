@@ -29,6 +29,12 @@
   - 《仙逆》13.67MB / 2095 章实测：修 O(n²) 导入耗时（90s+→约 4s 内）、书名作者解析、搜索命中并跳到最后一章；内存 PSS 打开后约 155MB。
   - 文档：[沉浸式阅读 §10](product/immersive-reading.md) · [掌阅菜单拆解](product/ireader-menu-reference.md) · [阅读工效学](research/reading-ergonomics.md) · [翻页调研](research/page-turn-references.md)。
 
+- **第五轮迭代（2026-12-24 晚，用户反馈后）**：
+  - 书架恢复旧 M1 漫画 UI 的封面网格（继续读带封面、在栈里 2 列大色块、Deflect 品牌保留）；不再用文字书脊列表。
+  - 设置/亮度改内联底部面板（同位置切换，再点还原）；快捷设置仅留 A−/字号/A+/字体、行距 4 图标、5 色点、更多间距/更多背景、仿真翻页/更多设置；其他设置进全屏子页；`AnimatedVisibility`/`AnimatedContent` 过渡，底部 tab 加 140ms 淡切。
+  - 护眼改为 SYSTEM_ALERT_WINDOW 全屏暖色悬浮滤镜：1000–6000K、蓝光 0–80%、背光 0–40%，默认 1500K/25%/5%，需授权、前台生效、后台移除；不再是“绿色主题”。
+  - 文档：[沉浸式阅读 §12](product/immersive-reading.md)；新截图见 assets。
+
 **已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、图源阅读器、笔记/划线、更多背景、系统亮度开关、版心、自动阅读/听书、真正的 charOffset 续读；见 ADR-0002 §3。
 
 ## N1 — 可用的本地小说闭环（当前优先级最高）
