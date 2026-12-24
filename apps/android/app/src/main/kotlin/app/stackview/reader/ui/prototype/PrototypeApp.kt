@@ -98,6 +98,9 @@ import app.stackview.reader.R
 import app.stackview.reader.core.NativeCore
 import app.stackview.reader.ui.StackViewMark
 import app.stackview.reader.ui.theme.*
+import ptq.mpga.ptqbookpageview.widget.PTQBookPageView
+import ptq.mpga.ptqbookpageview.widget.PTQBookPageViewConfig
+import ptq.mpga.ptqbookpageview.widget.PTQBookPageViewState
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -2557,6 +2560,90 @@ private fun PageContent(page: ReaderPage?, style: BookStyle, tone: ReadingTone, 
  * hardware volume keys. The page is the unit; a page turn reports chapter progress upward.
  */
 @Composable
+private fun PtqMode0Reader(
+    pages: List<ReaderPage>,
+    pageIndex: Int,
+    chapterIndex: Int,
+    chapterCount: Int,
+    style: BookStyle,
+    tone: ReadingTone,
+    volumeActive: Boolean,
+    bookPageTotal: Int,
+    bookPageBefore: Int,
+    onPageAnchor: (Int) -> Unit,
+    onChapter: (Int, Float?) -> Unit,
+    onToggleChrome: () -> Unit,
+    onProgress: (Int, Float, String) -> Unit,
+) {
+    val density = LocalDensity.current
+    val pageCount = pages.size.coerceAtLeast(1)
+    val state = remember(chapterIndex) {
+        mutableStateOf(PTQBookPageViewState(pageCount = pageCount, currentPage = pageIndex.coerceIn(0, pageCount - 1)))
+    }
+    LaunchedEffect(pageIndex, chapterIndex) {
+        if (state.value.currentPage != pageIndex) state.value = state.value.copy(currentPage = pageIndex)
+    }
+    val config = remember(tone.bg) { PTQBookPageViewConfig(pageColor = tone.bg, distortionInterval = 20, bezierEdgeDownSampling = 50) }
+    val turn: (Boolean) -> Unit = { next ->
+        val target = pageIndex + if (next) 1 else -1
+        when {
+            target in pages.indices -> { state.value = state.value.copy(currentPage = target); onPageAnchor(target) }
+            next && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
+            !next && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+        }
+    }
+    val currentTurn = rememberUpdatedState(turn)
+    DisposableEffect(style.volumeTurn, volumeActive) {
+        val active = style.volumeTurn && volumeActive
+        VolumeKeyGate.enabled = active
+        if (active) VolumeKeyGate.onTurn = { keyCode -> currentTurn.value(keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) }
+        else VolumeKeyGate.onTurn = null
+        onDispose { VolumeKeyGate.enabled = false; VolumeKeyGate.onTurn = null }
+    }
+    LaunchedEffect(chapterIndex, pageIndex, pages, style.progressScope, style.progressFormat, bookPageTotal, bookPageBefore) {
+        if (pages.isNotEmpty()) {
+            val fraction = (pageIndex + 1).toFloat() / pages.size
+            val label = buildProgressLabel(style, chapterIndex, chapterCount, fraction, pageIndex, pages.size, bookPageBefore, bookPageTotal)
+            onProgress(pageIndex, fraction, label)
+        }
+    }
+    PTQBookPageView(modifier = Modifier.fillMaxSize(), config = config, state = state.value) {
+        onTurnPageRequest { currentPage, isNextOrPrevious, _ ->
+            val target = if (isNextOrPrevious) currentPage + 1 else currentPage - 1
+            when {
+                target in pages.indices -> { state.value = state.value.copy(currentPage = target); onPageAnchor(target) }
+                isNextOrPrevious && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
+                !isNextOrPrevious && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+            }
+        }
+        tapBehavior { leftUp, rightDown, touchPoint ->
+            val width = (rightDown.x - leftUp.x).coerceAtLeast(1f)
+            val edge = (width * 0.10f).coerceIn(with(density) { 44.dp.toPx() }, with(density) { 72.dp.toPx() })
+            when {
+                touchPoint.x <= edge -> { if (chapterIndex > 0) onChapter(chapterIndex - 1, null); null }
+                touchPoint.x >= width - edge -> { if (chapterIndex + 1 < chapterCount) onChapter(chapterIndex + 1, null); null }
+                touchPoint.x < width * 0.34f -> false
+                touchPoint.x > width * 0.66f -> true
+                else -> { onToggleChrome(); null }
+            }
+        }
+        responseDragWhen { _, startTouchPoint, currentTouchPoint -> currentTouchPoint.x < startTouchPoint.x }
+        dragBehavior { rightDown, _, lastTouchPoint, isRightToLeftWhenStart ->
+            val isFingerAtRight = lastTouchPoint.x > rightDown.x / 2
+            var isNext: Boolean? = null
+            if (isRightToLeftWhenStart && !isFingerAtRight) isNext = true
+            if (!isRightToLeftWhenStart && isFingerAtRight) isNext = false
+            Pair(!isFingerAtRight, isNext)
+        }
+        contents { currentPage, refresh ->
+            val page = pages.getOrNull(currentPage.coerceIn(0, pages.lastIndex))
+            PageContent(page, style, tone, Modifier.fillMaxSize())
+            refresh()
+        }
+    }
+}
+
+@Composable
 private fun PagedChapterReader(
     chapters: List<Chapter>,
     chapterIndex: Int,
@@ -2605,6 +2692,18 @@ private fun PagedChapterReader(
         var anchor by remember(chapterIndex) { mutableIntStateOf(initialAnchor) }
         val pageIndex = if (pages.isEmpty()) 0
             else pages.indexOfLast { it.startOffset <= anchor }.coerceIn(0, pages.lastIndex)
+
+        if (style.pageMode == 0) {
+            PtqMode0Reader(
+                pages = pages, pageIndex = pageIndex,
+                chapterIndex = chapterIndex, chapterCount = chapters.size,
+                style = style, tone = tone, volumeActive = volumeActive,
+                bookPageTotal = bookPageTotal, bookPageBefore = bookPageBefore,
+                onPageAnchor = { anchor = pages.getOrNull(it)?.startOffset ?: anchor },
+                onChapter = onChapter, onToggleChrome = onToggleChrome, onProgress = onProgress,
+            )
+            return@BoxWithConstraints
+        }
 
         var turning by remember(chapterIndex) { mutableStateOf(false) }
         var turnTo by remember(chapterIndex) { mutableIntStateOf(-1) }

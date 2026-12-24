@@ -111,3 +111,6 @@
 
 
 - **第十轮（2026-12-25 凌晨）**：用户改选贝塞尔；mode0 换 `PageCurlBezierRenderer`（clean-room legado 式），旧 cylinder 留档；PTQFlipper 源码核对（Compose 贝塞尔+mesh）。
+
+
+- **第十一轮（2026-12-25 凌晨）**：全部移植 PTQFlipper（MIT）——5 文件整库入 app，mode0 走 PtqMode0Reader，含 6 shadow path/bitmapMesh/状态机。

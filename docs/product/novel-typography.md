@@ -1,5 +1,7 @@
 # 栈View / StackView · 小说排版与阅读界面视觉规范（v1）
 
+> **2026-12-25 凌晨 第十一轮：全部移植 PTQFlipper** — 5 个 MIT 源文件整库入库；`PagedChapterReader` mode0 走 `PtqMode0Reader`（PTQBookPageView state/config/contents/onTurnPageRequest/tapBehavior/dragBehavior）。第十轮 clean-room 贝塞尔为历史。
+
 > **2026-12-25 凌晨 第十轮：改用贝塞尔** — 用户指示 mode0 从 iReader 圆柱改成 clean-room `PageCurlBezierRenderer`（`PageCurlBezier.kt`）；第 8–9 轮的 cylinders/实测数字为历史，见 README 第十轮与 [开源核对](../research/pageturn-open-source-review.md)。
 
 > **2026-12-24 晚·第九轮补记（Android 工作区）**：mode 0 时长 / 阈值已实测并进入代码——**tap 250ms**（249.5ms 总 / 232.9ms 稳）、**release 133ms LinearEasing**（264→0 66.7ms 线性 R²=.992 + 50ms 阴影淡出）、**取消 18% 阈值**（mode 0 所有 drag 都 complete）、阴影用 theme bg RGB。此前 §13.4 / §15.5 的「时长 / 阈值未知、420ms、≥18%」说法按 **§13.7 / §15.8** 更正；zone→anchor 表已解但几何未闭环，不得称 validated。见 [round5-design-sync.md](round5-design-sync.md) §13.7 / [immersive-reading.md](immersive-reading.md) §15.8。

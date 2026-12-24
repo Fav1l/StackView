@@ -15,3 +15,7 @@
 
 ## 我们采用的
 按用户「改用贝塞尔吧」：mode0 改用 `PageCurlBezier.kt` 的 clean-room legado 式贝塞尔纸角卷页（公式来自 docs/research/page-turn-references.md §2.3）：M→c1/c2→s1/s2→e1/e2→v1/v2 的 cut/reveal/back 三条 quadratic Bezier 路径、Householder 镜像背面、越界重投影。旧 PageCurlCylinder 留档未用。
+
+
+## 全部移植完成（第十一轮）
+已将 PTQFlipper 5 个 Kotlin 源文件整库复制入 `apps/android/app/src/main/java/ptq/mpga/ptqbookpageview/widget/`（MIT，版权见 docs/licenses/PTQFlipper-MIT.txt），PagedChapterReader mode0 → PtqMode0Reader。
