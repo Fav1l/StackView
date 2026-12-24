@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -2652,8 +2653,8 @@ private fun PagedChapterReader(
                             turnAnim.animateTo(
                                 targetValue = 1f,
                                 animationSpec = tween(
-                                    durationMillis = if (style.pageMode == 0) 420 else 280,
-                                    easing = FastOutSlowInEasing,
+                                    durationMillis = if (style.pageMode == 0) 250 else 280,
+                                    easing = if (style.pageMode == 0) LinearEasing else FastOutSlowInEasing,
                                 ),
                             )
                             anchor = pages[target].startOffset
@@ -2686,8 +2687,8 @@ private fun PagedChapterReader(
                                     turnAnim.animateTo(
                                         targetValue = 1f,
                                         animationSpec = tween(
-                                            durationMillis = if (style.pageMode == 0) 420 else 280,
-                                            easing = FastOutSlowInEasing,
+                                            durationMillis = if (style.pageMode == 0) 250 else 280,
+                                            easing = if (style.pageMode == 0) LinearEasing else FastOutSlowInEasing,
                                         ),
                                     )
                                     turning = false
@@ -2747,13 +2748,13 @@ private fun PagedChapterReader(
         }
         val finishDrag: () -> Unit = {
             if (dragActive && turning) {
-                val complete = dragProgress >= 0.18f
+                val complete = style.pageMode == 0 || dragProgress >= 0.18f
                 val started = dragProgress
                 scope.launch {
                     turnAnim.snapTo(started)
                     dragActive = false
                     if (complete) {
-                        turnAnim.animateTo(1f, tween(if (style.pageMode == 0) 260 else 180, easing = FastOutSlowInEasing))
+                        turnAnim.animateTo(1f, tween(if (style.pageMode == 0) 133 else 180, easing = if (style.pageMode == 0) LinearEasing else FastOutSlowInEasing))
                         val chapterTarget = turnChapterTo
                         if (chapterTarget >= 0) {
                             val startFraction = if (turnDir > 0) null else 1f

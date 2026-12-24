@@ -1,5 +1,7 @@
 # 栈View / StackView Logo 选项对比板（A–F，由你选）
 
+> **用户决定（2026-12-24 23:50）：选 A「破格 OFF-GRID」。** 已换入 Android 书架头 / 启动图标（`StackViewMark` 已改为 A 几何）与 Windows 平台标。B/C/D/E/F 留作历史备选；本板保留作决策记录。
+
 > 状态：**待用户选择 · 没有任何一个算最终稿** · 2026-12-24
 > 看板：[stackview-logo-options.png](<../assets/stackview-logo-options.png>)（1600 × 1500，白底 `#F7F7F7`，一页看完 A–F）。
 

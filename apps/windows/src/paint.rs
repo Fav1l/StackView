@@ -649,18 +649,18 @@ fn fill_rotated_square(c: &mut Canvas<'_>, x: f32, y: f32, w: f32, h: f32, radiu
     unsafe { c.rt.SetTransform(&Matrix3x2::identity()) };
 }
 
-/// Selected platform mark — 01 DEFLECT — on the shared 256-unit grid.
-/// `on_dark` switches to the paper seat used on dark surfaces; on the light
-/// rail we pass false so the mark keeps its ink seat, cream slot, vermilion
-/// diamond and amber echo.
+/// User-selected logo A — 「破格 OFF-GRID」 — on the shared 256-unit grid.
+/// Exact mark-d geometry from docs/brand/concepts/d-off-grid.svg. `on_dark` flips
+/// the ink blocks to paper for dark surfaces (launcher / dark rail).
 fn draw_brand_mark(c: &mut Canvas<'_>, x: f32, y: f32, size: f32, on_dark: bool) {
     let s = size / 256.0;
-    let seat = if on_dark { 0xFBF8F2 } else { 0x191C19 };
-    let slot = if on_dark { 0x2B2E29 } else { 0xE7DFD0 };
-    c.fill(x + 38.0 * s, y + 32.0 * s, 112.0 * s, 112.0 * s, 26.0 * s, seat);
-    c.fill(x + 134.0 * s, y + 106.0 * s, 84.0 * s, 84.0 * s, 24.0 * s, slot);
-    fill_rotated_square(c, x + 156.0 * s, y + 142.0 * s, 80.0 * s, 80.0 * s, 18.0 * s, 0xEBA24E, x + 196.0 * s, y + 182.0 * s, 45.0);
-    fill_rotated_square(c, x + 142.0 * s, y + 128.0 * s, 84.0 * s, 84.0 * s, 20.0 * s, 0xD95C36, x + 184.0 * s, y + 170.0 * s, 45.0);
+    let ink = if on_dark { 0xFBF8F2 } else { 0x191C19 };
+    let slot = if on_dark { 0x2B2E29 } else { 0xECE5D7 };
+    c.fill(x + 26.0 * s, y + 34.0 * s, 96.0 * s, 188.0 * s, 6.0 * s, ink);
+    c.fill(x + 138.0 * s, y + 34.0 * s, 92.0 * s, 78.0 * s, 6.0 * s, ink);
+    c.fill(x + 138.0 * s, y + 126.0 * s, 92.0 * s, 96.0 * s, 6.0 * s, slot);
+    c.fill(x + 166.0 * s, y + 152.0 * s, 84.0 * s, 90.0 * s, 6.0 * s, 0xEBA24E);
+    c.fill(x + 154.0 * s, y + 142.0 * s, 86.0 * s, 92.0 * s, 6.0 * s, 0xD95C36);
 }
 
 pub fn hit_library(x: f32, y: f32, w: f32, h: f32) -> Option<LibraryHit> {

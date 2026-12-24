@@ -102,7 +102,7 @@ internal class PageCurlCylinderRenderer {
         if (fold < width) {
             creasePaint.shader = LinearGradient(
                 fold, 0f, fold + creaseW, 0f,
-                intArrayOf(0x00111111, 0x76111111),
+                intArrayOf(0x00000000 or (paperColor and 0xFFFFFF), 0x76000000 or (paperColor and 0xFFFFFF)),
                 floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
             )
             canvas.drawRect(fold, 0f, (fold + creaseW).coerceAtMost(width), height, creasePaint)
@@ -124,7 +124,7 @@ internal class PageCurlCylinderRenderer {
         if (shadowW > 0.5f && x1 < width) {
             shadowBandPaint.shader = LinearGradient(
                 x1, 0f, x1 + shadowW, 0f,
-                intArrayOf(0x00111111, 0x2F111111, 0x5C111111, 0x03111111),
+                intArrayOf(0x00000000 or (paperColor and 0xFFFFFF), 0x2F000000 or (paperColor and 0xFFFFFF), 0x5C000000 or (paperColor and 0xFFFFFF), 0x03000000 or (paperColor and 0xFFFFFF)),
                 floatArrayOf(0f, 0.44f, 0.58f, 1f), Shader.TileMode.CLAMP,
             )
             canvas.drawRect(x1, 0f, (x1 + shadowW).coerceAtMost(width), height, shadowBandPaint)
@@ -252,7 +252,7 @@ internal class PageCurlCylinderRenderer {
         val shader = if (shadowShader == null || shadowShaderR != radius) {
             LinearGradient(
                 0f, my - span, 0f, my + span,
-                intArrayOf(0x00000000, 0x3D111111, 0x6A111111, 0x3D111111, 0x00000000),
+                intArrayOf(0x00000000, 0x3D000000 or (paperColor and 0xFFFFFF), 0x6A000000 or (paperColor and 0xFFFFFF), 0x3D000000 or (paperColor and 0xFFFFFF), 0x00000000),
                 floatArrayOf(0f, 0.30f, 0.50f, 0.70f, 1f),
                 Shader.TileMode.CLAMP,
             ).also { shadowShader = it; shadowShaderR = radius }

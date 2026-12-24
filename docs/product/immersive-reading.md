@@ -1,6 +1,8 @@
 # 沉浸式阅读：全屏、系统栏、翻页、音量键与进度
 
-> **2026-12-24 23:55 第八轮（Android 工作区，未提交）**：mode 0 仿真翻页已从 MIT `PageCurlWaveRenderer` 换为 `PageCurlCylinderRenderer`（`PageCurlCylinder.kt`；iReader native 恢复公式 + MuMu 60fps 实测构建的 iReader-style cylindrical curl，**不是 complete port / 不是 pixel-identical**）；其他 4 个模式不变，额外 3 种仍隐藏。Logo 仍未定：A 破格（用户曾确认）/ B 偏转 / C 出格（Android 当前草稿）/ D 叠扇 / E 缺口 / F 叠圆，见 [Logo 选项板](../brand/stackview-logo-options.md)，最终等用户选。**Windows 仍第六轮；app 壳层 P0 仍下一轮。** 详见 [round5-design-sync.md](round5-design-sync.md) §13 与 [immersive-reading.md](immersive-reading.md) §15。
+> **2026-12-24 晚·第九轮补记（Android 工作区）**：mode 0 时长 / 阈值已实测并进入代码——**tap 250ms**（249.5ms 总 / 232.9ms 稳）、**release 133ms LinearEasing**（264→0 66.7ms 线性 R²=.992 + 50ms 阴影淡出）、**取消 18% 阈值**（mode 0 所有 drag 都 complete）、阴影用 theme bg RGB。此前 §13.4 / §15.5 的「时长 / 阈值未知、420ms、≥18%」说法按 **§13.7 / §15.8** 更正；zone→anchor 表已解但几何未闭环，不得称 validated。见 [round5-design-sync.md](round5-design-sync.md) §13.7 / [immersive-reading.md](immersive-reading.md) §15.8。
+
+> **2026-12-24 23:55 第八轮（Android 工作区，未提交）**：mode 0 仿真翻页已从 MIT `PageCurlWaveRenderer` 换为 `PageCurlCylinderRenderer`（`PageCurlCylinder.kt`；iReader native 恢复公式 + MuMu 60fps 实测构建的 iReader-style cylindrical curl，**不是 complete port / 不是 pixel-identical**）；其他 4 个模式不变，额外 3 种仍隐藏。**2026-12-24 23:50 用户选定 Logo：A「破格 OFF-GRID」**（旧 D）；App 已用 A，C「出格」及其他候选归档。见 [Logo 选项板](../brand/stackview-logo-options.md)。**Windows 仍第六轮；app 壳层 P0 仍下一轮。** 详见 [round5-design-sync.md](round5-design-sync.md) §13 与 [immersive-reading.md](immersive-reading.md) §15。
 
 > 状态：第三/四轮 Android 原型已落真机（2026-12-24，魅族 17 · 1080×2340）。**第四轮变化见文末 §10，覆盖前文点击区、仿真翻页实现和设置入口的旧描述。**用户看过掌阅参考截图后明确要求；覆盖 [掌阅参考拆解](ireader-reference-review.md) 中此前把仿真翻页 / 音量键 / 系统状态栏 / 护眼 / 进度偏好列为 Defer/Drop 的决定——以用户本轮要求为准。
 > 代码：`apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PrototypeApp.kt`、`VolumeKeyGate.kt`、`MainActivity.kt`。
@@ -235,10 +237,10 @@
 - 内部 Center / Brightness / Quick 切换：`AnimatedContent` 300ms `fadeIn(initialAlpha=0.3)` + `fadeOut`，并 `animateContentSize(tween(300))` 做高度 + alpha 近似；iReader 是两个 ValueAnimator，本实现**不保证逐像素相同**，只作为近似。
 - 范围：本轮只改阅读 chrome / 内部面板；底部三 tab 的 140ms 淡切未在此改动中重定；翻页 420/280/0ms 独立。reduce-motion 仍要求 0ms（原型尚未接，验收补）。
 
-### 14.6 图标与草稿标记
+### 14.6 图标与标记：ReaderGlyphs、最终「破格 OFF-GRID」
 
 - 新增 `ReaderGlyphs.kt` 原创 Compose 线稿族：`Menu / Sun / Moon / Gear / ChevronDown`；底栏四入口与翻页方式关闭箭头使用它，替换 `☰ ☀ ☾ ⚙` 文字 / emoji 与亮度 `☀/☼`。**不是 iReader 资产**。
-- 旧「偏转 DEFLECT」被用户质疑，app header + launcher foreground 换为**原创草稿「出格 OUT OF FRAME」**：实现 `StackViewMark`（文件仍是 `DeflectMark.kt`）；256 网格，墨色圆角画框 154u / 描边 17；橙方块 79u @ (107,107)；琥珀回声 78u @ (119,119)。**草稿，待用户签核**；未复制 iReader logo / 商标。品牌文档 / 新品牌文档由 lead 另行处理。
+- **2026-12-24 23:50 用户已选定 Logo：A「破格 OFF-GRID」（旧 D）。** 用户质疑旧「偏转 DEFLECT」后曾短暂用 C「出格 OUT OF FRAME」草稿；App 已改回 A：`StackViewMark`（`DeflectMark.kt`）画旧 D geometry（`mark-d` from `d-off-grid.svg`），Android launcher foreground 用深色变体，Windows `draw_brand_mark` 已切 A 并重拍截图。**C 及其他候选（B/D/E/F）归档，不是当前标记**。未复制 iReader logo / 商标。README / 品牌文档由 lead 更新。
 
 ### 14.7 未做 / 下一轮（不得写成已对齐）
 
@@ -286,15 +288,25 @@
 
 ### 15.5 仍未知 / 不等同于 iReader
 
-- 420ms / 280ms、≥18%、anchorTop（取拖动起始 Y 的近似）、斜向合成路径、松手继续 progress、backward 路径、阴影颜色都是我们自己的或未验证；iReader 的 release 会重置并丢 plateau。
+- 420ms / 280ms、≥18%、anchorTop（取拖动起始 Y 的近似）、斜向合成路径、松手继续 progress、backward 路径、阴影颜色都是我们自己的或未验证；iReader 的 release 会重置并丢 plateau。**→ 第九轮实测见 §15.8（tap 250ms / release 133ms 线性 / 阈值取消）。**
 - zone→anchor 完整表未解；狗耳未被参数化拟合；其它 4 模式未重做验证；上一轮「上下滑动可能是连续纵向滚动」的差距仍在。**exact pixel equality / complete port 均不声称。**
 
-### 15.6 Logo：A–F 六选一，待用户
+### 15.6 Logo：用户已选定 A「破格 OFF-GRID」；C 及其他候选归档（2026-12-24 23:50）
 
-- 选项板：[stackview-logo-options.md](../brand/stackview-logo-options.md) · [stackview-logo-options.png](../assets/stackview-logo-options.png)。
-- A 破格（旧 D，用户之前确认过）/ B 偏转 / C 出格（**Android 当前草稿**）/ D 叠扇 / E 缺口 / F 叠圆。**没有任何一个是最终稿**；等用户选（可混搭）。C 不能写成已定稿；Windows 仍是旧标。
+- **用户已选定 A「破格 OFF-GRID」**（旧 D）；**App 已用 A**（`StackViewMark` 旧 D geometry、Android launcher 深色变体、Windows `draw_brand_mark` 已切 A）。C「出格」及其他候选（B/D/E/F）归档。
+- 选项板留档：[stackview-logo-options.md](../brand/stackview-logo-options.md) · [stackview-logo-options.png](../assets/stackview-logo-options.png)。
 
 ### 15.7 未做 / 边界
 
 - 只改 mode 0；其他 4 模式不变，额外 3 种仍隐藏。**Windows 仍第六轮**；**app 壳层 P0 仍下一轮**；README / 截图由 lead 收口；工作区未提交。
 - 新研究仅作为证据，本次未改 research / brand 文档；本轮无新 performance / 对比度 / 读屏回归结论。
+### 15.8 第九轮补记（2026-12-24 晚）：tap 250ms、release 133ms 线性、阈值取消
+
+> 证据：[ireader-pageturn-native-deep2.md](../research/ireader-pageturn-native-deep2.md) · [ireader-pageturn-runtime-frames2.md](../research/ireader-pageturn-runtime-frames2.md)。**覆盖 §15.5 的「时长 / 缓动 / 松手阈值未恢复、420/280ms、≥18% 是我们自己的」**；其他模式不变。
+
+- **Tap turn 250ms**：右区 tap 实测 249.5ms 总 / 232.9ms 显著稳定；两段式（0–83ms 加速 → 83–100ms 复位 → 100–150ms 近线性 R²=.968 → 133–233ms 阴影淡出）。mode 0 requestTurn 420→**250ms**（LinearEasing）。
+- **Release / finish 133ms tail**：x 264→0 66.7ms 近纯线性 R²=.992 + ~50ms 阴影淡出 = **133ms**；不是 cubic；finish 260→**133ms** + `LinearEasing`。
+- **阈值取消**：400ms 从 1000→end_x 50..950 全部 COMPLETE（无固定距离阈值）；仅 50ms 极快 D≤200 cancel，80ms D=200 complete（时间 / 采样效应）。mode 0 **complete 恒 true**，**不再用 0.18**。
+- **zone→anchor 表已解但未闭环**：T20/T40/T60/T80 四表 + idx33 2×2 / 3×2 + anchor 状态表见 [round5 §13.7](round5-design-sync.md)；代入 P1/P2 得斜线 vs runtime 竖线 x=touch−56 → **不能称 geometry validated**。
+- **阴影**：静态 alpha `[0,0,0.33,0.66]+50` → s8=1 `[0,0,21,42,50]/255`；颜色 = 主题背景 RGB（不是黑）；s8 未知 → runtime band profile stops；代码已改 theme bg RGB alpha stops。
+- **仍未知**：s8、zone→anchor 几何语义；其余（anchorTop 近似、斜向合成 path、backward、松手继续 progress）照旧。

@@ -4,6 +4,8 @@
 > 日期：2026-12-24（第二轮） · 只做静态分析；未改 app 代码、未 commit、未碰真机/MuMu。
 > 输入：C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk 的 lib/arm64-v8a/libUiControl.so（4,878,384 B，已 strip）。
 > 证据标签：**[D]** = 反汇编地址/指令；**[R]** = .rodata 数值；**[I]** = 推断；**[U]** = 仍未解。
+>
+> **第三轮后续**：zone→anchor 全表、阴影 alpha 数组、动画时长公式见 [ireader-pageturn-native-deep2.md](ireader-pageturn-native-deep2.md)。
 
 ## 0. 结论先行（本轮新增的硬货）
 

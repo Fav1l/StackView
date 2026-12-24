@@ -1,5 +1,7 @@
 # 栈View / StackView 平台级抽象标识系列：「偏转 DEFLECT」
 
+> **后续（2026-12-24 23:50）：用户从 A–F 多选中选择了旧 D「破格 OFF-GRID」；App 已换回 A。** 本「偏转」不再用于应用，保留历史。见 [logo options](stackview-logo-options.md)。
+
 > 状态：第四轮 / 平台级标识概念稿 v2，非终稿 · 2026-12-24 · 负责人：brand-designer（task-13）
 > 起点：旧 D「破格 OFF-GRID」（[d-off-grid.svg](concepts/d-off-grid.svg) / [预览](concepts/previews/d-off-grid-board.png)）。产品名仍是 **栈View / StackView**。
 > 关系：本稿是 [Page Stack v1](stackview-identity.md) 的**平台级抽象替代系列**；Page Stack v1 与 stackview-* 资产**不改、保留为历史备选**。
