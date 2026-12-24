@@ -1,0 +1,13 @@
+[package]
+name = "mangastack-jni"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mangastack_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21.1"
+mangastack-core = { path = "../mangastack-core" }

@@ -1,0 +1,31 @@
+# Toolchain / build outputs
+.dart_tool/
+.flutter-plugins-dependencies
+.packages
+build/
+target/
+dist/
+artifacts/
+.kotlin/
+*.iml
+.idea/
+.vscode/
+
+# Platform-generated ephemeral files
+android/.gradle/
+**/.gradle/
+android/local.properties
+**/local.properties
+android/key.properties
+android/app/*.jks
+android/app/*.keystore
+windows/flutter/ephemeral/
+
+# Local environment / secrets
+.env
+.env.*
+*.log
+
+# Operating system files
+Thumbs.db
+.DS_Store

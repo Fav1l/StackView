@@ -1,0 +1,21 @@
+//! MangaStack shared core.
+//!
+//! Platform-neutral domain types and reading primitives live here. Network,
+//! persistence and source adapters are added in the next milestones; the
+//! Windows and Android shells stay thin and never parse source payloads.
+
+pub mod image_transform;
+
+/// The stable identifier of this application. Used by diagnostics and later
+/// by the on-disk data directory layout.
+pub const APP_ID: &str = "app.mangastack.reader";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_id_is_stable() {
+        assert_eq!(APP_ID, "app.mangastack.reader");
+    }
+}
