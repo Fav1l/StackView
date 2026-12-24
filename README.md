@@ -47,7 +47,7 @@ Android 真机截图：[顶部](docs/assets/m0-android.png) · [下滑后的 JNI
 - [体验版图](docs/research/experience-landscape.md) — 11 个参考、12 个机会点、3 个首批原型（v1）
 - [体验宪章](docs/product/experience-charter.md) — v0.2：已吸收研究，给出具体任务级交互规范
 - [品牌与 Logo 探索](docs/research/brand-explorations.md) — 3 个原创方向与概念板
-- [品牌方向决定](docs/product/brand-direction.md) — 第一轮选 A「折页栈 FOLDED M」进入第二轮
+- [品牌方向决定](docs/product/brand-direction.md) — A 已被否决；第二轮 D「破格」主推、E「页签」备选
 
 ## 仓库结构
 

@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" width="1440" height="960" role="img" aria-labelledby="title-E desc-E">
+  <title id="title-E">漫栈 MangaStack 品牌第二轮探索 E · 页签 THUMB INDEX</title>
+  <desc id="desc-E">概念板：非字母几何主标、16/24/32/48 像素实际大小验证、单色与反白、应用图标，以及寓意、动效与延展说明。图中全部文字仅为说明标注，不是字标字形。</desc>
+  <defs>
+    <symbol id="mark-e" viewBox="0 0 256 256">
+      <rect x="46" y="28" width="110" height="200" rx="18" fill="#191C19"/>
+      <rect x="138" y="46" width="90" height="32" rx="16" fill="#D95C36"/>
+      <rect x="138" y="112" width="74" height="32" rx="16" fill="#F4F0E7"/>
+      <rect x="138" y="178" width="82" height="32" rx="16" fill="#F5BC6A"/>
+    </symbol>
+    <symbol id="mark-e-ink" viewBox="0 0 256 256">
+      <rect x="46" y="28" width="110" height="200" rx="18" fill="#191C19"/>
+      <rect x="138" y="46" width="90" height="32" rx="16" fill="#191C19"/>
+      <rect x="138" y="112" width="74" height="32" rx="16" fill="#F4F0E7"/>
+      <rect x="138" y="178" width="82" height="32" rx="16" fill="#191C19"/>
+    </symbol>
+    <symbol id="mark-e-reverse" viewBox="0 0 256 256">
+      <rect x="46" y="28" width="110" height="200" rx="18" fill="#FBF8F2"/>
+      <rect x="138" y="46" width="90" height="32" rx="16" fill="#FBF8F2"/>
+      <rect x="138" y="112" width="74" height="32" rx="16" fill="#191C19"/>
+      <rect x="138" y="178" width="82" height="32" rx="16" fill="#FBF8F2"/>
+    </symbol>
+    <symbol id="mark-e-dark" viewBox="0 0 256 256">
+      <rect x="46" y="28" width="110" height="200" rx="18" fill="#FBF8F2"/>
+      <rect x="138" y="46" width="90" height="32" rx="16" fill="#D95C36"/>
+      <rect x="138" y="112" width="74" height="32" rx="16" fill="#F5BC6A"/>
+      <rect x="138" y="178" width="82" height="32" rx="16" fill="#FBF8F2"/>
+    </symbol>
+  </defs>
+
+  <!-- 纸面底色 -->
+  <rect width="1440" height="960" fill="#EFE8DA"/>
+
+  <!-- 页眉 -->
+  <text x="64" y="59" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#D95C36" font-weight="700" text-anchor="start" letter-spacing="2.2">MANGASTACK  ·  品牌与 Logo 第二轮探索  ·  方向 E</text>
+  <text x="1376" y="59" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="end">非字母原创图形 · 标注文字均为说明，非最终字标字形</text>
+  <text x="62" y="124" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="58" fill="#191C19" font-weight="700" text-anchor="start" letter-spacing="1">页签</text>
+  <text x="206" y="123" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="22" fill="#6F6A5E" font-weight="600" text-anchor="start" letter-spacing="3.4">THUMB INDEX</text>
+  <text x="64" y="157" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="18" fill="#4E4A40" font-weight="400" text-anchor="start">书口上的三枚索引签：一格一个入口，想翻哪卷，一秒就到。</text>
+
+  <!-- 主标展示 -->
+  <rect x="64" y="172" width="760" height="544" rx="30" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="94" y="208" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="start" letter-spacing="2">PRIMARY MARK  ·  主标</text>
+  <text x="794" y="208" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="end" letter-spacing="1.8">E-01 / 256 GRID</text>
+  <use href="#mark-e" x="208" y="224" width="440" height="440"/>
+  <text x="444" y="690" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#6F6A5E" font-weight="400" text-anchor="middle" letter-spacing="0.6">墨色书芯 · 三枚页签 · 朱 / 纸 / 金的索引节奏</text>
+
+  <!-- 小尺寸实测 1:1 -->
+  <rect x="856" y="172" width="520" height="302" rx="24" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="884" y="209" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="20" fill="#191C19" font-weight="700" text-anchor="start">小尺寸实测</text>
+  <text x="1348" y="209" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="end">1:1 实际像素 · 矢量渲染</text>
+  <rect x="884" y="228" width="224" height="156" rx="16" fill="#F4F0E7" stroke="#E3D8C6" stroke-width="1.5"/>
+  <rect x="1128" y="228" width="224" height="156" rx="16" fill="#191C19"/>
+  <text x="900" y="252" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11" fill="#8A8172" font-weight="700" text-anchor="start" letter-spacing="1.4">PAPER · 浅底</text>
+  <text x="1144" y="252" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11" fill="#B8B0A2" font-weight="700" text-anchor="start" letter-spacing="1.4">INK · 深底</text>
+  <use href="#mark-e" x="906" y="328" width="16" height="16"/>
+      <use href="#mark-e-dark" x="1150" y="328" width="16" height="16"/>
+      <text x="914" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">16</text>
+      <text x="1158" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">16</text>
+      <use href="#mark-e" x="938" y="320" width="24" height="24"/>
+      <use href="#mark-e-dark" x="1182" y="320" width="24" height="24"/>
+      <text x="950" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">24</text>
+      <text x="1194" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">24</text>
+      <use href="#mark-e" x="976" y="312" width="32" height="32"/>
+      <use href="#mark-e-dark" x="1220" y="312" width="32" height="32"/>
+      <text x="992" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">32</text>
+      <text x="1236" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">32</text>
+      <use href="#mark-e" x="1022" y="296" width="48" height="48"/>
+      <use href="#mark-e-dark" x="1266" y="296" width="48" height="48"/>
+      <text x="1046" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">48</text>
+      <text x="1290" y="368" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">48</text>
+  <text x="884" y="432" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#4E4A40" font-weight="400" text-anchor="start">✓ 16px：书芯、朱签、金签可辨  ·  32px：三签与书芯轮廓清楚</text>
+  <text x="884" y="454" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#4E4A40" font-weight="400" text-anchor="start">48px：纸签层次与圆角节奏稳定</text>
+
+  <!-- 单色 / 反白 / 图标 -->
+  <rect x="856" y="486" width="520" height="230" rx="24" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="884" y="523" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="20" fill="#191C19" font-weight="700" text-anchor="start">单色 · 反白 · 图标</text>
+  <text x="1348" y="523" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="end">同一构形，三种环境</text>
+  <rect x="884" y="542" width="136" height="136" rx="24" fill="#F4F0E7" stroke="#E6DCCB" stroke-width="1.5"/>
+  <use href="#mark-e-ink" x="906" y="562" width="96" height="96"/>
+  <rect x="1046" y="542" width="136" height="136" rx="24" fill="#191C19"/>
+  <use href="#mark-e-reverse" x="1068" y="562" width="96" height="96"/>
+  <rect x="1212" y="542" width="136" height="136" rx="32" fill="#191C19"/>
+  <use href="#mark-e-dark" x="1226" y="558" width="108" height="108"/>
+  <text x="952" y="701" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">单色墨</text>
+  <text x="1114" y="701" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">反白纸</text>
+  <text x="1276" y="701" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">应用图标</text>
+
+  <!-- 概念说明带 -->
+  <rect x="64" y="732" width="1312" height="164" rx="24" fill="#191C19"/>
+  <line x1="512" y1="754" x2="512" y2="876" stroke="#3A3D36" stroke-width="1.5"/>
+  <line x1="960" y1="754" x2="960" y2="876" stroke="#3A3D36" stroke-width="1.5"/>
+  <text x="92" y="764" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">寓意 · MEANING</text>
+  <text x="532" y="764" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">动效 · MOTION</text>
+  <text x="980" y="764" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">延展 · SYSTEM</text>
+  <text x="92" y="794" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">书口三枚索引签，</text>
+  <text x="92" y="819" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">像词典的拇指索引：</text>
+  <text x="92" y="844" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">想翻哪一卷，一秒就到。</text>
+  <text x="532" y="794" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">启动：页签依次弹出，朱签先亮；</text>
+  <text x="532" y="819" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">加载：三签轮流高亮，像在翻查；</text>
+  <text x="532" y="844" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">切换书架：选中签前探，其余让位。</text>
+  <text x="980" y="794" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">图标 / 启动 / 空态沿用页签语言；</text>
+  <text x="980" y="819" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">三签可代表追更、书架、已读；</text>
+  <text x="980" y="844" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#F4F0E7" font-weight="400" text-anchor="start">读完一卷，添一枚归属页签。</text>
+
+  <!-- 页脚 -->
+  <text x="64" y="934" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="start">漫栈 MangaStack  ·  第二轮概念稿，非终稿  ·  2026-12-24</text>
+  <text x="1376" y="934" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="end">原创几何构形，无外部字体/图片/脚本  ·  未做正式商标近似检索</text>
+</svg>
