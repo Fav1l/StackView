@@ -2,7 +2,7 @@
 
 - 状态：**已接受**（2026-12-24）
 - 范围：漫栈 MangaStack v1，Windows + Android，无 iOS / Web 目标
-- 决策依据：[框架选型复核](../research/framework-comparison.md)、[多源适配契约](../research/source-contract.md)、[体验版图](../research/experience-landscape.md)（进行中）
+- 决策依据：[框架选型复核](../research/framework-comparison.md)、[多源适配契约](../research/source-contract.md)、[体验版图](../research/experience-landscape.md)、[体验宪章](../product/experience-charter.md)
 - 说明：当前仓库是 **M0 技术验证骨架**，尚未实现可用的漫画阅读；截图中的界面与标记仅为路线验证壳，不是最终 UI / Logo。
 
 ## 1. 背景与优先级

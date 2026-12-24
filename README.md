@@ -44,9 +44,10 @@ Android 真机截图：[顶部](docs/assets/m0-android.png) · [下滑后的 JNI
 - [路线图](docs/roadmap.md) — M0 → M4 的退出标准与不做的范围
 - [框架选型复核](docs/research/framework-comparison.md) — Flutter / Compose / Tauri 等对比证据
 - [多源适配契约](docs/research/source-contract.md) — 领域模型、SourceAdapter、限流、缓存、错误语义
-- [体验版图](docs/research/experience-landscape.md) — 进行中
-- [品牌/Logo 探索](docs/research/brand-explorations.md) — 进行中
-- [体验宪章](docs/product/experience-charter.md) — 进行中
+- [体验版图](docs/research/experience-landscape.md) — 11 个参考、12 个机会点、3 个首批原型（v1）
+- [体验宪章](docs/product/experience-charter.md) — v0.2：已吸收研究，给出具体任务级交互规范
+- [品牌与 Logo 探索](docs/research/brand-explorations.md) — 3 个原创方向与概念板
+- [品牌方向决定](docs/product/brand-direction.md) — 第一轮选 A「折页栈 FOLDED M」进入第二轮
 
 ## 仓库结构
 
