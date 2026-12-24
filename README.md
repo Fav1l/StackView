@@ -2,20 +2,34 @@
 
 > 一个 **flash、lite、低占用、好看、好用** 的原生小说阅读器。Windows 与 Android 双端，本地优先，支持导入开源阅读书源与独立的异次元图源轨。
 
-**当前状态（2026-12-24）：小说版原型第三轮 · 沉浸式阅读。** Android 真机已验证全屏分页、5 种翻页效果、音量键翻页、全屏 / 系统状态栏开关、OLED 纯黑夜间、护眼、进度（全书/本章 × 百分比/页码）、文楷与 5 主题、目录、本地 TXT 导入。Windows 原型已验证小说书架与正文阅读器。**还不是可用的小说阅读器**：网络书源规则执行、EPUB/DOCX、SQLite 持久化尚未实现。
+**当前状态（2026-12-24）：小说版原型第四轮 · 掌阅式菜单与调研校准。** Android 真机已验证全屏分页；掌阅式中心菜单（滑杆 / 目录 / 亮度 / 夜间 / 设置）、右上 ⋮（添加书签 / 全文搜索）、三 tab 目录/笔记/书签、亮度遮罩、更多间距、5 种翻页（仿真升级为 MIT 波浪网格）、音量键、状态栏开关、OLED 纯黑、护眼、进度自定义、文楷与 5 主题、本地 TXT 导入——并用《仙逆》13.67MB / 2095 章全本实测。Windows 原型仍是书架 + 正文。**还不是可用的小说阅读器**：网络书源规则执行、EPUB/DOCX、SQLite 持久化尚未实现。
 
 ## 现在能看到的（原型，不是完成品）
 
-- **Android 小说原型**：书脊式书架、继续读卡（章 + 位置）、**打开即全屏**的正文阅读器（**默认霞鹜文楷 18 号 / 2 字缩进**，字号 14–26、行距、段距、5 阅读主题、目录 sheet、Aa 阅读设置）；**5 种翻页效果**（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移）、**音量键翻页**、**显示系统状态栏**开关（沉浸式透明状态栏）、**OLED 纯黑夜间**、**护眼**、进度（显示/隐藏 × 全书/本章 × 百分比/页码）。书源双轨页。**真实本地 TXT 导入**：系统文件选择器 → JNI → Rust（编码 / 章节切分）→ 书架与正文。魅族 17 实测通过。
+- **Android 小说原型**：书脊式书架、继续读卡（章 + 位置）、**打开即全屏**分页；**点中间呼菜单**（上一章—进度滑杆—下一章；目录/亮度/夜间/设置）、最左/最右边缘切章；右上 ⋮ **添加书签 / 全文搜索**；**目录/笔记/书签三 tab**；**亮度遮罩 + 护眼开关**；**更多间距**（行/段/上/下/左右 5 滑杆）；**5 种翻页**（仿真 = MIT GoogleCurl 网格波浪、左右覆盖、上下滑动、无动效、平移）、**音量键翻页**、**显示系统状态栏**（沉浸式）、**OLED 纯黑**、**护眼**、进度（显示/隐藏 × 全书/本章 × 百分比/页码）；书源双轨页。**真实本地 TXT 导入**（Rust；《仙逆》13.67MB / 2095 章实测，书名作者从文件名解析）。魅族 17 实测通过。
+- **默认排版（依据 [阅读工效学调研](docs/research/reading-ergonomics.md)）**：霞鹜文楷 18sp、400 字重、1.8× 行高、2 字缩进、**0.4em 段距**、左右 24dp/上 26dp/下 54dp；标题随字号 1.5em；<360dp 边距 16dp、>32em 版心自动加边；纸白默认，深色/纯黑只作选项。文楷是用户偏好，不宣称“更科学”。
 - **Windows 小说原型**：新「偏转 DEFLECT」平台主标、3 本小说书架、正文阅读器（滚轮 / 方向键 / 空格 / Esc 返回，左上可点返回）。
 - **共享 Rust 内核**：两种书源/图源方言的解析、归一化、静态能力分级；TXT 编码识别、章节切分与字符偏移；26 项单测。
-- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（当前进度在内存）、图源阅读器、亮度/版心/自动阅读/听书、书签/笔记。**仿真翻页是弧形裁切 + 阴影的轻量近似，不是完整物理卷页**；>40 章的书全书页码回退为本章页码。
+- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（当前进度/书签在内存）、图源阅读器、笔记/划线、更多背景、系统亮度开关、版心预设、自动阅读/听书。仿真翻页是 MIT GoogleCurl 网格波浪（不是完整物理卷页）；>40 章的书全书页码回退为本章页码；当前没有滚动阅读模式。
 
 ![Android 小说书架（魅族 17）](docs/assets/stackview-android-library.png)
 
 ![Android 沉浸式阅读：打开书即全屏，只有正文与进度](docs/assets/stackview-android-reader.png)
 
 ![Android 点屏呼出的 chrome 叠层](docs/assets/stackview-android-chrome.png)
+
+![⋮ 更多菜单：添加书签 / 全文搜索](docs/assets/stackview-android-menu-more.png)
+
+![三 tab 书内导航：目录 / 笔记 / 书签](docs/assets/stackview-android-toc-tabs.png)
+
+![亮度面板：40–100% 遮罩 + 护眼模式](docs/assets/stackview-android-brightness.png)
+
+![更多间距：5 条实时滑杆](docs/assets/stackview-android-spacing.png)
+
+![仿真翻页升级：MIT GoogleCurl 网格波浪中帧](docs/assets/stackview-android-curl.png)
+
+![《仙逆》13.67MB / 2095 章导入成功（书名/作者解析）](docs/assets/stackview-android-xianni-library.png)
+
 
 ![Android 本地 TXT 导入成功（3 章 · UTF-8）](docs/assets/stackview-android-imported.png)
 
@@ -33,7 +47,7 @@
 
 ![Windows 小说阅读器](docs/assets/stackview-windows-reader.png)
 
-更多证据：[Windows 书架](docs/assets/stackview-windows-library.png) · [平台品牌板](docs/assets/stackview-platform-board.png) · [四媒场景应用板](docs/assets/stackview-platform-scenes.png)。沉浸式实现细节见 [沉浸式阅读记录](docs/product/immersive-reading.md)。
+更多证据：[Windows 书架](docs/assets/stackview-windows-library.png) · [书签 tab](docs/assets/stackview-android-bookmarks.png) · [全文搜索](docs/assets/stackview-android-search.png) · [平台品牌板](docs/assets/stackview-platform-board.png) · [四媒场景应用板](docs/assets/stackview-platform-scenes.png)。[沉浸式阅读记录](docs/product/immersive-reading.md) · [阅读工效学调研](docs/research/reading-ergonomics.md) · [翻页实现与许可](docs/research/page-turn-references.md) · [掌阅菜单拆解](docs/product/ireader-menu-reference.md)。
 
 ## 重新评估后的决定
 
@@ -90,7 +104,8 @@ cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs buil
 - [源格式实证研究](docs/research/source-format-study.md) · [双源契约 v2](docs/research/source-contract-v2.md)
 - [小说体验宪章](docs/product/novel-experience-charter.md) · [小说排版与阅读视觉规范](docs/product/novel-typography.md)
 - [StackView 平台标识：偏转 DEFLECT](docs/brand/stackview-platform-identity.md) · [品牌板](docs/assets/stackview-platform-board.png) · [旧 Page Stack（历史备选）](docs/brand/stackview-identity.md)
-- [掌阅 iReader 参考拆解](docs/product/ireader-reference-review.md) · [沉浸式阅读：全屏 / 翻页 / 音量键 / 进度](docs/product/immersive-reading.md) · [霞鹜文楷 Lite 许可](docs/licenses/LXGWWenKai-Lite.md)
+- [掌阅 iReader 参考拆解](docs/product/ireader-reference-review.md) · [掌阅最新菜单拆解](docs/product/ireader-menu-reference.md) · [沉浸式阅读：全屏 / 翻页 / 音量键 / 进度](docs/product/immersive-reading.md)
+- [阅读工效学证据与默认排版](docs/research/reading-ergonomics.md) · [翻页实现与许可调研](docs/research/page-turn-references.md) · [PlayLikeCurl MIT 许可](docs/licenses/PlayLikeCurl-MIT.txt) · [霞鹜文楷 Lite 许可](docs/licenses/LXGWWenKai-Lite.md)
 - [路线图](docs/roadmap.md)
 - 归档（漫画版，仅历史）：`functional-spec.md`、`experience-charter.md`、`brand-direction.md`、`source-contract.md`、旧品牌 A–E。
 

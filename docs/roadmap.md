@@ -22,7 +22,14 @@
 - **第三轮迭代（2026-12-24，用户明确要求 · 沉浸式阅读）**：
   - Android：打开书即全屏分页（点中间呼出 chrome）；「全屏模式」「显示系统状态栏」（透明沉浸式状态栏）；5 种翻页效果（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移，仿真为弧形裁切 + 阴影近似）；音量键翻页；OLED 纯黑夜间 / 护眼快捷与主题；进度 显示/隐藏 × 全书/本章 × 百分比/页码；修好单行 Text 忽略 lineHeight 的 1.8 行距问题；真机实测 26 号字第一章 2 页与 5 种转场中帧。
   - 文档：[沉浸式阅读记录](product/immersive-reading.md)；README 与 [掌阅参考拆解](product/ireader-reference-review.md) 已注明用户覆盖 Defer/Drop 的边界。
-**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、图源阅读器、亮度/版心/自动阅读/听书、书签/笔记、真正的 charOffset 续读；见 ADR-0002 §3。
+- **第四轮迭代（2026-12-24 晚，掌阅菜单 + 调研校准 + 长书）**：
+  - 菜单：中心菜单（上一章—滑杆—下一章 + 目录/亮度/夜间/设置）；⋮ 添加书签/全文搜索；目录/笔记/书签三 tab；亮度遮罩+护眼；更多间距 5 滑杆；点击区改为远边切章/中心菜单/侧边翻页（边缘 clamp(10%,44–72dp)）。
+  - 仿真翻页：移植 MIT GoogleCurl 网格波浪（AzukiReader-Next 5a09708b / PlayLikeCurl 915a5a33），见 `docs/licenses/PlayLikeCurl-MIT.txt`；legado GPL 源码只作规格。
+  - 默认：依 [阅读工效学](research/reading-ergonomics.md) 改为段距 0.4em、标题 1.5em 随字号、段距随 sp、<360dp 16dp / 宽屏 32em 自适应；文楷默认是用户偏好，不称“更科学”。
+  - 《仙逆》13.67MB / 2095 章实测：修 O(n²) 导入耗时（90s+→约 4s 内）、书名作者解析、搜索命中并跳到最后一章；内存 PSS 打开后约 155MB。
+  - 文档：[沉浸式阅读 §10](product/immersive-reading.md) · [掌阅菜单拆解](product/ireader-menu-reference.md) · [阅读工效学](research/reading-ergonomics.md) · [翻页调研](research/page-turn-references.md)。
+
+**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、图源阅读器、笔记/划线、更多背景、系统亮度开关、版心、自动阅读/听书、真正的 charOffset 续读；见 ADR-0002 §3。
 
 ## N1 — 可用的本地小说闭环（当前优先级最高）
 

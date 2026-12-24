@@ -1,5 +1,7 @@
 # 栈View / StackView · 小说阅读体验宪章 v1.0
 
+> 第四轮更新（2026-12-24）：点击区以用户给的掌阅行为为准——最左/右边缘（clamp(10% 屏宽,44dp,72dp)）切上/下一章，中心开合菜单，其余左右侧翻页；5 种翻页/亮度/间距/三 tab 导航等见 [immersive-reading.md](immersive-reading.md) §10。
+
 > 状态：v1.0（评审稿）· 2026-12-24 · 负责人：ux-scout（共享任务 task-11）
 > 产品：**栈View / StackView**，Windows + Android 的低占用原生小说阅读器。
 > 适用范围：仅小说（文字）阅读体验。**本文件取代 docs/product/experience-charter.md（漫栈漫画版 v0.2）作为体验层依据**；旧稿仅作历史文件保留，不再作为设计、验收或文案依据。
