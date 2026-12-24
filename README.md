@@ -30,7 +30,7 @@
 
 ![更多间距：全屏子页里的 5 条滑杆](docs/assets/stackview-android-spacing.png)
 
-![翻页方式子页：8 选一](docs/assets/stackview-android-page-modes.png)
+![翻页方式子页（图为旧版 5 选；代码已扩到 8 种）](docs/assets/stackview-android-page-modes.png)
 
 ![⋮ 更多菜单：添加书签 / 全文搜索](docs/assets/stackview-android-menu-more.png)
 
