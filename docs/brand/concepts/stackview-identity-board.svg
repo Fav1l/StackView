@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1100" width="1440" height="1100" role="img" aria-labelledby="t d">
+  <title id="t">栈View StackView 小说阅读器 · 选定方向「页栈 PAGE STACK」品牌概念板</title>
+  <desc id="d">页栈主标、16/24/32/48 实际像素、小尺寸光学版、单色与反白、墨底应用图标、StackView 字标 lockup，以及寓意、动效与延展说明。全部文字为说明标注，不是最终字标字形。</desc>
+  <defs><symbol id="sv-mark" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#191C19"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#EBA24E"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#191C19"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#D95C36"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#FBF8F2"/>
+    </symbol>
+    <symbol id="sv-mark-small" viewBox="0 0 256 256">
+      <rect x="64" y="30" width="136" height="198" rx="18" fill="#EBA24E"/>
+      <rect x="78" y="40" width="140" height="196" rx="18" fill="#191C19"/>
+      <rect x="104" y="88" width="88" height="18" rx="9" fill="#FBF8F2"/>
+      <rect x="104" y="126" width="62" height="18" rx="9" fill="#FBF8F2"/>
+      <rect x="104" y="164" width="76" height="18" rx="9" fill="#D95C36"/>
+    </symbol>
+    <symbol id="sv-mark-dark" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#2B2E29"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#EBA24E"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#FBF8F2"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#D95C36"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#191C19"/>
+    </symbol>
+    <symbol id="sv-mark-small-dark" viewBox="0 0 256 256">
+      <rect x="64" y="30" width="136" height="198" rx="18" fill="#EBA24E"/>
+      <rect x="78" y="40" width="140" height="196" rx="18" fill="#FBF8F2"/>
+      <rect x="104" y="88" width="88" height="18" rx="9" fill="#191C19"/>
+      <rect x="104" y="126" width="62" height="18" rx="9" fill="#191C19"/>
+      <rect x="104" y="164" width="76" height="18" rx="9" fill="#D95C36"/>
+    </symbol>
+    <symbol id="sv-mark-ink" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#191C19"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#9B9284"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#191C19"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#FBF8F2"/>
+    </symbol>
+    <symbol id="sv-mark-reverse" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#FBF8F2"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#191C19" opacity="0.5"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#FBF8F2"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#191C19"/>
+    </symbol>
+    <symbol id="sv-app-icon" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="116" fill="#191C19"/>
+      <use href="#sv-mark-dark" x="40" y="51" width="432" height="432"/>
+    </symbol>
+  </defs>
+  <rect width="1440" height="1100" fill="#EFE8DA"/>
+
+  <text x="64" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#D95C36" font-weight="700" text-anchor="start" letter-spacing="2.2">STACKVIEW  ·  栈View  ·  小说阅读器品牌重做  ·  选定方向</text>
+  <text x="1376" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="end">概念稿 v1 · 2026-12-24 · 非终稿</text>
+  <text x="62" y="120" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="58" fill="#191C19" font-weight="700" text-anchor="start" letter-spacing="1">页栈</text>
+  <text x="208" y="119" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="22" fill="#6F6A5E" font-weight="600" text-anchor="start" letter-spacing="3.4">PAGE STACK</text>
+  <rect x="470" y="94" width="168" height="34" rx="17" fill="#D95C36"/>
+  <text x="554" y="116" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#FBF8F2" font-weight="700" text-anchor="middle" letter-spacing="1.2">已选定 · SELECTED</text>
+  <text x="64" y="154" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="18" fill="#4E4A40" font-weight="400" text-anchor="start">把一叠未读，读成此刻的一行。三页错位成栈，朱线标记正在读的那一行。</text>
+
+  <!-- 主标 -->
+  <rect x="64" y="172" width="760" height="520" rx="30" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="94" y="208" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="start" letter-spacing="2">PRIMARY MARK  ·  主标</text>
+  <text x="794" y="208" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="end" letter-spacing="1.8">SV-01 / 256 GRID</text>
+  <use href="#sv-mark" x="228" y="227" width="400" height="400"/>
+  <text x="444" y="660" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#6F6A5E" font-weight="400" text-anchor="middle" letter-spacing="0.6">三页错位成栈 · 朱线照亮当前行 · 琥珀后页露出厚度</text>
+
+  <!-- 小尺寸实测 -->
+  <rect x="856" y="172" width="520" height="318" rx="24" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="884" y="209" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="20" fill="#191C19" font-weight="700" text-anchor="start">小尺寸实测</text>
+  <text x="1348" y="209" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="end">1:1 实际像素 · 矢量渲染</text>
+  <rect x="884" y="232" width="224" height="172" rx="16" fill="#F4F0E7" stroke="#E3D8C6" stroke-width="1.5"/>
+  <rect x="1128" y="232" width="224" height="172" rx="16" fill="#191C19"/>
+  <text x="900" y="256" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11" fill="#8A8172" font-weight="700" text-anchor="start" letter-spacing="1.4">PAPER · 浅底</text>
+  <text x="1144" y="256" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11" fill="#B8B0A2" font-weight="700" text-anchor="start" letter-spacing="1.4">INK · 深底</text>
+  <use href="#sv-mark-small" x="906" y="338" width="16" height="16"/>
+      <use href="#sv-mark-small-dark" x="1150" y="338" width="16" height="16"/>
+      <text x="914" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">16</text>
+      <text x="1158" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">16</text>
+      <use href="#sv-mark-small" x="938" y="330" width="24" height="24"/>
+      <use href="#sv-mark-small-dark" x="1182" y="330" width="24" height="24"/>
+      <text x="950" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">24</text>
+      <text x="1194" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">24</text>
+      <use href="#sv-mark" x="976" y="322" width="32" height="32"/>
+      <use href="#sv-mark-dark" x="1220" y="322" width="32" height="32"/>
+      <text x="992" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">32</text>
+      <text x="1236" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">32</text>
+      <use href="#sv-mark" x="1022" y="306" width="48" height="48"/>
+      <use href="#sv-mark-dark" x="1266" y="306" width="48" height="48"/>
+      <text x="1046" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#6F6A5E" font-weight="400" text-anchor="middle">48</text>
+      <text x="1290" y="378" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="11.5" fill="#B8B0A2" font-weight="400" text-anchor="middle">48</text>
+  <text x="884" y="434" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#4E4A40" font-weight="400" text-anchor="start">✓ 16 / 24px 用小尺寸版：纸页、朱线与后页可辨 · 32 / 48px 用主标：三页层次清楚</text>
+  <text x="884" y="458" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#4E4A40" font-weight="400" text-anchor="start">小尺寸版删去第 4 行、加粗正文行并把后页减到两层；两版共用同一构形语言。</text>
+
+  <!-- 变体与图标 -->
+  <rect x="856" y="502" width="520" height="190" rx="24" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="884" y="536" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="20" fill="#191C19" font-weight="700" text-anchor="start">单色 · 反白 · 图标</text>
+  <text x="1348" y="536" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="end">同一构形，多种环境</text>
+  <rect x="884" y="552" width="104" height="104" rx="22" fill="#F4F0E7" stroke="#E6DCCB" stroke-width="1.5"/>
+  <use href="#sv-mark-ink" x="898" y="566" width="76" height="76"/>
+  <rect x="1046" y="552" width="104" height="104" rx="22" fill="#191C19"/>
+  <use href="#sv-mark-reverse" x="1060" y="566" width="76" height="76"/>
+  <use href="#sv-app-icon" x="1208" y="552" width="104" height="104"/>
+  <text x="936" y="680" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="middle">单色墨</text>
+  <text x="1098" y="680" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="middle">反白纸</text>
+  <text x="1260" y="680" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#6F6A5E" font-weight="400" text-anchor="middle">应用图标（墨底）</text>
+
+  <!-- 字标带 -->
+  <rect x="64" y="712" width="1312" height="152" rx="24" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+  <text x="94" y="748" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="start" letter-spacing="2">WORDMARK  ·  字标方向</text>
+  <text x="266" y="820" font-family="Georgia,'Times New Roman','Noto Serif SC',serif" font-size="66" fill="#191C19" letter-spacing="-0.5">Stack<tspan font-style="italic">View</tspan></text>
+  <text x="628" y="808" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="34" fill="#191C19" font-weight="700" text-anchor="start" letter-spacing="2">栈View</text>
+  <text x="630" y="842" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#4E4A40" font-weight="400" text-anchor="start" letter-spacing="1.8">长篇小说阅读器  ·  NOVEL READER</text>
+  <text x="1348" y="748" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="400" text-anchor="end">字标为方向稿 · 系统字形示意 · 非最终定制字形</text>
+
+  <!-- 概念说明带 -->
+  <rect x="64" y="888" width="1312" height="164" rx="24" fill="#191C19"/>
+  <line x1="512" y1="910" x2="512" y2="1032" stroke="#3A3D36" stroke-width="1.5"/>
+  <line x1="960" y1="910" x2="960" y2="1032" stroke="#3A3D36" stroke-width="1.5"/>
+  <text x="92" y="920" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">寓意 · MEANING</text>
+  <text x="532" y="920" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">动效 · MOTION</text>
+  <text x="980" y="920" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#F5BC6A" font-weight="700" text-anchor="start" letter-spacing="2">延展 · SYSTEM</text>
+  <text x="92" y="950" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">三页错位成栈：最上面那页是此刻的 view；</text>
+  <text x="92" y="975" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">朱线亮起正在读的那一行，其余退为安静的纸。</text>
+  <text x="92" y="1000" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">Stack 是未读的厚度，View 是只取当下的一行。</text>
+  <text x="532" y="950" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">启动：三页依次落定，朱线从左扫到当前行；</text>
+  <text x="532" y="975" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">加载：朱线在行间缓慢下移，像视线扫过；</text>
+  <text x="532" y="1000" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">翻章：三页错位换位，朱线滑向下一段。</text>
+  <text x="980" y="950" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">图标：墨底 / 纸底两套；页签 E 可作章节辅助；</text>
+  <text x="980" y="975" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">空态：一张空白页上的朱线，等第一行字；</text>
+  <text x="980" y="1000" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16" fill="#F4F0E7" font-weight="400" text-anchor="start">收藏：朱线所在行即可读进度，不另造符号。</text>
+
+  <!-- 页脚 -->
+  <text x="64" y="1076" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="start">栈View · StackView 品牌重做  ·  概念稿，非终稿  ·  2026-12-24</text>
+  <text x="1376" y="1076" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="end">原创几何构形 · 未做正式商标近似检索 · 字标为系统字形方向稿</text>
+</svg>

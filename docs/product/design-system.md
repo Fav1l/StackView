@@ -1,10 +1,12 @@
 # 漫栈 MangaStack · 设计系统（M1 实现基线）
 
-> 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）  
-> 负责人：design-system-architect（task-6）  
-> 上游依据：[体验宪章](experience-charter.md) · [品牌方向决定](brand-direction.md) · [品牌第二轮探索](../research/brand-explorations.md) · [多源适配契约](../research/source-contract.md) · [路线图](../roadmap.md)  
-> 视觉锚点：M0 的纸 `#F4F0E7`、墨 `#191C19`、朱 `#D95C36` 与第二轮 D「破格」/ E「页签」（[Windows 壳](../../apps/windows/src/paint.rs)、[Android 主题](../../apps/android/app/src/main/kotlin/app/mangastack/reader/ui/theme/Theme.kt)）。  
-> 配套：[组件规范](components.md)；图标系统与功能规范为 M1 并行交付物。  
+> ⚠️ **部分保留（2026-12-24）。** 色彩 / 对比度 / 间距 / 无障碍基础仍适用；D 主标已作废。小说正文排版、阅读主题与版心以 [小说排版规范](novel-typography.md) 为准；漫画组件与截图不再代表当前产品。
+
+> 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）
+> 负责人：design-system-architect（task-6）
+> 上游依据：[体验宪章](experience-charter.md) · [品牌方向决定](brand-direction.md) · [品牌第二轮探索](../research/brand-explorations.md) · [多源适配契约](../research/source-contract.md) · [路线图](../roadmap.md)
+> 视觉锚点：M0 的纸 `#F4F0E7`、墨 `#191C19`、朱 `#D95C36` 与第二轮 D「破格」/ E「页签」（[Windows 壳](../../apps/windows/src/paint.rs)、[Android 主题](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/theme/Theme.kt)）。
+> 配套：[组件规范](components.md)；图标系统与功能规范为 M1 并行交付物。
 > 范围：颜色、字阶、间距、圆角、描边与阴影、动效、状态语义、双端平台差异、无障碍门槛、token 命名与本地实现边界。**不含**屏幕流程、图标造型、最终 Logo / 字标。
 
 ## 0. 读法与优先级
@@ -536,7 +538,7 @@ HC 下：危险操作按钮改为「透明底 + 2px `status.danger.fg` 边 + `st
 
 ### 10.2 与现有代码的对接
 
-- [深色 / 浅色 / HC 语义 token 表](#23-语义-token浅色light与深色dark) 是 M1 的 source of truth。共享模块 [crates/mangastack-core/src/design_tokens.rs](../../crates/mangastack-core/src/design_tokens.rs) 已按本文新增 `semantic::{light,dark,hc_light,hc_dark}` 与对比度断言（2026-12-24 同步中）；两端 UI 只从共享 token 读取，不在 Windows `paint.rs` 与 Android `Theme.kt` 各存一份。若代码与本文不一致，以本文为准并在同一变更中同步。
+- [深色 / 浅色 / HC 语义 token 表](#23-语义-token浅色light与深色dark) 是 M1 的 source of truth。共享模块 [crates/stackview-core/src/design_tokens.rs](../../crates/stackview-core/src/design_tokens.rs) 已按本文新增 `semantic::{light,dark,hc_light,hc_dark}` 与对比度断言（2026-12-24 同步中）；两端 UI 只从共享 token 读取，不在 Windows `paint.rs` 与 Android `Theme.kt` 各存一份。若代码与本文不一致，以本文为准并在同一变更中同步。
 - 现有 M0 常量映射：`PAPER→color.bg.canvas`、`PAPER_DEEP→color.bg.sunken`、`CARD→color.bg.surface`、`RAIL→color.bg.rail`、`RAIL_SOFT→color.bg.rail-raised`、`RAIL_LINE→color.border.on-rail`、`RAIL_TEXT→color.text.on-rail`、`RAIL_MUTED→color.text.on-rail-muted`、`INK→color.text.primary`、`HAIRLINE→color.border.subtle`、`ACCENT→color.accent.default`、`ACCENT_DARK→color.action.primary.bg`、`GREEN→color.status.success.solid`、`GREEN_SOFT→color.status.success.bg`、`AMBER→color.status.warning.solid`、`AMBER_SOFT→color.status.warning.bg`。
 - 相对 M0 新增的语义值：`text.strong #191C19`、`text.secondary #555A52`、`text.tertiary #636860`、`text.disabled #8A8E83`、`text.on-accent #FCFAF5`、`accent.text #AD4321`、`action.primary.bg #B54725` 及其 hover/pressed、整套 dark / HC / reader token。**`MUTED #73776E` 与 `FAINT #A3A69C` 继续保留为品牌原料，但不再作正文文字 token**（对比度不足，见 §1.3）。
 - 现有 `design_tokens.rs` 的 `typography` 数值（10 / 11.5 / 12.5 / 13 / 14 / 16 / 22 / 30）与本文一致；其余仍需按本文补齐的项：`display=34`；`space` 20 / 40 / 44 / 48 / 64；`radius` 4；`motion` 的 260 / 140 / 180 / 1200 / 3000 / 200 / 320 / 500 与 easing；`component::TOUCH_MIN=44` 保留为触控下限，Android 主目标按 48、Windows 指针按 32。

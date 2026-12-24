@@ -37,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 
-const WINDOW_CLASS: PCWSTR = w!("MangaStackMainWindow");
+const WINDOW_CLASS: PCWSTR = w!("StackViewMainWindow");
 
 struct AppState {
     factory: ID2D1Factory,
@@ -127,7 +127,7 @@ impl AppState {
     fn on_size(&mut self, hwnd: HWND) {
         if self.target.is_some() {
             if let Err(error) = self.ensure_target(hwnd) {
-                eprintln!("MangaStack resize failed: {error:?}");
+                eprintln!("StackView resize failed: {error:?}");
             }
         }
         unsafe {
@@ -137,7 +137,7 @@ impl AppState {
 
     fn on_dpi_changed(&mut self, hwnd: HWND) {
         if let Err(error) = self.ensure_target(hwnd) {
-            eprintln!("MangaStack DPI change failed: {error:?}");
+            eprintln!("StackView DPI change failed: {error:?}");
         }
         unsafe {
             let _ = InvalidateRect(Some(hwnd), None, false);
@@ -181,7 +181,7 @@ unsafe extern "system" fn wnd_proc(
             if !state.is_null() {
                 let result = unsafe { (&mut *state).paint(hwnd) };
                 if let Err(error) = result {
-                    eprintln!("MangaStack paint failed: {error:?}");
+                    eprintln!("StackView paint failed: {error:?}");
                 }
             }
             let _ = unsafe { EndPaint(hwnd, &paint) };
@@ -218,6 +218,16 @@ unsafe extern "system" fn wnd_proc(
                             };
                             state.prototype.reader_page = 0;
                             state.prototype.reader_scroll = 0.0;
+                            let _ = InvalidateRect(Some(hwnd), None, false);
+                        }
+                    } else if state.prototype.screen == paint::Screen::Reader {
+                        let (cw, ch) = client_size(hwnd).unwrap_or((0, 0));
+                        let dpi = GetDpiForWindow(hwnd).max(96) as f32;
+                        let x = (lparam.0 & 0xFFFF) as f32 * 96.0 / dpi;
+                        let y = ((lparam.0 >> 16) & 0xFFFF) as f32 * 96.0 / dpi;
+                        let _ = (cw, ch);
+                        if x <= 118.0 && y <= 54.0 {
+                            state.prototype.screen = paint::Screen::Library;
                             let _ = InvalidateRect(Some(hwnd), None, false);
                         }
                     }
@@ -290,7 +300,7 @@ unsafe extern "system" fn wnd_proc(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let _ = mangastack_core::APP_ID;
+    let _ = stackview_core::APP_ID;
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -314,7 +324,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             WINDOW_CLASS,
-            w!("漫栈 MangaStack"),
+            w!("栈View StackView"),
             WS_OVERLAPPEDWINDOW,
             100,
             80,

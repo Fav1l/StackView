@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-  namespace = "app.mangastack.reader"
+  namespace = "app.stackview.reader"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "app.mangastack.reader"
+    applicationId = "app.stackview.reader"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

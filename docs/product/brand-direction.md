@@ -1,6 +1,8 @@
 # 品牌方向决定（第二轮：D 主推，E 备选）
 
-> 2026-12-24 · 状态：A 已否决；第二轮 D/E 已出，**主推 D「破格 OFF-GRID」进入深化，E「页签」留作强备选**；尚未终稿  
+> ⚠️ **已归档 · 漫画版第二轮品牌决定。** D「破格」是漫画分格，已随小说转向停用；当前品牌为 [页栈 PAGE STACK](../brand/stackview-identity.md)（见 [ADR-0002](../adr/0002-stackview-novel-pivot.md)）。E「页签」只保留为辅助图形语言。
+
+> 2026-12-24 · 状态：A 已否决；第二轮 D/E 已出，**主推 D「破格 OFF-GRID」进入深化，E「页签」留作强备选**；尚未终稿
 > 输入：[品牌与 Logo 第二轮探索](../research/brand-explorations.md) · [体验宪章](experience-charter.md) · [ADR-0001](../adr/0001-native-dual-platform.md)
 
 ## 决定记录

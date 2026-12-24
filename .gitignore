@@ -26,6 +26,11 @@ windows/flutter/ephemeral/
 .env.*
 *.log
 
+# Downloaded third-party demo source snapshots (evaluation only; see docs/samples/README.md)
+docs/samples/yuedu-shuyuan.json
+docs/samples/yiciyuan-74.json
+docs/samples/yiciyuan-74.decoded.json
+
 # Operating system files
 Thumbs.db
 .DS_Store

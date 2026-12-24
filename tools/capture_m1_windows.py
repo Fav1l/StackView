@@ -55,7 +55,7 @@ def find_window(pid):
         if owner.value == pid and user32.IsWindowVisible(hwnd):
             buf = ctypes.create_unicode_buffer(512)
             user32.GetWindowTextW(hwnd, buf, 512)
-            if 'MangaStack' in buf.value:
+            if 'StackView' in buf.value:
                 found.append(hwnd)
                 return False
         return True

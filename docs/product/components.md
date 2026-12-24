@@ -1,8 +1,10 @@
 # 漫栈 MangaStack · 组件规范（M1 实现基线）
 
-> 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）  
-> 负责人：design-system-architect（task-6）  
-> 数值与颜色一律引用 [设计系统](design-system.md)；本文只规定组件结构、尺寸、行为、状态、平台映射与验收。图标引用图标系统，屏幕流程引用功能规范。  
+> ⚠️ **部分保留（2026-12-24）。** 通用按钮、输入、状态卡、Toast、无障碍规则仍可参考；漫画阅读页 / 图片预读等组件已过时。小说阅读与排版以 [小说排版规范](novel-typography.md) 为准。
+
+> 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）
+> 负责人：design-system-architect（task-6）
+> 数值与颜色一律引用 [设计系统](design-system.md)；本文只规定组件结构、尺寸、行为、状态、平台映射与验收。图标引用图标系统，屏幕流程引用功能规范。
 > 适用：Windows（Win32 / Direct2D / DirectWrite）与 Android（Kotlin / Jetpack Compose）。
 
 ## 0. 使用约定

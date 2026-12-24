@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 800" width="1440" height="800" role="img" aria-labelledby="t d">
+  <title id="t">栈View StackView 字标与深浅底 Lockup</title>
+  <desc id="d">浅色纸底与墨色深底上的横向 lockup：页栈 mark + StackView 衬线字标（Stack 正体、View 斜体）+ 栈View 中文。字标为方向稿，以系统字形示意。</desc>
+  <defs><symbol id="sv-mark" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#191C19"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#EBA24E"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#191C19"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#D95C36"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#FBF8F2"/>
+    </symbol>
+    <symbol id="sv-mark-small" viewBox="0 0 256 256">
+      <rect x="64" y="30" width="136" height="198" rx="18" fill="#EBA24E"/>
+      <rect x="78" y="40" width="140" height="196" rx="18" fill="#191C19"/>
+      <rect x="104" y="88" width="88" height="18" rx="9" fill="#FBF8F2"/>
+      <rect x="104" y="126" width="62" height="18" rx="9" fill="#FBF8F2"/>
+      <rect x="104" y="164" width="76" height="18" rx="9" fill="#D95C36"/>
+    </symbol>
+    <symbol id="sv-mark-dark" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#2B2E29"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#EBA24E"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#FBF8F2"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#D95C36"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#191C19"/>
+    </symbol>
+    <symbol id="sv-mark-small-dark" viewBox="0 0 256 256">
+      <rect x="64" y="30" width="136" height="198" rx="18" fill="#EBA24E"/>
+      <rect x="78" y="40" width="140" height="196" rx="18" fill="#FBF8F2"/>
+      <rect x="104" y="88" width="88" height="18" rx="9" fill="#191C19"/>
+      <rect x="104" y="126" width="62" height="18" rx="9" fill="#191C19"/>
+      <rect x="104" y="164" width="76" height="18" rx="9" fill="#D95C36"/>
+    </symbol>
+    <symbol id="sv-mark-ink" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#191C19"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#9B9284"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#191C19"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#FBF8F2"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#FBF8F2"/>
+    </symbol>
+    <symbol id="sv-mark-reverse" viewBox="0 0 256 256">
+      <rect x="56" y="26" width="146" height="202" rx="16" fill="#FBF8F2"/>
+      <rect x="68" y="33" width="140" height="198" rx="16" fill="#191C19" opacity="0.5"/>
+      <rect x="80" y="40" width="140" height="196" rx="16" fill="#FBF8F2"/>
+      <rect x="104" y="82" width="92" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="110" width="72" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="142" width="96" height="14" rx="7" fill="#191C19"/>
+      <rect x="104" y="180" width="58" height="14" rx="7" fill="#191C19"/>
+    </symbol>
+    <symbol id="sv-app-icon" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="116" fill="#191C19"/>
+      <use href="#sv-mark-dark" x="40" y="51" width="432" height="432"/>
+    </symbol>
+  </defs>
+  <rect width="1440" height="800" fill="#EFE8DA"/>
+  <text x="64" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14" fill="#D95C36" font-weight="700" text-anchor="start" letter-spacing="2.2" font-style="normal">STACKVIEW  ·  栈View  ·  小说阅读器品牌重做</text>
+  <text x="64" y="112" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="40" fill="#191C19" font-weight="700" text-anchor="start" font-style="normal">字标与深浅底 Lockup</text>
+  <text x="64" y="144" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#4E4A40" font-weight="400" text-anchor="start" font-style="normal">推荐方向「页栈 PAGE STACK」：横向组合 = 页栈图形标 + 衬线 StackView + 小号栈View 中文标识。</text>
+  <text x="1376" y="54" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#6F6A5E" font-weight="400" text-anchor="end" font-style="normal">2026-12-24 · 概念稿 / 非终稿</text>
+
+    <!-- LIGHT lockup -->
+    <g transform="translate(64 168)">
+      <rect x="0" y="0" width="640" height="470" rx="28" fill="#FBF8F2" stroke="#E6DCCB" stroke-width="1.5"/>
+      <text x="32" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="start" letter-spacing="2" font-style="normal">LIGHT · 纸底</text>
+      <text x="608" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="700" text-anchor="end" letter-spacing="1.6" font-style="normal">LOCKUP 01 · 横排</text>
+      <use href="#sv-mark" x="46" y="104" width="212" height="212"/>
+      <text x="300" y="226" font-family="Georgia,'Times New Roman','Noto Serif SC',serif" font-size="68" fill="#191C19" letter-spacing="-0.5">Stack<tspan font-style="italic">View</tspan></text>
+      <text x="302" y="282" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="34" fill="#191C19" font-weight="700" text-anchor="start" letter-spacing="2" font-style="normal">栈View</text>
+      <text x="304" y="318" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#4E4A40" font-weight="400" text-anchor="start" letter-spacing="2.2" font-style="normal">长篇小说阅读器  ·  NOVEL READER</text>
+      <line x1="304" y1="342" x2="592" y2="342" stroke="#DED4C3" stroke-width="1.5"/>
+      <text x="304" y="372" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#4E4A40" font-weight="400" text-anchor="start" font-style="normal">StackView — 把一叠未读，读成此刻的一行。</text>
+      <text x="32" y="438" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#6F6A5E" font-weight="400" text-anchor="start" font-style="normal">字标为方向稿：以系统衬线排版示意，最终字形需另行定制/转曲；图内说明文字不是字标。</text>
+    </g>
+
+    <!-- DARK lockup -->
+    <g transform="translate(736 168)">
+      <rect x="0" y="0" width="640" height="470" rx="28" fill="#191C19" />
+      <text x="32" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="700" text-anchor="start" letter-spacing="2" font-style="normal">DARK · 墨底</text>
+      <text x="608" y="44" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="700" text-anchor="end" letter-spacing="1.6" font-style="normal">LOCKUP 01 · 横排</text>
+      <use href="#sv-mark-dark" x="46" y="104" width="212" height="212"/>
+      <text x="300" y="226" font-family="Georgia,'Times New Roman','Noto Serif SC',serif" font-size="68" fill="#FBF8F2" letter-spacing="-0.5">Stack<tspan font-style="italic">View</tspan></text>
+      <text x="302" y="282" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="34" fill="#FBF8F2" font-weight="700" text-anchor="start" letter-spacing="2" font-style="normal">栈View</text>
+      <text x="304" y="318" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13.5" fill="#D8D1C4" font-weight="400" text-anchor="start" letter-spacing="2.2" font-style="normal">长篇小说阅读器  ·  NOVEL READER</text>
+      <line x1="304" y1="342" x2="592" y2="342" stroke="#3B3E38" stroke-width="1.5"/>
+      <text x="304" y="372" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="16.5" fill="#D8D1C4" font-weight="400" text-anchor="start" font-style="normal">StackView — 把一叠未读，读成此刻的一行。</text>
+      <text x="32" y="438" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="12.5" fill="#B8B0A2" font-weight="400" text-anchor="start" font-style="normal">字标为方向稿：以系统衬线排版示意，最终字形需另行定制/转曲；图内说明文字不是字标。</text>
+    </g>
+  <text x="64" y="686" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start" font-style="normal">字形方向：StackView 用 Georgia 衬线（Stack 正体、View 斜体），「栈View」用中文黑体加粗 + 拉丁衬线；正文字体建议与阅读 UI 的正文衬线体一致。</text>
+  <text x="64" y="712" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="14.5" fill="#4E4A40" font-weight="400" text-anchor="start" font-style="normal">现状：以上为系统字形排版的字标方向稿，不是最终定制字形；正式发布前需画轮廓或取得字体授权，并补做 16px 图标与真机遮罩验证。</text>
+  <text x="64" y="766" font-family="'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif" font-size="13" fill="#7C7567" font-weight="400" text-anchor="start" font-style="normal">栈View · StackView 品牌重做  ·  概念稿，非终稿  ·  原创几何构形，未做正式商标近似检索</text>
+</svg>

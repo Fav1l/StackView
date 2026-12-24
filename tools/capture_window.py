@@ -1,4 +1,4 @@
-"""Developer-only window capture for the MangaStack shell.
+"""Developer-only window capture for the StackView shell.
 
 Launches our own executable, locates its top-level window and captures it via
 PrintWindow/GDI.  This is not used to interact with the app or the user's
@@ -73,7 +73,7 @@ def find_window(pid: int) -> int:
         if owner.value == pid and user32.IsWindowVisible(hwnd):
             buf = ctypes.create_unicode_buffer(512)
             user32.GetWindowTextW(hwnd, buf, 512)
-            if "MangaStack" in buf.value:
+            if "StackView" in buf.value:
                 found.append(hwnd)
                 return False
         return True
@@ -114,8 +114,8 @@ def capture(hwnd: int, out: Path) -> str:
         user32.ReleaseDC(hwnd, screen_dc)
 
 def main() -> int:
-    exe = Path(sys.argv[1] if len(sys.argv) > 1 else r"E:\MangaStack\target\release\MangaStack.exe")
-    out = Path(sys.argv[2] if len(sys.argv) > 2 else r"E:\MangaStack\docs\assets\m0-windows.png")
+    exe = Path(sys.argv[1] if len(sys.argv) > 1 else r"E:\StackView\target\release\StackView.exe")
+    out = Path(sys.argv[2] if len(sys.argv) > 2 else r"E:\StackView\docs\assets\m0-windows.png")
     started = time.perf_counter()
     proc = subprocess.Popen([str(exe)])
     hwnd = 0

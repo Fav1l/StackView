@@ -1,0 +1,36 @@
+FILE yiciyuan-74.decoded.json 5027463 sha256=de882e330d04d78a
+FILE yiciyuan-74.json 1673244 sha256=f0f8b0562c0cbb01
+FILE yuedu-shuyuan.json 163824 sha256=00644eda44f0fcab
+YICHIYUAN decoded sha256= de882e330d04d78a
+================== yuedu ==================
+total 22 js_or_advanced 17 77.3% no-js-signal 5 22.7%
+loginUrl nonempty 4 header nonempty 5
+enabled 12 disabled 10
+enabled no-js: ['得奇小说网', '快书网', '天天看小说', '手机小说', '就爱文学']
+enabled js: ['起点中文', '酷我小说', '速读谷', '铅笔小说', '艾途小说', '阅友小说', '武林中文网']
+static all names: ['得奇小说网', '快书网', '天天看小说', '手机小说', '就爱文学']
+disabled groups Counter({'人机验证-搜索': 3, '人机验证-搜索,暂不可用': 2, None: 1, '梯子,人机验证-全站,搜索暂不可用': 1, '梯子,人机验证-搜索,搜索暂不可用': 1, '搜索暂不可用': 1, '人机验证-全站': 1})
+enabled loginUrl [('起点中文', True), ('酷我小说', False), ('速读谷', False), ('得奇小说网', False), ('快书网', False), ('天天看小说', False), ('手机小说', True), ('铅笔小说', True), ('艾途小说', False), ('阅友小说', False), ('就爱文学', False), ('武林中文网', False)]
+================== yiciyuan ==================
+total 848 js_or_advanced 356 42.0% no-js-signal 492 58.0%
+loginUrl nonempty 48 header nonempty 474
+static names sample ['漫画家📱⛅', '污漫天堂🔞', '巴卡漫画', '巴卡漫画', '☄️ 野蛮漫画', '☄️ 最次元', '61漫画', '漫小肆韓漫', '爱看漫画网🔞', '知音漫客📱💡', '漫画皮', '壹壹漫画📱🍙', '好漫屋💡', '漫画飞📱', '乐语漫画📱', '258漫画网', '扑飞漫画📱', '漫画1234', '飞飞漫画', '360漫画💡']
+static with login 31
+sources with loginUrl 48
+sources with decoder fields 21
+bookSourceType counts Counter({'漫画': 822, '2': 12, '0': 9, '1': 4, '3': 1})
+serialNumber [(129, 2), (10021, 2), (873, 1)]
+type 0 names [('🍅大灰狼融合2.0', 'https://20.langge.tk'), ('消防网lzq', 'https://gf.1190119.com'), ('御宅屋', 'https://blnovelhub.com'), ('SVIP漫画2', 'https://m.svipmh.com'), ('读一读 org', 'http://du1du.org-By Dark'), ('Qimage', 'https://www.qinimg.top'), ('177漫画🔞🌐（正文无法显示图片，哪位大大修改下）', 'http://www.177pic.info'), ('🎨 日韩漫画', 'https://m.rihanmh.cc'), ('kuronavi漫画raw', 'https://kuronavi.blog')]
+type 1 names [('鸟鸟韩漫', 'https://nnhm7.com'), ('二次元啦', 'https://www.ciyuanaaa.lol'), ('Blossommanhwa', 'https://blossommanhwa.com/zh'), ('污漫天堂', 'https://wumtt.org')]
+type 3 names [('☁️ 夸克云盘', 'https://pan.quark.cn')]
+yuedu field selector forms (first match only) Counter({'xpath-implicit': 80, 'legado-class': 79, 'legado-tag': 51, 'regex': 39, 'js': 23, 'legado-id': 20, 'js-tag': 13, 'template': 5, 'css': 4})
+yiciyuan sources containing @js: 328
+yiciyuan sources containing java. 63
+yiciyuan sources containing <js> 28
+yiciyuan sources containing @css: 96
+yiciyuan sources containing @xpath: 0
+yiciyuan sources containing @json: 11
+yiciyuan sources containing // 805
+yiciyuan sources containing ## 11
+yiciyuan sources containing {{ 20
+yiciyuan sources containing <put 0

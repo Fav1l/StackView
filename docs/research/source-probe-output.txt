@@ -1,0 +1,30 @@
+warning: unused import: `SourceFormat`
+ --> crates\stackview-core\examples\source_probe.rs:8:77
+  |
+8 | use stackview_core::sources::{parse_source_payload, ContentKind, Readiness, SourceFormat};
+  |                                                                             ^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+== E:\MangaStack\docs\samples\yuedu-shuyuan.json
+accepted=22 rejected=0
+formats={"Legado": 22}
+kinds={"Text": 22} novel_text=22
+readiness={"DeclarativeCandidate": 4, "LoginOrVerification": 1, "NeedsScript": 17}
+script_sources=17 login_sources=12 declared_enabled=12
+missing_core_slots={}
+declarative_candidates=4
+  candidate: 得奇小说网
+  candidate: 快书网
+  candidate: 天天看小说
+  candidate: 就爱文学
+== E:\MangaStack\docs\samples\yiciyuan-74.json
+accepted=848 rejected=0
+formats={"Yiciyuan": 848}
+kinds={"Image": 848} novel_text=0
+readiness={"DeclarativeCandidate": 413, "Incomplete": 31, "LoginOrVerification": 20, "NeedsScript": 384}
+script_sources=389 login_sources=48 declared_enabled=848
+missing_core_slots={"content.content": 26, "search.book_url": 29, "search.list": 24, "search.name": 24, "search.url": 23, "toc.list": 26, "toc.name": 26, "toc.url": 26}
+declarative_candidates=413
+  candidate: 漫画家📱⛅
+  candidate: 污漫天堂🔞

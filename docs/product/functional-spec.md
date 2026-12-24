@@ -1,8 +1,10 @@
 # 漫栈 MangaStack · M1 功能规范与屏幕地图
 
-> 版本：v1 评审稿（M1 功能基线） · 日期：2026-12-24 · 负责人：functional-spec-author（共享任务 task-8）  
-> 状态：**规范已定义，功能尚未实现**。截至 M0，仓库只有双端技术壳与 Rust v7 变换种子；本文的屏幕、状态与验收全部是待实现目标，不是已完成事实，也不得写成已可用。  
-> 依据：[体验版图 v1](../research/experience-landscape.md) · [体验宪章 v0.2](experience-charter.md) · [品牌方向决定](brand-direction.md) · [第二轮品牌探索](../research/brand-explorations.md) · [多源适配契约 v1](../research/source-contract.md) · [ADR-0001](../adr/0001-native-dual-platform.md) · [路线图](../roadmap.md)  
+> ⚠️ **已归档（2026-12-24）· 漫栈 MangaStack 漫画版 M1 规范。** 产品已改名栈View / StackView 并转向小说阅读；本文的漫画屏幕、字段与验收不再适用。新入口：[小说体验宪章](novel-experience-charter.md) · [小说排版规范](novel-typography.md) · [双源契约 v2](../research/source-contract-v2.md) · [ADR-0002](../adr/0002-stackview-novel-pivot.md)。
+
+> 版本：v1 评审稿（M1 功能基线） · 日期：2026-12-24 · 负责人：functional-spec-author（共享任务 task-8）
+> 状态：**规范已定义，功能尚未实现**。截至 M0，仓库只有双端技术壳与 Rust v7 变换种子；本文的屏幕、状态与验收全部是待实现目标，不是已完成事实，也不得写成已可用。
+> 依据：[体验版图 v1](../research/experience-landscape.md) · [体验宪章 v0.2](experience-charter.md) · [品牌方向决定](brand-direction.md) · [第二轮品牌探索](../research/brand-explorations.md) · [多源适配契约 v1](../research/source-contract.md) · [ADR-0001](../adr/0001-native-dual-platform.md) · [路线图](../roadmap.md)
 > 同批配套（不属本文范围）：`docs/product/design-system.md`（视觉 token、组件、动效数值）与 `docs/product/icon-system.md`（图标命名、切图与 16px 验证）。二者落盘后与本文交叉引用；冲突时，功能、状态、失败语义与无障碍门槛以本文为准，纯视觉数值以设计系统为准。
 
 ---

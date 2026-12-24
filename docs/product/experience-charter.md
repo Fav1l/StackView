@@ -1,6 +1,8 @@
 # 漫栈 MangaStack · 体验宪章 v0.2（工作稿）
 
-> 2026-12-24 · 状态：方向草案 v0.2，已吸收 [体验版图研究](../research/experience-landscape.md)（11 个参考 / 12 个机会点），待可点原型验证  
+> ⚠️ **已归档（2026-12-24）· 漫栈 MangaStack 漫画版体验宪章。** 新入口：[小说体验宪章](novel-experience-charter.md) · [小说排版规范](novel-typography.md) · [ADR-0002](../adr/0002-stackview-novel-pivot.md)。
+
+> 2026-12-24 · 状态：方向草案 v0.2，已吸收 [体验版图研究](../research/experience-landscape.md)（11 个参考 / 12 个机会点），待可点原型验证
 > 相关：[技术路线 ADR](../adr/0001-native-dual-platform.md) · [体验版图研究](../research/experience-landscape.md) · [路线图](../roadmap.md)
 
 ## 0. 北极星

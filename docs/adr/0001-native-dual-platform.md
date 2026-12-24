@@ -1,5 +1,7 @@
 # ADR-0001：Windows + Android 双原生架构
 
+> 注：本 ADR 的技术栈决定（Rust 内核 + Win32/Direct2D/DirectWrite + Compose）仍有效；产品定位、命名、源模型与阅读路径已由 [ADR-0002](0002-stackview-novel-pivot.md) 修订。
+
 - 状态：**已接受**（2026-12-24）
 - 范围：漫栈 MangaStack v1，Windows + Android，无 iOS / Web 目标
 - 决策依据：[框架选型复核](../research/framework-comparison.md)、[多源适配契约](../research/source-contract.md)、[体验版图](../research/experience-landscape.md)、[体验宪章](../product/experience-charter.md)
@@ -70,8 +72,8 @@ Android 桥选择手写薄 JNI 而不是 UniFFI：不引入 JNA，APK 更小、�
 ```text
 apps/windows/                  Rust + Win32 壳；只调用内核命令，不解析源站
 apps/android/                  Kotlin + Compose；Gradle wrapper 已固定
-crates/mangastack-core/        当前：M0 种子（APP_ID、v7 transform + 单测）
-crates/mangastack-jni/         Android 薄桥（appId/coreVersion 探针）
+crates/stackview-core/        当前：M0 种子（APP_ID、v7 transform + 单测）
+crates/stackview-jni/         Android 薄桥（appId/coreVersion 探针）
 docs/adr/                      架构决策记录（本文件）
 docs/research/                 选型、源契约、体验与品牌研究
 docs/product/                  体验原则、任务流、设计系统
@@ -157,13 +159,13 @@ M0 页面只用同一组颜色/logo 占位来证明壳能渲染；**最终界面
 | 检查 | 结果 |
 |---|---|
 | `cargo test -p mangastack-core` | 5 passed（v7 已知密钥流、参考向量、可逆/边界、seed=0） |
-| `cargo build --release -p mangastack-windows` | 成功；`target/release/MangaStack.exe` 167,936 bytes |
+| `cargo build --release -p stackview-windows` | 成功；`target/release/MangaStack.exe` 167,936 bytes |
 | Windows 渲染 | PrintWindow 1800×1200（150% DPI）自检通过；窗口在启动轮询中约 0.05–0.08s 出现 |
 | Windows 内存（5s 后） | WorkingSet 115.6MB / Private 123.2MB —— 未达 80MB 门槛，待定位 |
 | Windows 实测真实 v7 对（仅本地、未入库） | 148,614 字节逐字节一致（前 65,536 字节解密；属于外部验证，不随仓库分发图片） |
 | Android `:app:assembleDebug` | 成功；APK **12,782,952 bytes**（含 JNI `.so`）；88s（首次 13m 02s 含依赖下载） |
 | Android 运行时/UI 走查 | **已在魅族 17（Android 13, arm64, 1080×2340/440dpi）实机安装并冷启动**；M0 顶部/底部截图见下 |
-| Rust ↔ Android JNI | 宿主机 `cargo check` 通过；`cargo ndk` 构建 arm64-v8a **465,016 B**、x86_64 **444,440 B**；真机页面显示 `Rust 核心已连接 · v0.1.0 · app.mangastack.reader`，APK 内符号/库均已核对 |
+| Rust ↔ Android JNI | 宿主机 `cargo check` 通过；`cargo ndk` 构建 arm64-v8a **465,016 B**、x86_64 **444,440 B**；真机页面显示 `Rust 核心已连接 · v0.1.0 · app.stackview.reader`，APK 内符号/库均已核对 |
 | Android Debug 基线 | 冷启 `am start -W TotalTime` 三次 1046 / 802 / 777 ms（Debug，含 adb 启动开销，非 TTID）；静止 PSS 108,044 KB（Debug）。Release 与 Macrobenchmark 仍待做 |
 | Flutter SDK | 仅用于选型对照，未进入工程；不随应用发布 |
 

@@ -1,15 +1,15 @@
 [package]
-name = "mangastack-windows"
+name = "stackview-windows"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "MangaStack"
+name = "StackView"
 path = "src/main.rs"
 
 [dependencies]
-mangastack-core = { path = "../../crates/mangastack-core" }
+stackview-core = { path = "../../crates/stackview-core" }
 windows = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

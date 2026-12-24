@@ -11,7 +11,7 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:windowSoftInputMode="adjustResize"
-        android:theme="@style/Theme.MangaStack">
+        android:theme="@style/Theme.StackView">
         <activity
             android:name=".MainActivity"
             android:exported="true">

@@ -1,8 +1,10 @@
 # 漫栈 MangaStack · 图标系统 v1（M1）
 
-> 2026-12-24 · 状态：M1 交付稿（可评审；真机复核待 M2）  
-> 24 个原创 SVG · 覆盖 32 个命名语义 · 24×24 viewBox · 1.8 描边 · currentColor  
-> 关联：[品牌方向决定](brand-direction.md) · [体验宪章](experience-charter.md) · [路线图](../roadmap.md) · [design_tokens.rs](../../crates/mangastack-core/src/design_tokens.rs)  
+> ⚠️ **保留图标资产，品牌语境已变（2026-12-24）。** 24 个图标仍是通用语义资产；D「破格」已作废，当前主标为 [页栈 PAGE STACK](../brand/stackview-identity.md)。后续按小说场景（导入、书源、图源等）再补图标。
+
+> 2026-12-24 · 状态：M1 交付稿（可评审；真机复核待 M2）
+> 24 个原创 SVG · 覆盖 32 个命名语义 · 24×24 viewBox · 1.8 描边 · currentColor
+> 关联：[品牌方向决定](brand-direction.md) · [体验宪章](experience-charter.md) · [路线图](../roadmap.md) · [design_tokens.rs](../../crates/stackview-core/src/design_tokens.rs)
 > 资源：[assets/icons/](../../assets/icons/) · 预览 [board-light.png](../../assets/icons/previews/board-light.png) · [board-dark.png](../../assets/icons/previews/board-dark.png) · [board-sizes.png](../../assets/icons/previews/board-sizes.png) · [zoom-16-light.png](../../assets/icons/previews/zoom-16-light.png) · [zoom-16-dark.png](../../assets/icons/previews/zoom-16-dark.png)
 
 ## 0. 一页结论

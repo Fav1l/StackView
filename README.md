@@ -1,122 +1,103 @@
-# 漫栈 · MangaStack
+# 栈View · StackView
 
-> 一个 **flash、lite、低占用、好看、好用** 的原生漫画阅读器。Windows 与 Android 双端，独立开发。
+> 一个 **flash、lite、低占用、好看、好用** 的原生小说阅读器。Windows 与 Android 双端，本地优先，支持导入开源阅读书源与独立的异次元图源轨。
 
-**当前状态：M0 技术路线验证完成，M1 体验设计 + 双端可交互原型进行中（2026-12-24）。** 技术路线已确定，双端壳均可构建，共享内核已有可测模块；M1 已建立设计系统、图标系统与功能规范，并在 Windows / Android 落地了可点击的书架与阅读器原型。**还不是可用的漫画阅读器**，原型中的书单均为演示数据。
+**当前状态（2026-12-24）：刚完成从漫画阅读器到小说阅读器的重大转向。** 设计、源契约、品牌与核心模块已重评估；**还不是可用的小说阅读器**。Android 原型已上真机验证：继续读、换章、字号、本地 TXT 导入；Windows 原型已验证书架与正文阅读器。网络书源规则执行、EPUB/DOCX、SQLite 持久化尚未实现。
 
-![Windows M0 技术验证壳](docs/assets/m0-windows.png)
+## 现在能看到的（原型，不是完成品）
 
-### M1 设计与原型（2026-12-24）
+- **Android 小说原型**：书脊式书架、继续读卡（章 + 位置）、正文阅读器（字号 3 档、上一章/下一章）、书源双轨页。**真实本地 TXT 导入**：系统文件选择器 → JNI → Rust（编码 / 章节切分）→ 书架与正文。魅族 17 实测通过。
+- **Windows 小说原型**：新「页栈」主标、3 本小说书架、正文阅读器（滚轮 / 方向键 / 空格 / Esc 返回，左上可点返回）。
+- **共享 Rust 内核**：两种书源/图源方言的解析、归一化、静态能力分级；TXT 编码识别、章节切分与字符偏移；26 项单测。
+- **未做且不假装已做**：规则执行（CSS/XPath/JSONPath）、JS 沙箱、联网搜索/详情/目录、EPUB/DOCX、SQLite 持久化（当前进度在内存）、图源阅读器、主题/行距等排版设置。
 
-- **设计系统**：颜色 / 字阶 / 间距 / 动效 / 状态 / 双端差异 / 无障碍，含对比度修订。
-- **图标系统**：24 个原创语义 SVG，`fill=none`、`stroke=currentColor`、1.8 描边，已过 16px 实测。
-- **功能规范**：11 个屏幕、F-01–F-11、质量门 G1–G6、约 100 条验收标准。
-- **双端原型**：Windows 书架 + 阅读器可点击/键盘滚动；Android 书架 + 阅读器已上真机，点击「继续读」→ 滚动阅读 → 返回后进度可见。
-- **已知缺口**：原型目前的语义色是设计系统的本地镜像，尚未从 `mangastack-core` 的统一 token 直接读取；下一小步是把 Windows / Android UI 改为只引用共享 token，避免两套 UI 再各存一份。
+![Android 小说书架（魅族 17）](docs/assets/stackview-android-library.png)
 
-![Windows M1 书架原型](docs/assets/m1-windows-library.png)
+![Android 小说阅读器：第二章 旧信](docs/assets/stackview-android-reader.png)
 
-![Windows M1 阅读器原型](docs/assets/m1-windows-reader.png)
+![Android 本地 TXT 导入成功（3 章 · UTF-8）](docs/assets/stackview-android-imported.png)
 
-![Android M1 书架原型](docs/assets/m1-android-library.png)
+![Android 书源双轨与能力报告](docs/assets/stackview-android-sources.png)
 
-![Android M1 阅读器原型](docs/assets/m1-android-reader.png)
+![Windows 小说阅读器](docs/assets/stackview-windows-reader.png)
 
-![Android M1 阅读后返回书架（进度已更新）](docs/assets/m1-android-library-after.png)
+更多证据：[Windows 书架](docs/assets/stackview-windows-library.png) · [Android 导入书阅读](docs/assets/stackview-android-import-reader.png) · [Android 改字号/滚动](docs/assets/stackview-android-reader-scrolled.png) · [Android 第三章](docs/assets/stackview-android-reader-chapter3.png) · [Android 返回后 67%](docs/assets/stackview-android-library-after.png) · [品牌板](docs/assets/stackview-brand-board.png)。
 
-## 已确定的路线（ADR-0001）
+## 重新评估后的决定
 
-**Rust 共享内核 + Windows 原生 Win32/Direct2D/DirectWrite + Android 原生 Kotlin/Jetpack Compose**
+完整决定见 [ADR-0002](docs/adr/0002-stackview-novel-pivot.md)。
 
-- **Windows UI**：Rust + `windows` crate 直接调 Win32 / Direct2D / DirectWrite；原生 HWND、DP/DPI、原生 EDIT/RichEdit 处理输入法。**无 WebView、无 Electron、无 JVM**。
-- **Android UI**：Kotlin + Jetpack Compose；系统 IME、语义树/无障碍；与 Windows 共用同一 Rust 内核（薄 JNI）。
-- **共享内核**：Rust；领域模型、源适配、HTTP、限流、SQLite、缓存、图片变换全部在这里；UI 不解析上游数据。
-- **数据**：SQLite（WAL，用户库与缓存索引分库）+ 文件图片缓存；清缓存不删书架与进度；默认 500MiB LRU。
-- **预读**：默认前方 4 页，自适应上限 8，绝对上限 12；共享限速 280ms、限流退避、当前页优先、可取消。不是「进一章全拉完」。
+- **名称与品牌**：栈View / StackView；第三轮选定 **01 页栈 PAGE STACK**（三张错位书页 + 纸白正文行 + 唯一朱红当前行 + 琥珀后页）。旧 D「破格」的漫画分格不再使用；E「页签」只作辅助。详见 [品牌身份](docs/brand/stackview-identity.md) 与 [品牌板](docs/assets/stackview-brand-board.png)。
+- **保留**：Rust 共享内核 + Windows 原生 Win32/Direct2D/DirectWrite + Android Kotlin/Compose；暖纸/墨/朱的视觉底座；设计系统色彩与无障碍基础。
+- **归档**：漫画版功能规范、体验宪章、源契约、第二轮品牌决定已加归档标记；不再按它们实现。旧漫画截图留在目录里仅作历史。
+- **书源与图源分轨**：开源阅读/喵公子系 BookSource 是小说文本轨（`Text`）；**异次元是漫画平台，848 条是图源（`Image`），永不进入小说搜索**。两套 JSON 方言归一后共享 slot。
+- **能力报告先于启用**：导入成功 ≠ 可联网。实证样本的静态审计：开源阅读 22 条（4 条声明式候选 / 17 条含脚本 / 1 条登录）；异次元 848 条（413 / 384 / 20 / 31 条规则不完整）。均为静态审计，**未联网实测**。
 
-完整取舍、候选对比、失败条件与回退路线：[ADR-0001](docs/adr/0001-native-dual-platform.md)。
+## 源生态实证（一句话版）
 
-## M0 验证结果（实测）
+| 生态 | 样本 | 结论 |
+|---|---|---|
+| 开源阅读 BookSource | 22 条，全部 Text | 嵌套 rule 结构；17 条含 `@js:`/`java.*`；只有 4 条纯声明式候选 |
+| 异次元图源 | 848 条（Base64→zlib 后 JSON） | 扁平 rule 结构；**漫画图源**；413 条声明式候选；不能当小说书源 |
+| 轻悦时光 qysg | README / 仓库 | `async function search/info/chapter/content` 的 JS + WebView 引擎，**不与 BookSource 同源**，首版不承诺兼容 |
+| 喵公子版 | 公开早期 fork 的 `BookSource.ets` | 同一 BookSource 基线 + `jsLib/loginCheckJs/ruleReview` 等扩展；主仓已闭源只发 HAP |
+| 开源阅读官方 | github.com/gedoor/legado | 仓库仅剩 2026-05-27 侵权公告；不能作为代码来源 |
 
-| 项目 | 结果 |
-|---|---|
-| `cargo test -p mangastack-core` | **5 passed**：v7 xorshift32 已知密钥流/参考向量/可逆与长度边界/seed=0 |
-| Windows Release 构建 | `target/release/MangaStack.exe` **167,936 bytes**（不含系统 DLL） |
-| Windows 渲染 | PrintWindow 在 150% 缩放（1800×1200）下完整自检通过 |
-| Windows 窗口出现 | 启动轮询约 **0.05–0.08s**（窗口创建；不等于首帧可交互） |
-| Windows 空闲内存（5s） | **WS 115.6MB / private 123.2MB — 未达 80MB 目标，待定位** |
-| Android Debug 构建 | **12,782,952 bytes** APK（含 JNI `.so`）；`compileSdk/targetSdk 36`，`minSdk 24` |
-| Rust JNI 桥 | 宿主机 `cargo check` 通过；Android `.so`：arm64-v8a **465,016 B** / x86_64 **444,440 B** |
-| Android 真机运行 | **已验证**：魅族 17 / Android 13 / arm64 安装并冷启动成功；页面显示 **「Rust 核心已连接 · v0.1.0 · app.mangastack.reader」** |
-| Android Debug 基线 | `am start -W TotalTime` 777–1046 ms（冷启 3 次，Debug）；静止 PSS **108,044 KB**；不是 Release 指标 |
-| 真实 v7 加密/明文对 | 本地 148,614 字节逐字节一致（验证脚本不随仓库分发样图） |
-| 最终 UI / Logo | **未定稿**；正在做体验研究与 3 个原创方向探索 |
+证据与复现：[源格式实证研究](docs/research/source-format-study.md) · [统计输出](docs/research/source-probe-output.txt) · [样本说明](docs/samples/README.md) · [双源契约 v2](docs/research/source-contract-v2.md)。
 
-Android 真机截图：[顶部](docs/assets/m0-android.png) · [下滑后的 JNI 连接状态](docs/assets/m0-android-bottom.png)。手机屏幕为 1080×2340 / 440dpi。
+## 快速验证
 
-低占用数字未达门槛这一点已明确写入 ADR；不会把“待优化”写成“已实现”。下一轮 Gate 0 先做内存基线拆分、Win32 输入法与无障碍、139 页长话压测、Android 运行时实测。
+```powershell
+# 共享内核：26 项单测
+cargo test -p stackview-core
+
+# 用本地下载的演示样本复跑源审计（见 docs/samples/README.md）
+cargo run -p stackview-core --example source_probe -- docs/samples/yuedu-shuyuan.json docs/samples/yiciyuan-74.json
+
+# Windows 原型 Release
+cargo build --release -p stackview-windows
+.\target\release\StackView.exe
+
+# Android（JDK17 + Android SDK；JNI 见下）
+cd apps/android
+.\gradlew.bat :app:assembleDebug
+```
+
+Android JNI 交叉编译（需要 NDK；本机 NDK 30.0.16248370）：
+
+```powershell
+$env:ANDROID_NDK_HOME = "<SDK>\ndk\30.0.16248370"
+cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs build --release -p stackview-jni
+```
 
 ## 文档地图
 
-- [技术路线 ADR](docs/adr/0001-native-dual-platform.md) — 决策、架构、SLO、风险与回退
-- [路线图](docs/roadmap.md) — M0 → M4 的退出标准与不做的范围
-- [框架选型复核](docs/research/framework-comparison.md) — Flutter / Compose / Tauri 等对比证据
-- [多源适配契约](docs/research/source-contract.md) — 领域模型、SourceAdapter、限流、缓存、错误语义
-- [体验版图](docs/research/experience-landscape.md) — 11 个参考、12 个机会点、3 个首批原型（v1）
-- [体验宪章](docs/product/experience-charter.md) — v0.2：已吸收研究，给出具体任务级交互规范
-- [品牌与 Logo 探索](docs/research/brand-explorations.md) — 3 个原创方向与概念板
-- [品牌方向决定](docs/product/brand-direction.md) — A 已被否决；第二轮 D「破格」主推、E「页签」备选
+- [ADR-0002：小说转向与双轨源](docs/adr/0002-stackview-novel-pivot.md) · [ADR-0001 技术栈（仍有效）](docs/adr/0001-native-dual-platform.md)
+- [源格式实证研究](docs/research/source-format-study.md) · [双源契约 v2](docs/research/source-contract-v2.md)
+- [小说体验宪章](docs/product/novel-experience-charter.md) · [小说排版与阅读视觉规范](docs/product/novel-typography.md)
+- [StackView 品牌身份](docs/brand/stackview-identity.md) · [品牌板 PNG](docs/assets/stackview-brand-board.png)
+- [路线图](docs/roadmap.md)
+- 归档（漫画版，仅历史）：`functional-spec.md`、`experience-charter.md`、`brand-direction.md`、`source-contract.md`、旧品牌 A–E。
 
 ## 仓库结构
 
 ```text
-apps/windows/        Rust + Win32 原生壳（当前为 M0 技术验证屏）
-apps/android/        Kotlin + Compose 原生壳（当前为 M0 技术验证屏，Gradle wrapper 固定）
-crates/mangastack-core/  共享内核种子（APP_ID、v7 transform + 单测）
-crates/mangastack-jni/   Android 薄 JNI 桥
-docs/                 ADR、研究、路线图、截图
-tools/                仅开发用途（截图工具等，不进入发布物）
+apps/windows/           Rust + Win32 / Direct2D / DirectWrite；当前小说阅读器原型
+apps/android/           Kotlin + Jetpack Compose；当前小说原型 + 真 TXT 导入
+crates/stackview-core/  共享内核：sources（双方言解析/归一化/能力报告）、local_import（TXT）、design_tokens、library_model、legacy image_transform
+crates/stackview-jni/   Android 薄 JNI 桥（appId / coreVersion / importTxt）
+docs/                   ADR、研究、产品、品牌、截图
+tools/                  开发/取证脚本（source_probe、截图、图标生成；不进入发布物）
 ```
 
-## 本地构建
+## 产品硬约束（继续生效）
 
-工具链（本机已验证）：Rust **1.100.1**（`rust-toolchain.toml`）、VS2022 Build Tools（MSVC 14.44 + Windows SDK 10.0.26100）、JDK 17、Android SDK（API 36 / build-tools 36.1）、NDK 30.0.16248370、Gradle wrapper 9.1.0 / AGP 9.0.1 / Kotlin 2.3.20。
-
-```powershell
-# 共享内核单测
-cargo test -p mangastack-core
-
-# Windows 原生壳（Release；dependencies 用 Cargo.lock 复现）
-cargo build --release -p mangastack-windows
-.\target\release\MangaStack.exe
-
-# Android（需 JAVA_HOME 指向 JDK 17，并设置 ANDROID_HOME）
-cd apps/android
-.\gradlew.bat :app:assembleDebug
-# -> apps/android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-JNI 静态库需要在有 NDK 的环境交叉编译（产物在 `apps/android/app/src/main/jniLibs/`）：
-
-```powershell
-$env:ANDROID_NDK_HOME = "<你的 Android SDK>\ndk\30.0.16248370"
-cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs build --release -p mangastack-jni
-```
-
-本机 SDK 装在 `E:\tools` 下，不属于仓库；`local.properties` 不入库。`rust-toolchain.toml` 固定 Rust 1.100.1（需要时先 `rustup target add aarch64-linux-android x86_64-linux-android`）。
-
-## 产品硬约束（写进代码与验收）
-
-1. **不自绘可编辑文本**：Win32 用原生 EDIT/RichEdit；Android 用系统 IME/Semantics。
-2. **发布物无 WebView / Electron / JVM**；Windows 直接 Win32，Android 原生 Compose。
-3. **性能只用 Release 测**；没有目标机实测的数字不承诺。
-4. **不把用户进度当缓存**：清缓存绝不删书架/进度；默认限速、可取消、可退避。
-5. **设计优先于堆功能**：先任务流与体验原型，再做界面；动效必须服务反馈，不能拖慢操作。
-6. **版权与源边界**：只接经评审的公开/授权来源；不绕过登录、付费、DRM 或验证码；不随应用分发受版权保护的漫画图片。
-
-## 下一步
-
-M1：体验版图 → 体验宪章 → 搜索/展示/收藏/阅读的关键任务原型 → Logo 三方向选型 → 设计系统 → Gate 0 技术 spike。当前界面与标记会在这一步被替换。
+1. **小说优先，文字本位**：不做漫画封面墙/双页/图片预读；源失败不清书架、不丢进度。
+2. **书源 / 图源分轨**：Image 永不进入小说搜索与书架数据流；不把 848 条图源默认启用。
+3. **原生无 WebView**：Win32/Direct2D/DirectWrite 与 Compose；规则执行如做 JS，只能沙箱内，不允许宿主逃逸。
+4. **不虚报兼容**：静态候选不是在线可用；每个源需能力报告 + `live_tested` 结果；不绕过登录/付费/DRM/验证码。
+5. **版权**：不分发受版权保护的书籍正文/图片；不整包分发第三方源清单；本地导入只处理用户自己的文件。
+6. **低占用要继续量**：Windows M0 空闲 115.6MB 未达 80MB；改版没有改变这个事实。
 
 ---
 

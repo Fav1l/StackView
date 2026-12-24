@@ -1,8 +1,10 @@
 # MangaStack 多源适配层设计：SourceAdapter 契约与源隔离
 
-> 状态：v1 设计基线（评审稿）  
-> 日期：2026-12-24  
-> 平台：Windows、Android（原生 UI）  
+> ⚠️ **已归档 · 漫画多源 v1。** 已被 [双源契约 v2](source-contract-v2.md) 取代：文本（开源阅读）与图源（异次元）分轨、两方言归一、能力分级与 demo-test-pack。
+
+> 状态：v1 设计基线（评审稿）
+> 日期：2026-12-24
+> 平台：Windows、Android（原生 UI）
 > 共享核心方向：Rust
 
 ## 0. 文档定位、路线修订与输入

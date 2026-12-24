@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["apps/windows", "crates/mangastack-core", "crates/mangastack-jni"]
+members = ["apps/windows", "crates/stackview-core", "crates/stackview-jni"]
 
 [workspace.package]
 version = "0.1.0"
