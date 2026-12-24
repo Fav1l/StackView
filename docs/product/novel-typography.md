@@ -6,6 +6,8 @@
 > 依据：[设计系统](design-system.md) · [组件规范](components.md) · [功能规范](functional-spec.md) · [体验宪章](experience-charter.md) · [多源适配契约](../research/source-contract.md) · [源样本统计](../research/source-sample-stats.txt) · 样本 `docs/samples/yuedu-shuyuan.json`（22 条开源阅读书源）。
 > 并行交付（已落盘；本文件已对齐 `novel-experience-charter.md`）：`novel-experience-charter.md`（task-11）、`source-contract-v2.md`（task-10）、`stackview-identity.md`（task-9）。它们定稿后：流程 / 契约以它们为准，视觉数值以本文 + 设计系统为准；本文不预设尚未定稿的品牌 mark。
 > 范围：中文长文正文排印、字号 / 行高 / 版心、段距 / 缩进、分页 / 滚动、章节标题、5 个阅读底色与对比度、HUD / 进度 / 目录 / 排版面板、书源导入对话框与能力标记、空 / 加载 / 失败文案、无障碍与 200% 字体。**不含**漫画图像阅读器（仍用 design-system 的 `reader.*` 与旧组件）。
+> **第三轮用户要求覆盖（2026-12-24，Android 原型已实现）**：用户看过掌阅参考截图后明确要求「打开书即全屏（默认无 chrome / 状态栏 / 手势条）、设置里提供显示系统状态栏（沉浸式）、OLED 纯黑夜间、护眼、音量键翻页、5 种翻页效果（仿真翻页 / 左右覆盖 / 上下滑动 / 无动效 / 平移翻页）、进度范围（全书 / 本章）与格式（百分比 / 页码）」。这些覆盖本文前版所有冲突条款：默认是**分页**而非滚动；有 5 种翻页动效（仿真是弧形裁切 + 阴影的轻量近似，不是完整物理卷页）；chrome 点中间呼出；进度可按页选择范围/格式；设置面板增加全屏/状态栏/翻页/音量键/进度分组。**自动阅读、听书、亮度、版心等仍按原文未做**。实现细节与真机证据见 [immersive-reading.md](immersive-reading.md)。
+
 
 ## 0. 读法与总原则
 

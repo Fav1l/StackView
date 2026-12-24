@@ -19,7 +19,10 @@
   - [掌阅 iReader 参考拆解](product/ireader-reference-review.md)：Keep/Adapt/Defer/Drop；自动阅读、听书、仿真翻页、完整 23 项设置页明确 Defer/Drop。
   - 品牌候选板、四场景应用板、图标与 D2D 旋转主标；字体许可记录见 [LXGWWenKai-Lite.md](licenses/LXGWWenKai-Lite.md)。
 
-**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、图源阅读器、亮度/版心/翻页/自动阅读/听书、书签/笔记、真正的 charOffset 续读；见 ADR-0002 §3。
+- **第三轮迭代（2026-12-24，用户明确要求 · 沉浸式阅读）**：
+  - Android：打开书即全屏分页（点中间呼出 chrome）；「全屏模式」「显示系统状态栏」（透明沉浸式状态栏）；5 种翻页效果（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移，仿真为弧形裁切 + 阴影近似）；音量键翻页；OLED 纯黑夜间 / 护眼快捷与主题；进度 显示/隐藏 × 全书/本章 × 百分比/页码；修好单行 Text 忽略 lineHeight 的 1.8 行距问题；真机实测 26 号字第一章 2 页与 5 种转场中帧。
+  - 文档：[沉浸式阅读记录](product/immersive-reading.md)；README 与 [掌阅参考拆解](product/ireader-reference-review.md) 已注明用户覆盖 Defer/Drop 的边界。
+**已明确未完成**：联网规则执行、JS 沙箱、EPUB/DOCX、SQLite/持久化、图源阅读器、亮度/版心/自动阅读/听书、书签/笔记、真正的 charOffset 续读；见 ADR-0002 §3。
 
 ## N1 — 可用的本地小说闭环（当前优先级最高）
 

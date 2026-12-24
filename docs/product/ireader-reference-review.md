@@ -1,5 +1,7 @@
 # 掌阅 iReader 参考拆解：StackView 阅读体验的「学 / 改 / 不做」
 
+> **Lead 更新（第三轮，2026-12-24）**：用户看过参考截图后明确要求：打开书即全屏沉浸、设置中提供「显示系统状态栏」、OLED 纯黑夜间、护眼、音量键翻页、5 种翻页效果（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移）、进度范围（全书 / 本章）与格式（百分比 / 页码）。以上**已按用户要求落地 Android 原型**，见 [immersive-reading.md](immersive-reading.md) 与真机截图。因此本文中「仿真翻页」「音量键」「状态栏」「护眼」「进度偏好」等原 Defer/Drop 条目被用户明确要求覆盖；**自动阅读、听书仍 Defer/Drop，完整 23 项设置页仍 Drop**，只落用户点名的控件；自购/同步/插件/自动下载仍然不做。
+
 > 状态：v1.0（评审稿）· 2026-12-24 · 负责人：ux-scout（共享任务 task-14）
 > 范围：以用户 2026-12-24 提供的 4 张掌阅 iReader 截图为参考，为 **栈View / StackView**（Windows + Android 低占用原生小说阅读器）做 Keep / Adapt / Defer / Drop 决策；只写本文件，不安装、不复制素材、不改代码。
 > 对照基线：[novel-typography.md](novel-typography.md)（v1，尤其 §1 字体、§2.2 默认缩进、§4 翻页、§6.2 目录、§6.3 排版面板、§9 无障碍）与 [novel-experience-charter.md](novel-experience-charter.md)。
