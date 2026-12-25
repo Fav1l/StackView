@@ -114,6 +114,7 @@ pub struct Opts {
     pub win_h_dip: i32,
     pub seed_imports: Vec<PathBuf>,
     pub open_book_target: Option<String>,
+    pub cache_mb: u32,
 }
 
 impl Opts {
@@ -134,6 +135,8 @@ impl Opts {
         let mut win_h_dip = 820;
         let mut seed_imports = Vec::new();
         let mut open_book_target = None;
+        // Gate W0-3: the bitmap cache budget is a measured parameter, not a constant.
+        let mut cache_mb = 24u32;
         let mut i = 1usize;
         while i < args.len() {
             match args[i].as_str() {
@@ -171,6 +174,10 @@ impl Opts {
                     bench_dir = Some(PathBuf::from(&args[i + 1]));
                     i += 1;
                 }
+                "--cache-mb" if i + 1 < args.len() => {
+                    cache_mb = args[i + 1].parse().unwrap_or(24).clamp(16, 256);
+                    i += 1;
+                }
                 "--window-dip" if i + 2 < args.len() => {
                     win_w_dip = args[i + 1].parse().unwrap_or(1180);
                     win_h_dip = args[i + 2].parse().unwrap_or(820);
@@ -192,6 +199,7 @@ impl Opts {
             win_h_dip,
             seed_imports,
             open_book_target,
+            cache_mb,
         }
     }
 }
@@ -405,6 +413,7 @@ impl App {
             &wenkan.wenkai_collection,
         )?;
         let ui_gdi_font = controls::create_ui_font(dpi as u32, 13);
+        let cache_budget = (opts.cache_mb as usize).saturating_mul(1024 * 1024);
         Ok(Self {
             opts,
             workers: None,
@@ -417,7 +426,7 @@ impl App {
             text_title_font,
             text_eyebrow_font,
             ui_gdi_font,
-            cache: BmpCache::new(64 * 1024 * 1024),
+            cache: BmpCache::new(cache_budget),
             shelf: library::ShelfState::default(),
             cover_keys: HashMap::new(),
             cover_bounds_requested: HashSet::new(),

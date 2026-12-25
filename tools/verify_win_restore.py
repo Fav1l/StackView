@@ -143,7 +143,6 @@ def run_case(exe, base_dir, mode):
 
         hwnd = wait_for(lambda: find_main_hwnd_of_pid(p1.pid), 15, "main hwnd")
         summary["main_hwnd"] = hwnd
-        fg_before = user32.GetForegroundWindow()
 
         if mode == "text":
             for _ in range(4):
@@ -188,6 +187,10 @@ def run_case(exe, base_dir, mode):
         p1.wait(timeout=10)
         time.sleep(0.5)
 
+        # Sample the foreground right around the relaunch: what --no-activate must
+        # guarantee is that OUR window never takes focus; a 30s+ whole-case window
+        # false-alarms on unrelated desktop focus drift (AVD windows, toasts).
+        fg_before = user32.GetForegroundWindow()
         t2 = work / "trace-post.jsonl"
         p2 = subprocess.Popen([exe, "--data-dir", str(data_dir), "--no-activate", "--window-dip", "1100", "820",
                                "--trace", str(t2), "--open-book", book_id])

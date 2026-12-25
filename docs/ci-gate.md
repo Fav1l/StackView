@@ -47,11 +47,11 @@ cargo test -p stackview-windows --offline
 | Android | `tools/verify_android_smoke.py` | **验证环境策略**：默认自动选择 Android Studio Emulator（AVD），无 AVD 时 exit 2；第三方模拟器须显式 `--allow-thirdparty` 且报告标 `conclusion_scope="auxiliary"`；报告写入 `environment_label` / `third_party_risks`（策略见 [process/android-emulator-policy.md](process/android-emulator-policy.md)）。断言：拒绝真机序列号；安装；冷启动计时；书架/阅读器截图体积；空书架自动播种（debug `FeatureHostActivity`，夹具写入应用内部目录）；`ComicReader: restored` 日志；两次返回键落点（阅读器→书架→桌面）；无 `FATAL EXCEPTION`；`.so` LOAD 段 16 KB 对齐 |
 | Windows | `StackView.exe --self-test <json>` | 21 项 IME/字体/Tab/前台不被抢 |
 | Windows | `python tools/verify_win_restore.py` | 强杀（TerminateProcess）后 `char_offset` / `page_index` / `page_ratio`+`mode` 三模式原位恢复 |
-| Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤64MiB、帧时间 p95 |
+| Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤ 预算（`--cache-mb`，默认 24MiB，clamp 16–256）、帧时间 p95 |
 | Windows | `tools/uia_probe.cpp`（`cl /utf-8 /EHsc /MT uia_probe.cpp /Fe:uia_probe.exe /link ole32.lib oleaut32.lib uiautomationcore.lib user32.lib gdi32.lib`） | 原始 COM `IUIAutomation` 读树：`--std` 基线应得 `Edit`(`ValuePattern` 往返) + `Button`(`InvokePattern`)；对 StackView 窗口应能读到原生控件与（W0-1 完成后）自绘节点 |
 | Windows | `python tools/verify_win_strip_pixels.py` | 条漫切片 trace（hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度、纸面色占比、占位色不占优）**同时**成立；异常路径 fail-closed（缺任一必需检查即失败） |
 
-当前基线（2026-12-25）：Android 冒烟 **14/14 通过，Android Studio Emulator（AVD `stackview_api36`，primary）**；Windows 自测 21/21、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
+当前基线（2026-12-25）：Android 冒烟 **14/14 通过，Android Studio Emulator（AVD `stackview_api36`，primary）**；Windows 自测 20/20（缓存预算跟随 `--cache-mb`）、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 默认 24MiB 缓存 `gate_checks` 全项 true，总峰值 WS ≈96MB 仍超 80MB 红线且缓存已排除为主因（预算曲线证据见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md) §5.4 W0-3，待用户裁定）。
 
 ## 文档与流程门禁（同一 `ci-gate` 内）
 

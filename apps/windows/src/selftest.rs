@@ -1881,7 +1881,9 @@ fn finish_bench(app: &mut App, hwnd: HWND, completed_all_stages: bool) {
         && tall_seen_count == 5
         && decode_failures == 0
         && completed_all_stages;
-    let pass_cache_budget = peak_cache_mb <= 64.5;
+    let budget_mb = app.cache.max_bytes as f64 / (1024.0 * 1024.0);
+    // Gate W0-3: the gate must track the configured budget, not a hardcoded 64.
+    let pass_cache_budget = peak_cache_mb <= budget_mb * 1.01 + 0.5;
     let pass_gpu_slicing = max_bitmap_h <= 4096;
     let scroll_16ms_p95 = tall_render_stats
         .get("p95_ms")
@@ -1892,7 +1894,7 @@ fn finish_bench(app: &mut App, hwnd: HWND, completed_all_stages: bool) {
     let report = serde_json::json!({
         "completed_all_stages": completed_all_stages,
         "errors": errors,
-        "config": { "software_rt": app.opts.software_rt, "window_dip": [app.opts.win_w_dip, app.opts.win_h_dip], "dpi": app.dpi, "cache_budget_mb": 64, "cache_actual_bytes_budget": app.cache.max_bytes },
+        "config": { "software_rt": app.opts.software_rt, "window_dip": [app.opts.win_w_dip, app.opts.win_h_dip], "dpi": app.dpi, "cache_budget_mb": app.opts.cache_mb, "cache_actual_bytes_budget": app.cache.max_bytes },
         "fixtures": {
             "novel_bytes": app.bench.as_ref().unwrap().fixtures.as_ref().map(|f| f.novel_bytes).unwrap_or(0),
             "cbz_bytes": app.bench.as_ref().unwrap().fixtures.as_ref().map(|f| f.cbz_bytes).unwrap_or(0),

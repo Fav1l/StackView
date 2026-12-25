@@ -248,7 +248,7 @@
    - **待做**：为自绘内容实现 `WM_GETOBJECT(UiaRootObjectId)` → `UiaReturnRawElementProvider` + `IRawElementProviderSimple/Fragment`，至少覆盖书架卡片、阅读页面、自绘页签三类；验收 = `uia_probe.exe <hwnd>` 能在自绘区域读到带 Name / ControlType / 正确 BoundingRectangle 的节点，且原生控件行为不回归。脚本落 `tools/` 可重复执行。
 2. **W0-2 条漫切片（2026-12-25 已过）**：根因是可见窗口计算用屏幕坐标 `sy` 反推页内偏移（`scroll_y - sy`），把滚动量计入两次，选中的窗口全部落在视口之外；改为 `vis_top = scroll_y - top`，并增加「屏幕外窗口不绘制、不计 hit」守卫。
    验收 = `tools/verify_win_strip_pixels.py` **同时**断言 trace（`strip_draw_dbg` hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度占比、纸面色占比、占位色不占优），失败即阻；已覆盖 12000px / 9000px / 1200px 三档（长图窗口切片 + 非切片页混排）。
-3. **W0-3 内存**：峰值 WorkingSet ≤ 80MB（当前 98.66MB）。措施：位图缓存 64 -> 48MiB、按可见窗口更激进驱逐、封面缩略图独立 LRU、D2D 目标按需重建；若结构性不可达，出证据并请用户裁定修订红线（唯一需要用户拍板的点）。
+3. **W0-3 内存（2026-12-25 实测，待用户裁定红线）**：`--cache-mb` 参数化（默认 24MiB，clamp 16–256）后扫了预算曲线：48/32/24/16 MiB 对应 bench 总峰值 WS **97.8 / 96.5 / 96.0 / 101.8 MB**——位图缓存不是峰值主因，压预算到 16MiB 反而因重解码升高；峰值出现在条漫滚动阶段，来自解码管线 + 框架基线（空闲书架 WS ≈63MB，其中字体/文楷集合与 D2D 基础设施占大头）。默认 24MiB 下全部门禁通过（`all_gate0_stress_pass`，位图缓存峰值 24.0 ≤ 预算，条漫 p95 4.2ms 不回退），但**总峰值 WS ≈96MB 仍超 80MB 红线，且缓存预算已排除为主因 → 按 ADR 预案请求用户裁定：接受实测数据修订红线，或批准结构性重构（如字体子集化/延迟加载、解码缓冲池上限、私有堆细分账）**。证据：`E:/tools/scratch/stack-audit/w0-3-cache-budget-curve.json` + 4 组 bench-results。
 
 任一项在 M2.2 内未过，则不进入下一子项；若判定结构性不可达，按 5.5 回退顺序重评。
 
@@ -275,7 +275,7 @@
 
 1. **W0-1**：写 raw IUIAutomation 基线脚本（标准 Win32 EDIT 对照）-> 实现 provider 骨架（窗口根 + 搜索框 + 书架卡片）-> 扩到阅读页面与按钮 -> 验收脚本入 tools/。
 2. **W0-2**：对条漫切片分层定位（解码位图内容 -> D2D bitmap 创建 -> DrawBitmap src/dst 坐标 -> 裁剪/变换），每层加像素断言；修复后把「截图非空白」写成回归脚本。
-3. **W0-3**：缓存预算 64 -> 48MiB、可见窗口驱逐、封面 LRU、D2D 目标重建；复跑 --bench 对比峰值与 p95，记录前后数据。
+3. **W0-3**：缓存预算参数化 `--cache-mb`（默认 24MiB）；复跑 --bench 扫预算曲线（48/32/24/16），确认缓存非峰值主因；峰值仍 ≈96MB → 出证据请用户裁定红线（唯一需用户拍板的点）。
 4. **部署**：验证 +crt-static 构建；实现安装版（安装器/开始菜单/卸载/可选文件关联）与便携版（解压即用），两者共用三区数据目录规则并各自跑一遍「导入→阅读→强杀恢复」；更新构建脚本与文档。
 5. **CI**：Android job 加入 ci.yml（assembleDebug + lintDebug + testDebugUnitTest）；Windows 运行时冒烟保持本地脚本（--self-test / verify_win_restore.py / --bench）并把产物路径写进 PR 模板。
 6. **文档**：roadmap 更新 M2.2 状态与未过项；README 同步 Windows 现状；本 ADR 与 ADR-0006（Android）加入 AGENTS 指引。
