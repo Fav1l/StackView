@@ -58,6 +58,8 @@ data class HistoryEntry(
 @Composable
 fun MyScreen(
     repo: LibraryRepository,
+    homeMode: String = "parallel",
+    onSetHomeMode: (String) -> Unit = {},
     onOpenSources: () -> Unit = {},
     onOpenOnline: (platform: String, itemId: String, title: String, cover: String) -> Unit = { _, _, _, _ -> },
 ) {
@@ -230,6 +232,35 @@ fun MyScreen(
             }
         }
         Spacer(Modifier.height(10.dp))
+        // 首页自定义（用户指令 2026-12-25）：默认并列；独占时另一侧首页不加载。
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .background(CardBg, RoundedCornerShape(10.dp))
+                .padding(14.dp),
+        ) {
+            Text("首页自定义", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            Text("并列同时展示漫画与小说；选择独占后另一侧不加载", color = Sub, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("parallel" to "并列", "novel" to "仅小说", "comic" to "仅漫画").forEach { (key, label) ->
+                    val active = homeMode == key
+                    Text(
+                        label,
+                        color = if (active) Accent else Sub,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) Color(0xFFF6EAE5) else PaperBg)
+                            .clickable { onSetHomeMode(key) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).padding(14.dp),
         ) {

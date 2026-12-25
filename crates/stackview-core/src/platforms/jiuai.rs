@@ -312,183 +312,184 @@ pub struct MobileHome {
     /// 热门专题区：分类导航（名称 + /sort/{id}-{page}.html 路径模板）。
     pub topic_tags: Vec<(String, String)>,
 }
+/// 容器截取：起点 <div class="mod {cls}，终点下一个平级 <div class="mod 。
+fn container<'a>(html: &'a str, cls: &str) -> &'a str {
+    let marker = format!("<div class=\"mod {cls}");
+    let start = match html.find(&marker) {
+        Some(i) => i,
+        None => return "",
+    };
+    let after = start + marker.len();
+    let end = html[after..]
+        .find("<div class=\"mod ")
+        .map(|x| after + x)
+        .unwrap_or(html.len());
+    &html[start..end]
+}
+
+/// book-slide 条目（编辑推荐/猜你喜欢/热门小说共用）：
+/// 每 li = a[href=/book/id] + img.lazy[src 封面 alt 名] + span 名 + em 作者。noimg 视为无封面。
+fn parse_slide_items(win: &str, limit: usize) -> Vec<PlatformItem> {
+    let href_re =
+        regex::Regex::new(r#"href="(?:http://(?:www|wap)\.92xs\.info)?/book/(\d+)\.html""#)
+            .unwrap();
+    let img_re =
+        regex::Regex::new(r#"<img class="lazy" src="([^"]+)"[^>]*alt="([^"]{1,80})""#).unwrap();
+    let span_re = regex::Regex::new(r#"<span>([^<]{1,80})</span>"#).unwrap();
+    let author_re = regex::Regex::new(r#"作者：</aria>([^<]{1,40})"#).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for li in win.split("<li") {
+        let id = match href_re.captures(li) {
+            Some(c) => c[1].to_string(),
+            None => continue,
+        };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if out.len() >= limit {
+            break;
+        }
+        let title = span_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .or_else(|| img_re.captures(li).map(|c| c[2].trim().to_string()))
+            .unwrap_or_default();
+        if title.is_empty() {
+            continue;
+        }
+        let cover_raw = img_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let cover = if cover_raw.ends_with("noimg.jpg") {
+            String::new()
+        } else {
+            cover_raw
+        };
+        let author = author_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        out.push(PlatformItem {
+            id,
+            title,
+            cover_url: cover,
+            badge: String::new(),
+            updated_text: String::new(),
+            extra: author,
+        });
+    }
+    out
+}
+
+/// top-list / book-list 条目（热门分类/火热连载/最新小说/首页排行共用）：
+/// img.pic[src alt] + a.tit[href 名] + p.info（作者 span + em.type 分类）。
+fn parse_list_items(win: &str, limit: usize) -> Vec<PlatformItem> {
+    let href_re = regex::Regex::new(r#"<a class="tit" href="(?:http://(?:www|wap)\.92xs\.info)?/book/(\d+)\.html">([^<]{1,80})</a>"#).unwrap();
+    let img_re =
+        regex::Regex::new(r#"<img class="pic lazy" src="([^"]+)"[^>]*alt="([^"]{1,80})""#).unwrap();
+    let author_re = regex::Regex::new(r#"作者：</aria>([^<]{1,40})</span>"#).unwrap();
+    let type_re = regex::Regex::new(r#"<em class="type">([^<]{1,20})</em>"#).unwrap();
+    let serial_re = regex::Regex::new(r#"<em class="serial">([^<]{1,20})</em>"#).unwrap();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for li in win.split("<li") {
+        let cap = match href_re.captures(li) {
+            Some(c) => c,
+            None => continue,
+        };
+        let id = cap[1].to_string();
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        if out.len() >= limit {
+            break;
+        }
+        let title = cap[2].trim().to_string();
+        if title.is_empty() {
+            continue;
+        }
+        let cover_raw = img_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let cover = if cover_raw.ends_with("noimg.jpg") {
+            String::new()
+        } else {
+            cover_raw
+        };
+        let author = author_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let cat = type_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let serial = serial_re
+            .captures(li)
+            .map(|c| c[1].trim().to_string())
+            .unwrap_or_default();
+        let extra = [author.as_str(), cat.as_str()]
+            .iter()
+            .filter(|x| !x.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        out.push(PlatformItem {
+            id,
+            title,
+            cover_url: cover,
+            badge: String::new(),
+            updated_text: serial,
+            extra,
+        });
+    }
+    out
+}
+
+/// banner swiper 条目：a[/book/id] > img[src alt]；相对路径补 wap 站前缀。
+fn parse_swiper_items(win: &str) -> Vec<PlatformItem> {
+    let re = regex::Regex::new(
+        r#"<div class="swiper-slide">\s*<a href="[^"]*?/book/(\d+)\.html">\s*<img src="([^"]+)" alt="([^"]{1,80})">"#,
+    ).unwrap();
+    let mut out = Vec::new();
+    for cap in re.captures_iter(win) {
+        let mut cover = cap[2].trim().to_string();
+        if cover.starts_with('/') {
+            cover = format!("{MOBILE_BASE}{cover}");
+        }
+        out.push(PlatformItem {
+            id: cap[1].to_string(),
+            title: cap[3].trim().to_string(),
+            cover_url: cover,
+            badge: String::new(),
+            updated_text: String::new(),
+            extra: String::new(),
+        });
+    }
+    out
+}
+
 /// 手机版首页五区结构（wap.92xs.info 真实容器，2026-12-25 用户指令「好好了解页面再弄」）。
 ///
 /// 页面骨架（顺序，容器为平级 div.mod）：
 /// 1. banner swiper（swiper-slide ×5：a[/book/N.html] > img[src 封面 alt 书名]，src 可为相对路径）
-/// 2. 编辑推荐 mod rec-book（book-slide li：a[href=/book/id] > img.lazy[src=封面 alt=名] + span 名 + em 作者）
-/// 3. 小说排行榜 mod new-news（tabs 推荐榜/人气榜/女生榜/男生榜 + top-list li：img.pic + a.tit + p.info 作者/类型/连载 + i.num TOPn）
-/// 4. 热门小说 mod hot-book（book-slide，同编辑推荐）
-/// 5. 热门专题 mod new-topic（tags-list：a[/sort/{cat}-{page}.html] img alt=分类 + span 分类名）
-/// 6. 最新小说 mod new-book（book-list li，结构同 top-list）
-///
-/// 注意：「热门小说」四个字在页首 meta description 就出现（约 446 字节处），文本 find 会错位，
-/// 必须按容器 class 切分。封面占位图 noimg.jpg 视为无封面（交 UI 占位）。
+/// 2. 编辑推荐 mod rec-book（book-slide li）
+/// 3. 小说排行榜 mod new-news（top-list li）
+/// 4. 热门小说 mod hot-book（book-slide li）
+/// 5. 热门专题 mod new-topic（tags-list：a[/sort/{cat}-{page}.html]）
+/// 6. 最新小说 mod new-book（book-list li）
 pub fn parse_mobile_home(html: &str) -> MobileHome {
-    // 平级容器截取：起点 <div class="mod {cls}，终点下一个 <div class="mod 。
-    let container = |cls: &str| -> &str {
-        let marker = format!("<div class=\"mod {cls}");
-        let start = match html.find(&marker) {
-            Some(i) => i,
-            None => return "",
-        };
-        let after = start + marker.len();
-        let end = html[after..]
-            .find("<div class=\"mod ")
-            .map(|x| after + x)
-            .unwrap_or(html.len());
-        &html[start..end]
-    };
-
-    // book-slide 条目（编辑推荐/热门小说共用）：每 li = a[href] + img.lazy[src alt] + span 名 + em 作者。
-    let slide_items = |win: &str, limit: usize| -> Vec<PlatformItem> {
-        let href_re =
-            regex::Regex::new(r#"href="(?:http://(?:www|wap)\.92xs\.info)?/book/(\d+)\.html""#)
-                .unwrap();
-        let img_re =
-            regex::Regex::new(r#"<img class="lazy" src="([^"]+)"[^>]*alt="([^"]{1,80})""#).unwrap();
-        let span_re = regex::Regex::new(r#"<span>([^<]{1,80})</span>"#).unwrap();
-        let author_re = regex::Regex::new(r#"作者：</aria>([^<]{1,40})"#).unwrap();
-        let mut seen = std::collections::HashSet::new();
-        let mut out = Vec::new();
-        for li in win.split("<li") {
-            let id = match href_re.captures(li) {
-                Some(c) => c[1].to_string(),
-                None => continue,
-            };
-            if !seen.insert(id.clone()) {
-                continue;
-            }
-            if out.len() >= limit {
-                break;
-            }
-            let title = span_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .or_else(|| img_re.captures(li).map(|c| c[2].trim().to_string()))
-                .unwrap_or_default();
-            if title.is_empty() {
-                continue;
-            }
-            let cover_raw = img_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .unwrap_or_default();
-            let cover = if cover_raw.ends_with("noimg.jpg") {
-                String::new()
-            } else {
-                cover_raw
-            };
-            let author = author_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .unwrap_or_default();
-            out.push(PlatformItem {
-                id,
-                title,
-                cover_url: cover,
-                badge: String::new(),
-                updated_text: String::new(),
-                extra: author,
-            });
-        }
-        out
-    };
-
-    // top-list / book-list 条目（排行榜行与最新小说共用）：
-    // img.pic[src alt] + a.tit[href 名] + p.info（作者 span + em.type 分类 + em.serial 连载中）。
-    let list_items = |win: &str, limit: usize| -> Vec<PlatformItem> {
-        let href_re = regex::Regex::new(r#"<a class="tit" href="(?:http://(?:www|wap)\.92xs\.info)?/book/(\d+)\.html">([^<]{1,80})</a>"#).unwrap();
-        let img_re =
-            regex::Regex::new(r#"<img class="pic lazy" src="([^"]+)"[^>]*alt="([^"]{1,80})""#)
-                .unwrap();
-        let author_re = regex::Regex::new(r#"作者：</aria>([^<]{1,40})</span>"#).unwrap();
-        let type_re = regex::Regex::new(r#"<em class="type">([^<]{1,20})</em>"#).unwrap();
-        let mut seen = std::collections::HashSet::new();
-        let mut out = Vec::new();
-        for li in win.split("<li") {
-            let cap = match href_re.captures(li) {
-                Some(c) => c,
-                None => continue,
-            };
-            let id = cap[1].to_string();
-            if !seen.insert(id.clone()) {
-                continue;
-            }
-            if out.len() >= limit {
-                break;
-            }
-            let title = cap[2].trim().to_string();
-            if title.is_empty() {
-                continue;
-            }
-            let cover_raw = img_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .unwrap_or_default();
-            let cover = if cover_raw.ends_with("noimg.jpg") {
-                String::new()
-            } else {
-                cover_raw
-            };
-            let author = author_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .unwrap_or_default();
-            let cat = type_re
-                .captures(li)
-                .map(|c| c[1].trim().to_string())
-                .unwrap_or_default();
-            // extra = 「作者 · 分类」两段拼（与平台页面信息一致，作者可能为空）
-            let extra = [author.as_str(), cat.as_str()]
-                .iter()
-                .filter(|x| !x.is_empty())
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" · ");
-            out.push(PlatformItem {
-                id,
-                title,
-                cover_url: cover,
-                badge: String::new(),
-                updated_text: String::new(),
-                extra,
-            });
-        }
-        out
-    };
-
-    // banner swiper：a[/book/id] > img[src alt]；相对路径补站点前缀。
-    let swiper_items = |win: &str| -> Vec<PlatformItem> {
-        let re = regex::Regex::new(
-            r#"<div class="swiper-slide">\s*<a href="[^"]*?/book/(\d+)\.html">\s*<img src="([^"]+)" alt="([^"]{1,80})">"#,
-        ).unwrap();
-        let mut out = Vec::new();
-        for cap in re.captures_iter(win) {
-            let mut cover = cap[2].trim().to_string();
-            if cover.starts_with('/') {
-                cover = format!("{BASE}{cover}");
-            }
-            out.push(PlatformItem {
-                id: cap[1].to_string(),
-                title: cap[3].trim().to_string(),
-                cover_url: cover,
-                badge: String::new(),
-                updated_text: String::new(),
-                extra: String::new(),
-            });
-        }
-        out
-    };
-
     // banner 区（不在 mod 容器内）：swiper-container 到 swiper-pagination 之间。
     let banner_win = html
         .find("swiper-container")
         .and_then(|s| html[s..].find("swiper-pagination").map(|e| &html[s..s + e]))
         .unwrap_or("");
 
-    // 热门专题分类：a[/sort/{cat}-{page}] img alt=分类 + span 分类名（span 更完整，回退 alt）。
-    let topic_win = container("new-topic");
+    // 热门专题分类：span 分类名（回退 alt）。
+    let topic_win = container(html, "new-topic");
     let topic_re = regex::Regex::new(
         r#"<a href="(/sort/\d+-\d+\.html)">\s*<img[^>]+alt="([^"]{1,20})">\s*<span>([^<]{1,20})</span>"#,
     ).unwrap();
@@ -503,12 +504,131 @@ pub fn parse_mobile_home(html: &str) -> MobileHome {
     }
 
     MobileHome {
-        swipers: swiper_items(banner_win),
-        editor_picks: slide_items(container("rec-book"), 12),
-        rank_items: list_items(container("new-news"), 20),
-        hot_items: slide_items(container("hot-book"), 12),
-        latest_items: list_items(container("new-book"), 12),
+        swipers: parse_swiper_items(banner_win),
+        editor_picks: parse_slide_items(container(html, "rec-book"), 12),
+        rank_items: parse_list_items(container(html, "new-news"), 20),
+        hot_items: parse_slide_items(container(html, "hot-book"), 12),
+        latest_items: parse_list_items(container(html, "new-book"), 12),
         topic_tags,
+    }
+}
+
+/// 频道页（wap /boy/ /girl/）解析结果（2026-12-25 用户指认布局）：
+/// nav 五按钮（分类/排行榜/男生/女生/完本，占位）+ 小爱猜你喜欢 + 热门分类（tabs+top-list）+ 火热连载。
+pub struct ChannelHome {
+    pub guess: Vec<PlatformItem>,
+    pub hot_tabs: Vec<String>,
+    pub hot_items: Vec<PlatformItem>,
+    pub serial_items: Vec<PlatformItem>,
+    /// 频道导航五按钮（title + 图标 wap 域 URL），固定顺序：分类/排行榜/男生/女生/完本。
+    pub nav: Vec<(String, String)>,
+}
+
+/// 频道页纯解析（/boy/ /girl/ 结构一致，仅内容不同）。
+pub fn parse_channel_home(html: &str) -> ChannelHome {
+    // 频道导航五按钮（/wapcss/nav-*.png 相对路径 → wap 域）。
+    let nav_re = regex::Regex::new(
+        r#"<a href="[^"]*"><img src="(/wapcss/nav-[^"]+)" alt="([^"]{1,12})"><span>[^<]{1,12}</span></a>"#,
+    ).unwrap();
+    let mut nav = Vec::new();
+    for cap in nav_re.captures_iter(html) {
+        let icon = format!("{MOBILE_BASE}{}", &cap[1]);
+        nav.push((cap[2].trim().to_string(), icon));
+    }
+    // 热门分类 tabs：mod-tabs 内 ol li（class="on" 为激活项，本阶段仅首个 tab 内容）。
+    let tab_re = regex::Regex::new(r#"<li(?:\s+class="on")?>([^<]{1,12})</li>"#).unwrap();
+    let tab_win = container(html, "new-news");
+    let mut hot_tabs = Vec::new();
+    for cap in tab_re.captures_iter(tab_win) {
+        let t = cap[1].trim().to_string();
+        if !t.is_empty() {
+            hot_tabs.push(t);
+        }
+    }
+    ChannelHome {
+        guess: parse_slide_items(container(html, "rec-book"), 8),
+        hot_tabs,
+        hot_items: parse_list_items(container(html, "new-news"), 10),
+        serial_items: parse_list_items(container(html, "new-book"), 10),
+        nav,
+    }
+}
+
+/// 拉取频道页并解析（缓存优先 TTL 24h，key jiuuai:channel:{channel}:v1；失败回退旧快照）。
+pub fn channel_home_cached(
+    storage_root: &std::path::Path,
+    channel: &str,
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
+    if channel != "boy" && channel != "girl" {
+        return Err(format!("非法频道 {channel}"));
+    }
+    let cache_key = format!("jiuai:channel:{channel}:v1");
+    let ch_json = |h: &ChannelHome| {
+        serde_json::json!({
+            "guess": h.guess,
+            "hot_tabs": h.hot_tabs,
+            "hot_items": h.hot_items,
+            "serial_items": h.serial_items,
+            "nav": h.nav.iter().map(|(n, i)| serde_json::json!([n, i])).collect::<Vec<_>>(),
+        })
+    };
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, &cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        let body =
+            serde_json::from_slice::<serde_json::Value>(&c.body).unwrap_or(serde_json::json!({}));
+        let mut m = body.as_object().cloned().unwrap_or_default();
+        m.insert("live".into(), serde_json::json!(false));
+        m.insert("stale".into(), serde_json::json!(false));
+        m.insert("cached_at_ms".into(), serde_json::json!(c.fetched_at_ms));
+        m.insert("source".into(), serde_json::json!("cache-fresh"));
+        return Ok(serde_json::Value::Object(m));
+    }
+    let fetch = || -> Result<serde_json::Value, String> {
+        let url = format!("{MOBILE_BASE}/{channel}/");
+        let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+        let html = String::from_utf8_lossy(&bytes).into_owned();
+        let ch = parse_channel_home(&html);
+        if ch.guess.is_empty() && ch.hot_items.is_empty() {
+            let dbg_dir = storage_root.join("cache");
+            let _ = std::fs::create_dir_all(&dbg_dir);
+            let dbg = dbg_dir.join(format!("jiuai-{channel}-debug.html"));
+            let _ = std::fs::write(&dbg, html.as_bytes());
+            return Err(format!(
+                "频道页解析为空：{url} len={}（已存 {dbg:?}）",
+                html.len()
+            ));
+        }
+        Ok(ch_json(&ch))
+    };
+    match fetch() {
+        Ok(body) => {
+            let _ = super::cache::write_cache(
+                storage_root,
+                &cache_key,
+                &serde_json::to_vec(&body).unwrap_or_default(),
+            );
+            let mut m = body.as_object().cloned().unwrap_or_default();
+            m.insert("live".into(), serde_json::json!(true));
+            m.insert("stale".into(), serde_json::json!(false));
+            m.insert("source".into(), serde_json::json!("online"));
+            Ok(serde_json::Value::Object(m))
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, &cache_key) {
+                let body = serde_json::from_slice::<serde_json::Value>(&c.body)
+                    .unwrap_or(serde_json::json!({}));
+                let mut m = body.as_object().cloned().unwrap_or_default();
+                m.insert("live".into(), serde_json::json!(false));
+                m.insert("stale".into(), serde_json::json!(true));
+                m.insert("source".into(), serde_json::json!("cache-stale"));
+                m.insert("error".into(), serde_json::json!(e));
+                return Ok(serde_json::Value::Object(m));
+            }
+            Err(e)
+        }
     }
 }
 

@@ -43,6 +43,10 @@ pub fn home(
         return Ok(serde_json::json!({
             "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
                 .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
+                "tab_tags": serde_json::from_slice::<serde_json::Value>(&c.body)
+                .ok()
+                .and_then(|b| b.get("tab_tags").cloned())
+                .unwrap_or(serde_json::json!([])),
             "live": false,
             "cached_at_ms": c.fetched_at_ms,
             "stale": false,
@@ -63,14 +67,18 @@ pub fn home(
     match fetch() {
         Ok(v) => {
             let secs = parse_home(&v)?;
-            let out = serde_json::json!({ "sections": secs, "live": true, "stale": false, "source": "online" });
+            let tags = parse_tab_tags(&v);
+            let out = serde_json::json!({ "sections": secs, "tab_tags": tags, "live": true, "stale": false, "source": "online" });
             // 写入包一层 {"sections": ...}，与读取侧 .get("sections") 对齐（修复：原来直接存数组，
             // 缓存命中读取时数组上取 sections 恒 None → 每次重启漫画区空白 24h）。
             let _ = super::cache::write_cache(
                 storage_root,
                 cache_key,
-                &serde_json::to_vec(&serde_json::json!({ "sections": out.get("sections").cloned().unwrap_or(serde_json::json!([])) }))
-                    .unwrap_or_default(),
+                &serde_json::to_vec(&serde_json::json!({
+                    "sections": out.get("sections").cloned().unwrap_or(serde_json::json!([])),
+                    "tab_tags": out.get("tab_tags").cloned().unwrap_or(serde_json::json!([])),
+                }))
+                .unwrap_or_default(),
             );
             Ok(out)
         }
@@ -79,6 +87,10 @@ pub fn home(
                 Ok(serde_json::json!({
                     "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
                         .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
+                        "tab_tags": serde_json::from_slice::<serde_json::Value>(&c.body)
+                        .ok()
+                        .and_then(|b| b.get("tab_tags").cloned())
+                        .unwrap_or(serde_json::json!([])),
                     "live": false,
                     "cached_at_ms": c.fetched_at_ms,
                     "stale": true,
@@ -106,6 +118,10 @@ pub fn rank(
         return Ok(serde_json::json!({
             "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
                 .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
+                "tab_tags": serde_json::from_slice::<serde_json::Value>(&c.body)
+                .ok()
+                .and_then(|b| b.get("tab_tags").cloned())
+                .unwrap_or(serde_json::json!([])),
             "live": false,
             "cached_at_ms": c.fetched_at_ms,
             "stale": false,
@@ -141,6 +157,10 @@ pub fn rank(
                 Ok(serde_json::json!({
                     "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
                         .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
+                        "tab_tags": serde_json::from_slice::<serde_json::Value>(&c.body)
+                        .ok()
+                        .and_then(|b| b.get("tab_tags").cloned())
+                        .unwrap_or(serde_json::json!([])),
                     "live": false,
                     "cached_at_ms": c.fetched_at_ms,
                     "stale": true,
@@ -284,6 +304,11 @@ pub fn parse_home(v: &Value) -> Result<Vec<PlatformSection>, String> {
         if title.is_empty() {
             continue;
         }
+        // 用户指令（2026-12-25）：去除热播日漫/精选国漫/精选韩漫——内容与日漫/国漫/韩漫排行
+        // 三榜一致且不全，漫画首页只保留三大排行。
+        if matches!(title.as_str(), "热播日漫" | "精选国漫" | "精选韩漫") {
+            continue;
+        }
         let items = parse_comic_list(sec.get("comic_list").unwrap_or(&Value::Null));
         if items.is_empty() {
             continue;
@@ -291,6 +316,21 @@ pub fn parse_home(v: &Value) -> Result<Vec<PlatformSection>, String> {
         out.push(PlatformSection { title, items });
     }
     Ok(out)
+}
+
+/// 首页分类 tags（/data/home_tab_tags，字符串数组：冒险/恋爱/校园/古风/爆笑/科幻/热血）。
+/// 分类浏览复用搜索接口（/app/api/search?keyword={tag} 实测可用）。
+pub fn parse_tab_tags(v: &Value) -> Vec<String> {
+    v.pointer("/data/home_tab_tags")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str())
+                .filter(|x| !x.trim().is_empty())
+                .map(|x| x.trim().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Pure parser; rank groups use the platform key name (实测) and get the UI 排行 suffix.
@@ -479,9 +519,28 @@ mod tests {
                 {"title":"精选韩漫","comic_list":[{"id":2,"name":"空名测试"}]}]}}"#,
         ).unwrap();
         let secs = parse_home(&v).unwrap();
-        assert_eq!(secs.len(), 2); // 空栏目丢弃
-        assert_eq!(secs[0].title, "热播日漫");
-        let it = &secs[0].items[0];
+        // 用户指令：热播日漫/精选国漫/精选韩漫 三区去除（与三大排行重复）
+        assert_eq!(secs.len(), 0);
+        // 分类 tags 解析
+        let v2: Value =
+            serde_json::from_str(r#"{"code":201,"data":{"home_tab_tags":["冒险","恋爱","校园"]}}"#)
+                .unwrap();
+        let tags = parse_tab_tags(&v2);
+        assert_eq!(
+            tags,
+            vec!["冒险".to_string(), "恋爱".to_string(), "校园".to_string()]
+        );
+        // 保留原 UI 字段断言：用非过滤标题构造
+        let v3: Value = serde_json::from_str(
+            r#"{"code":201,"data":{"home_content_list":[
+                {"title":"热播日漫X","type":1,"comic_list":[
+                    {"id":22613,"name":"备胎女友","picY":"/picY/5699a6771ecf810d280fc617c6afaf56.jpg",
+                     "nums":37,"updatedAt":1795255152,"score":9.2,"hits":1476933,"tags":"爱情,校园"}]}]}}"#,
+        ).unwrap();
+        let secs3 = parse_home(&v3).unwrap();
+        assert_eq!(secs3.len(), 1);
+        assert_eq!(secs3[0].title, "热播日漫X");
+        let it = &secs3[0].items[0];
         assert_eq!(it.id, "22613");
         assert_eq!(it.badge, "37 话");
         assert_eq!(

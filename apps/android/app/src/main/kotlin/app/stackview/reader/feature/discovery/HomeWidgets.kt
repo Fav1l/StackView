@@ -1,0 +1,167 @@
+package app.stackview.reader.feature.discovery
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+
+/** 首页共享视觉语言：卡片/行/区头/chips（漫画与小说两套首页复用同一词汇）。 */
+internal val Accent = Color(0xFFC84B2C)
+internal val Ink = Color(0xFF3A3938)
+internal val Sub = Color(0xFF8A8680)
+internal val CardBg = Color(0xFFF1EEE9)
+
+@Composable
+internal fun SectionHeader(title: String, subtitle: String) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(3.dp))
+        Text(subtitle, color = Sub, fontSize = 12.sp)
+    }
+}
+
+@Composable
+internal fun SectionTitle(title: String) {
+    Text(
+        title,
+        color = Ink,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+internal fun BannerRow(items: List<DiscoveryItem>) {
+    if (items.isEmpty()) return
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(items, key = { "sw-" + it.itemId + it.title }) { item ->
+            Box(
+                Modifier
+                    .width(240.dp)
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFE9E5DF)),
+            ) {
+                if (item.coverUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Text(
+                    item.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
+    Column(Modifier.width(110.dp).clickable { onClick() }) {
+        Box(
+            Modifier
+                .size(110.dp, 150.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFFE9E5DF)),
+        ) {
+            if (item.coverUrl.isNotEmpty()) {
+                AsyncImage(
+                    model = item.coverUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(item.title, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val sub = listOf(item.badge, item.updatedText).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (sub.isNotEmpty()) {
+            Text(sub, color = Sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+internal fun NovelRow(item: DiscoveryItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardBg).clickable { onClick() }.padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(52.dp, 70.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFFE9E5DF)),
+        ) {
+            if (item.coverUrl.isNotEmpty()) {
+                AsyncImage(
+                    model = item.coverUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.extra.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(item.extra, color = Sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (item.updatedText.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text("更新 " + item.updatedText, color = Sub, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** 横滑卡片行（排行区用）。 */
+@Composable
+internal fun CardRow(items: List<DiscoveryItem>, onOpen: (String, String) -> Unit) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(items, key = { it.itemId + it.title }) { item ->
+            ComicCard(item, onClick = { onOpen(item.itemId, item.title) })
+        }
+    }
+}

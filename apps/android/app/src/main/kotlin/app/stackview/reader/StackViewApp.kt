@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.core.model.ShelfKind
 import app.stackview.reader.data.LibraryRepository
+import org.json.JSONObject
 import app.stackview.reader.feature.library.LibraryScreen
 import app.stackview.reader.feature.library.LibraryViewModel
 import app.stackview.reader.feature.reader.comic.ComicReaderScreen
@@ -96,10 +98,36 @@ fun StackViewApp() {
         libraryVm.refresh()
         nav.close()
     }
+    // 覆盖层系统返回键（修复用户报告：部分页面无法返回）
+    androidx.activity.compose.BackHandler(enabled = nav.openOnlineNovel != null) {
+        nav.closeOnlineNovel()
+        libraryVm.refresh()
+    }
+    androidx.activity.compose.BackHandler(enabled = nav.openOnlineComic != null) {
+        nav.closeOnlineComic()
+        libraryVm.refresh()
+    }
 
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
     var showSources by remember { mutableStateOf(false) }
+    // 首页自定义（2026-12-25）：parallel 并列（默认）/ novel 仅小说 / comic 仅漫画。
+    var homeMode by remember { mutableStateOf("parallel") }
+    LaunchedEffect(Unit) {
+        val o = runCatching { repo.platformVerb("settings.get", JSONObject().put("key", "home.mode")) }.getOrNull()
+        var mode = o?.optString("value").orEmpty()
+        if (mode.isBlank()) {
+            // 旧轨道设置迁移：discovery.track_mode → home.mode
+            val legacy = runCatching { repo.platformVerb("settings.get", JSONObject().put("key", "discovery.track_mode")) }
+                .getOrNull()?.optString("value").orEmpty()
+            mode = when (legacy) {
+                "NOVEL" -> "novel"
+                "COMIC" -> "comic"
+                else -> "parallel"
+            }
+        }
+        if (mode == "novel" || mode == "comic" || mode == "parallel") homeMode = mode
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // M2.4-e3：在线小说阅读器（直接覆盖，onBack 回首页）
@@ -150,8 +178,9 @@ fun StackViewApp() {
         Box(modifier = Modifier.weight(1f)) {
         if (open == null) {
             when (shellTab) {
-                0 -> app.stackview.reader.feature.discovery.DiscoveryScreen(
+                0 -> app.stackview.reader.feature.discovery.HomeScreen(
                     repo = repo,
+                    homeMode = homeMode,
                     onOpenNovel = { itemId, title ->
                         nav.openOnlineNovel(AppNavigationViewModel.OnlineCacheTarget("jiuai", itemId, title, ""))
                     },
@@ -161,6 +190,16 @@ fun StackViewApp() {
                 )
                 2 -> app.stackview.reader.feature.settings.MyScreen(
                     repo = repo,
+                    homeMode = homeMode,
+                    onSetHomeMode = { mode ->
+                        homeMode = mode
+                        // 持久化（fire-and-forget）
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                            runCatching {
+                                repo.platformVerb("settings.set", JSONObject().put("key", "home.mode").put("value", mode))
+                            }
+                        }
+                    },
                     onOpenSources = { showSources = true },
                     onOpenOnline = { platform, itemId, title, cover ->
                         nav.openOnline(
@@ -213,6 +252,7 @@ fun StackViewApp() {
             ShellBottomBar(shellTab) { shellTab = it }
         }
         if (showSources) {
+            androidx.activity.compose.BackHandler(enabled = true) { showSources = false }
             app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
         }
     }

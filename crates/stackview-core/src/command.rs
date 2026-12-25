@@ -813,6 +813,29 @@ impl CoreEngine {
                 }
                 Ok(Value::Object(m))
             }
+            "platform.jiuai.channel" => {
+                let channel = req_str(args, "channel")?;
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let out = crate::platforms::jiuai::channel_home_cached(
+                    &self.storage_root,
+                    &channel,
+                    refresh,
+                )
+                .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "jiuai", "channel": channel })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
+            }
             "platform.jiuai.rank" => {
                 let refresh = args
                     .get("refresh")
@@ -1435,6 +1458,65 @@ mod tests {
             first("latest_items")
         );
         assert!(picks > 0 && rank > 0, "五区解析为空");
+    }
+    #[test]
+    #[ignore] // 真实网络：cargo test -p stackview-core jiuai_channel_live -- --ignored --nocapture
+    fn jiuai_channel_live() {
+        for ch in ["boy", "girl"] {
+            let tmp = TempDirGuard::new("jiuai-channel-live");
+            let eng = CoreEngine::open(&tmp.path().to_path_buf()).unwrap();
+            let out = eng.invoke(
+                &json!({ "v":1, "verb":"platform.jiuai.channel", "args": { "channel": ch } })
+                    .to_string(),
+            );
+            let data = call_ok(out);
+            let guess = data
+                .get("guess")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let tabs = data
+                .get("hot_tabs")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let hot = data
+                .get("hot_items")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let serial = data
+                .get("serial_items")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let nav = data
+                .get("nav")
+                .and_then(Value::as_array)
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let first = data
+                .get("guess")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|i| i.get("title").and_then(Value::as_str))
+                .unwrap_or("?")
+                .to_string();
+            let tab1 = data
+                .get("hot_tabs")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+                .to_string();
+            println!(
+                "LIVE {ch}: nav={nav} guess={guess} tabs={tabs} hot={hot} serial={serial} 猜你喜欢首条={first} 热门分类首tab={tab1}"
+            );
+            assert!(
+                guess > 0 && hot > 0 && serial > 0 && nav == 5,
+                "频道解析不完整"
+            );
+        }
     }
     #[test]
     fn online_history_round_trip_filter_and_cascade() {

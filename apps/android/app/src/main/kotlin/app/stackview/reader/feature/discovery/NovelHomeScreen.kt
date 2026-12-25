@@ -1,0 +1,172 @@
+package app.stackview.reader.feature.discovery
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import android.widget.Toast
+
+/**
+ * 小说首页（wap.92xs.info 频道页布局，2026-12-25 用户指认）：
+ * 男生/女生切换 → 五按钮导航（占位）→ 猜你喜欢 → 热门分类（tabs+更多占位）→ 火热连载（更多占位）。
+ */
+@Composable
+fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Unit) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader("小说 · 就爱文学", "男生频道 / 女生频道")
+        // 顶层：男生 / 女生 频道切换
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChannelTab("男生", s.channel == "boy", enabled = !s.channelLoading) { vm.setChannel("boy") }
+            ChannelTab("女生", s.channel == "girl", enabled = !s.channelLoading) { vm.setChannel("girl") }
+        }
+        // 五按钮导航（占位：子页面暂不实现）
+        if (s.nav.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                s.nav.forEach { (label, icon) ->
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AsyncImage(
+                            model = icon,
+                            contentDescription = label,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(label, color = Sub, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        if ((s.loading || s.channelLoading) && s.guess.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Accent, modifier = Modifier.padding(24.dp))
+            }
+            return
+        }
+        // 小爱猜你喜欢
+        if (s.guess.isNotEmpty()) {
+            SectionTitle("猜你喜欢")
+            CardRow(s.guess, onOpen = onOpenNovel)
+        }
+        // 热门分类（tabs + 更多占位）
+        SectionTitleWithMore("热门分类")
+        if (s.hotTabs.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                s.hotTabs.forEachIndexed { idx, tab ->
+                    val active = idx == 0
+                    Text(
+                        tab,
+                        color = if (active) Color.White else Sub,
+                        fontSize = 13.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(
+                                when (idx) {
+                                    0 -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
+                                    s.hotTabs.lastIndex -> RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
+                                    else -> RoundedCornerShape(0.dp)
+                                },
+                            )
+                            .background(if (active) Accent else CardBg)
+                            .clickable { Toast.makeText(context, tab + "分类子页面建设中", Toast.LENGTH_SHORT).show() }
+                            .padding(vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            s.hotItems.forEach { item ->
+                NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        // 火热连载（更多占位）
+        SectionTitleWithMore("火热连载")
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            s.serialItems.forEach { item ->
+                NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        if (s.error != null && s.guess.isEmpty()) {
+            Text(s.error!!, color = Sub, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 区头 + 更多占位（子页面建设中）。 */
+@Composable
+internal fun SectionTitleWithMore(title: String) {
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "更多 ›",
+            color = Sub,
+            fontSize = 12.sp,
+            modifier = Modifier.clickable { Toast.makeText(context, title + "子页面建设中", Toast.LENGTH_SHORT).show() },
+        )
+    }
+}
+
+/** 频道切换 tab（男生/女生）。 */
+@Composable
+private fun ChannelTab(label: String, active: Boolean, enabled: Boolean, onPick: () -> Unit) {
+    Text(
+        label,
+        color = if (active) Accent else Sub,
+        fontSize = 15.sp,
+        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) Color(0xFFF6EAE5) else CardBg)
+            .clickable(enabled = enabled) { onPick() }
+            .padding(horizontal = 28.dp, vertical = 10.dp),
+    )
+}
