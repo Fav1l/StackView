@@ -42,7 +42,7 @@ pub fn home(
     {
         return Ok(serde_json::json!({
             "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
-                .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
             "live": false,
             "cached_at_ms": c.fetched_at_ms,
             "stale": false,
@@ -64,10 +64,13 @@ pub fn home(
         Ok(v) => {
             let secs = parse_home(&v)?;
             let out = serde_json::json!({ "sections": secs, "live": true, "stale": false, "source": "online" });
+            // 写入包一层 {"sections": ...}，与读取侧 .get("sections") 对齐（修复：原来直接存数组，
+            // 缓存命中读取时数组上取 sections 恒 None → 每次重启漫画区空白 24h）。
             let _ = super::cache::write_cache(
                 storage_root,
                 cache_key,
-                &serde_json::to_vec(&out.get("sections")).unwrap_or_default(),
+                &serde_json::to_vec(&serde_json::json!({ "sections": out.get("sections").cloned().unwrap_or(serde_json::json!([])) }))
+                    .unwrap_or_default(),
             );
             Ok(out)
         }
@@ -75,7 +78,7 @@ pub fn home(
             if let Some(c) = super::cache::read_cache(storage_root, cache_key) {
                 Ok(serde_json::json!({
                     "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
-                        .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                        .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
                     "live": false,
                     "cached_at_ms": c.fetched_at_ms,
                     "stale": true,
@@ -102,7 +105,7 @@ pub fn rank(
     {
         return Ok(serde_json::json!({
             "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
-                .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
             "live": false,
             "cached_at_ms": c.fetched_at_ms,
             "stale": false,
@@ -123,10 +126,13 @@ pub fn rank(
         Ok(v) => {
             let secs = parse_rank(&v)?;
             let out = serde_json::json!({ "sections": secs, "live": true, "stale": false, "source": "online" });
+            // 写入包一层 {"sections": ...}，与读取侧 .get("sections") 对齐（修复：原来直接存数组，
+            // 缓存命中读取时数组上取 sections 恒 None → 每次重启漫画区空白 24h）。
             let _ = super::cache::write_cache(
                 storage_root,
                 cache_key,
-                &serde_json::to_vec(&out.get("sections")).unwrap_or_default(),
+                &serde_json::to_vec(&serde_json::json!({ "sections": out.get("sections").cloned().unwrap_or(serde_json::json!([])) }))
+                    .unwrap_or_default(),
             );
             Ok(out)
         }
@@ -134,7 +140,7 @@ pub fn rank(
             if let Some(c) = super::cache::read_cache(storage_root, cache_key) {
                 Ok(serde_json::json!({
                     "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
-                        .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                        .map(|b| if b.is_array() { b } else { b.get("sections").cloned().unwrap_or(serde_json::json!([])) }).unwrap_or(serde_json::json!([])),
                     "live": false,
                     "cached_at_ms": c.fetched_at_ms,
                     "stale": true,
