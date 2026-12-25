@@ -1,4 +1,9 @@
 # Toolchain / build outputs
+# Native probe binaries built from tools/*.cpp (never committed)
+tools/*.exe
+tools/*.obj
+tools/*.pdb
+tools/*.ilk
 .dart_tool/
 .flutter-plugins-dependencies
 .packages
