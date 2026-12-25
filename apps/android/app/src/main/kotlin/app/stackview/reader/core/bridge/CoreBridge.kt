@@ -30,38 +30,57 @@ data class BridgeDiagnostics(
 
 /**
  * Target-architecture bridge client (M2).
- *
- * Never runs on the main thread. All SQLite, parsing and page-manifest work
- * happens in Rust behind the versioned JNI envelope.
+ * Always runs native work on Dispatchers.IO; callers may invoke from any context.
  */
 object CoreBridge {
     private const val TAG = "StackViewCore"
     private val initMutex = Mutex()
     @Volatile private var initializedForDir: String? = null
 
-    suspend fun init(context: Context): CoreHealth {
+    suspend fun init(context: Context): CoreHealth = withContext(Dispatchers.IO) {
         val dir = context.applicationContext.filesDir.absolutePath
         initMutex.withLock {
-            initializedForDir?.let { cached ->
-                if (cached == dir) return readHealth()
+            val cached = initializedForDir
+            if (cached == dir) {
+                readHealth()
+            } else {
+                callSync("core.init", JSONObject().put("storage_dir", dir))
+                initializedForDir = dir
+                val health = readHealth()
+                Log.i(TAG, "core.init ok schema=" + health.schemaVersion + " userDb=" + health.userDbPath)
+                health
             }
-            val initArgs = JSONObject().put("storage_dir", dir)
-            call("core.init", initArgs)
-            initializedForDir = dir
-            val health = readHealth()
-            Log.i(TAG, "core.init ok schema=" + health.schemaVersion + " userDb=" + health.userDbPath)
-            return health
+        }
+    }
+
+    suspend fun ensureReady(context: Context) {
+        val ctx = context.applicationContext
+        if (initializedForDir != ctx.filesDir.absolutePath) {
+            init(ctx)
         }
     }
 
     suspend fun health(): CoreHealth = withContext(Dispatchers.IO) {
-        val dir = initializedForDir ?: error("CoreBridge not initialized")
-        if (dir.isEmpty()) error("CoreBridge not initialized")
+        ensureReadyInternal()
         readHealth()
     }
 
+    /** Generic M2 bridge call from repositories: runs on Dispatchers.IO. */
+    suspend fun call(verb: String, args: JSONObject = JSONObject()): JSONObject = withContext(Dispatchers.IO) {
+        ensureReadyInternal()
+        callSync(verb, args)
+    }
+
+    private suspend fun ensureReadyInternal() {
+        // repositories call ensureReady(context) or init(context) beforehand; if not,
+        // fail with a structured message rather than silently blocking without filesDir.
+        if (initializedForDir == null) {
+            throw IllegalStateException("CoreBridge 尚未初始化，请先调用 init(context) 或 ensureReady(context)")
+        }
+    }
+
     private fun readHealth(): CoreHealth {
-        val data = call("core.health", JSONObject())
+        val data = callSync("core.health", JSONObject())
         val counts = data.getJSONObject("counts")
         return CoreHealth(
             schemaVersion = data.getInt("schema_version"),
@@ -72,10 +91,6 @@ object CoreBridge {
         )
     }
 
-    /**
-     * Diagnostics round-trip on device proving both 50% tracks write and read
-     * exact locators from SQLite, then clean up all test rows and assets.
-     */
     suspend fun runDiagnostics(context: Context): BridgeDiagnostics = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val before = init(appContext)
@@ -87,16 +102,16 @@ object CoreBridge {
                 "第一章 桥\n灯下有人在等。\n第二章 归\n雨停在天亮以前。".toByteArray(Charsets.UTF_8),
                 android.util.Base64.NO_WRAP,
             )
-            val txtBook = call("import.txt", JSONObject()
+            val txtBook = callSync("import.txt", JSONObject()
                 .put("filename", "core-bridge-selfcheck.txt")
                 .put("bytes_base64", txtBase64))
                 .getJSONObject("book")
             textBookId = txtBook.getString("id")
-            call("progress.save", JSONObject()
+            callSync("progress.save", JSONObject()
                 .put("book_id", textBookId)
                 .put("chapter_index", 1)
                 .put("locator", JSONObject().put("unit", "char_offset").put("char_offset", 4)))
-            val textRead = call("progress.get", JSONObject().put("book_id", textBookId))
+            val textRead = callSync("progress.get", JSONObject().put("book_id", textBookId))
                 .getJSONObject("progress").getJSONObject("locator").getInt("char_offset")
 
             tmpZip = File(appContext.cacheDir, "core-bridge-selfcheck.cbz")
@@ -107,17 +122,17 @@ object CoreBridge {
                     zos.closeEntry()
                 }
             }
-            val comicBook = call("import.comicZip", JSONObject().put("path", tmpZip.absolutePath))
+            val comicBook = callSync("import.comicZip", JSONObject().put("path", tmpZip.absolutePath))
                 .getJSONObject("book")
             comicBookId = comicBook.getString("id")
-            call("progress.save", JSONObject()
+            callSync("progress.save", JSONObject()
                 .put("book_id", comicBookId)
                 .put("chapter_index", 0)
                 .put("locator", JSONObject()
                     .put("unit", "page_offset")
                     .put("page_index", 1)
                     .put("page_ratio", 0.5.toDouble())))
-            val comicLoc = call("progress.get", JSONObject().put("book_id", comicBookId))
+            val comicLoc = callSync("progress.get", JSONObject().put("book_id", comicBookId))
                 .getJSONObject("progress").getJSONObject("locator")
 
             val result = BridgeDiagnostics(
@@ -127,21 +142,21 @@ object CoreBridge {
                 comicRatioRoundTrip = comicLoc.getDouble("page_ratio"),
                 shelfCleanAfterCheck = true,
             )
-            call("library.remove", JSONObject().put("book_id", textBookId))
-            call("library.remove", JSONObject().put("book_id", comicBookId))
+            callSync("library.remove", JSONObject().put("book_id", textBookId))
+            callSync("library.remove", JSONObject().put("book_id", comicBookId))
             textBookId = null
             comicBookId = null
             val after = readHealth()
             val clean = after.textBooks == before.textBooks && after.imageBooks == before.imageBooks
             result.copy(health = after, shelfCleanAfterCheck = clean)
         } finally {
-            textBookId?.let { id -> runCatching { call("library.remove", JSONObject().put("book_id", id)) } }
-            comicBookId?.let { id -> runCatching { call("library.remove", JSONObject().put("book_id", id)) } }
+            textBookId?.let { id -> runCatching { callSync("library.remove", JSONObject().put("book_id", id)) } }
+            comicBookId?.let { id -> runCatching { callSync("library.remove", JSONObject().put("book_id", id)) } }
             tmpZip?.let { f -> if (f.exists()) f.delete() }
         }
     }
 
-    private fun call(verb: String, args: JSONObject): JSONObject {
+    private fun callSync(verb: String, args: JSONObject): JSONObject {
         val req = JSONObject()
             .put("v", 1)
             .put("verb", verb)

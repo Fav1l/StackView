@@ -433,6 +433,29 @@ impl Storage {
         Ok(self.cache.query_row("SELECT count(*) FROM image_cache_index", [], |r| r.get(0))?)
     }
 
+    pub fn list_progress_map(&self) -> Result<std::collections::HashMap<String, ProgressRecord>, StorageError> {
+        let mut stmt = self.user.prepare("SELECT book_id, kind, chapter_index, locator_json, updated_at_ms FROM reading_progress")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
+        })?;
+        let mut map = std::collections::HashMap::new();
+        for r in rows {
+            let (id, ks, ci, ls, ts) = r?;
+            if let (Some(kind), Ok(locator)) = (ContentKind::from_name(&ks), serde_json::from_str::<Locator>(&ls)) {
+                map.insert(id.clone(), ProgressRecord {
+                    book_id: id, kind, chapter_index: ci as u32, locator, updated_at_ms: ts,
+                });
+            }
+        }
+        Ok(map)
+    }
+
     pub fn counts(&self) -> Result<serde_json::Value, StorageError> {
         let total: i64 = self.user.query_row("SELECT count(*) FROM books", [], |r| r.get(0))?;
         let text: i64 = self.user.query_row("SELECT count(*) FROM books WHERE kind = 'text'", [], |r| r.get(0))?;

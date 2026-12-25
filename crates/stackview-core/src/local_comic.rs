@@ -78,14 +78,12 @@ impl From<ZipError> for ComicImportError {
 }
 
 pub fn is_image_name(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|ext| {
-            let lower = ext.to_ascii_lowercase();
-            IMAGE_EXTS.contains(&lower.as_str())
-        })
-        .unwrap_or(false)
+    image_ext_lower(name).is_some()
+}
+
+pub fn image_ext_lower(name: &str) -> Option<String> {
+    let ext = Path::new(name).extension().and_then(|s| s.to_str())?.to_ascii_lowercase();
+    if IMAGE_EXTS.contains(&ext.as_str()) { Some(ext) } else { None }
 }
 
 fn ext_lower(name: &str) -> String {

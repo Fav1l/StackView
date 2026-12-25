@@ -116,7 +116,7 @@
   - 宿主编译含 bundled SQLite 的 C 代码时若找不到 `cl.exe`，用 `cmd /c` 先调用 `E:\tools\VS2022BuildTools\VC\Auxiliary\Build\vcvars64.bat` 再执行 `cargo test`。本机 minimal 工具链**未安装 clippy 组件**（除非 `rustup component add` 装过），不要声称跑过 clippy；交付基线为 `cargo test` / `cargo check`（如需交叉编译 `.so`，`cargo ndk` 的 target 是 `stackview-jni`，产物在 `apps/android/app/src/main/jniLibs`）。
 - **Android 构建环境变量**：`JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot`、`ANDROID_HOME=E:\tools\android-sdk`、`GRADLE_USER_HOME=E:\tools\gradle`；Gradle 拉包代理按当前节点设 `127.0.0.1:10808`（在 `apps/android` 下跑 `gradlew.bat --no-daemon :app:assembleDebug`）。
 - **外网下载走用户指定代理**：最近为 `http://127.0.0.1:10808`，用户会随时换节点。连不上先探测端口与代理连通性，不默默直连；`git clone` 经代理曾不稳，优先 `curl -x` 下载 zip 包。
-- **设备红线**：**绝不碰用户真机**（序列号 `Z81QAEZ6222KH`，装有其私人 iReader 数据）。测试只用 **MuMu**（`127.0.0.1:16384` 或 `emulator-5554`，同一台 1080×1920 Android 15 设备；若 ADB 掉线先 `adb connect 127.0.0.1:16384`）。测前 `am force-stop com.chaozh.iReaderFree`，不点开掌阅。
+- **设备红线**：**绝不碰用户真机**（序列号 `Z81QAEZ6222KH`，装有其私人 iReader 数据）。测试只用 **MuMu**（`127.0.0.1:16384` 或 `emulator-5554`，同一台 1080×1920 Android 15 设备；若 ADB 掉线先 `adb connect 127.0.0.1:16384`）。测前 `am force-stop com.chaozh.iReaderFree`，不点开掌阅。本机 Android 15 禁止 shell（uid 2000）直接 `am start` 非导出 Activity，`run-as` 调 `am` 也会因包名不匹配失败；临时测试宿主用 `app/src/debug/AndroidManifest.xml` 以 `tools:replace="android:exported"` 仅在 debug 包放开 `exported=true`（主 manifest / release 保持 `false`）。
 - 临时脚本/截图/下载包统一放 `E:\tools\scratch`，不进仓库目录。
 
 ## 8. 开工四问与收工自检

@@ -9,7 +9,7 @@
 - **已完成**：**M0**（技术骨架）；**M1 探索使命收口**（Logo A「破格 OFF-GRID」、霞鹜文楷、纸白/19+19/五预设/羊皮纸/书边、内联菜单 200/300ms、五卡翻页选择器、小说 PTQ 全量仿真与跨章同动画）。
 - **明确非终态**：`PrototypeApp.kt`（`ui.prototype`，170 KB 单文件、`remember` 内存真源）、`paint::PrototypeState`（Windows 硬编码假数据）是 **M1 探索脚手架，不是最终架构**，自即日起**冻结新功能与新增状态**，按 M2 计划迁移退役。
 - **已完成子项**：**M2.0**（内核契约、SQLite 持久化与本地漫画导入底座，2026-12-25 二元退出标准全过，证据见下节）。
-- **正在进行 / 下一子项**：**M2.1（Android 目标分包与小说/漫画双阅读器接真内核）**。M2 通过前**不做在线书源执行**（联网闭环归 M3）。
+- **正在进行**：**M2.1（Android 目标分包与小说/漫画双阅读器接真内核）**——漫画阅读器与数据层已落地实测，小说 UI 迁移与书架主入口接入进行中，**M2.1 Gate 尚未整体通过**。M2 通过前**不做在线书源执行**（联网闭环归 M3）。
 
 ## M0–M4 总路线（漫画 50% / 小说 50%）
 
@@ -37,16 +37,36 @@
 1. **Rust 测试**：`cargo test -p stackview-core` → **45 passed / 0 failed**（原 26 项无回归 + 新增 19 项），编译零警告。覆盖：字符偏移/页比例边界与跨类型 Locator 拒绝、关库重开进度仍在、清缓存不动用户库与书签、外键级联删除、高版本 schema 安全拒绝、Zip Slip（`../`、绝对路径、盘符）拦截且 staging 清空、路径安全检查先于隐藏文件过滤、自然排序（`2 < 02 < 10`、中文数字）、压缩比/体积策略与真实字节封顶拷贝防 header 造假、多目录 CBZ 分章、文件夹导入只读、重导入失败保留旧书/进度/页文件且无 tmp/bak 残留、伪造 `asset_dir` 不越界删目录、`PublishGuard` 未提交 Drop 恢复旧版本。（注：本机 minimal 工具链未装 clippy 组件，未运行 clippy，不冒充跑过。）
 2. **交叉编译与 Windows 回归**：`cargo ndk -t arm64-v8a -t x86_64` 成功，两 ABI `libstackview_core.so` 已更新（含内置 SQLite）；`cargo check -p stackview-windows` 通过（M2.2 才改 Windows UI）。`gradlew :app:assembleDebug` 通过。
 3. **MuMu 真机/模拟器环境实测**（`127.0.0.1:16384`，Android 15，未触碰真机）：
-   - logcat（IO 线程 3807 执行，非主线程 3778）：`StackViewCore: core.init ok schema=1 userDb=/data/user/0/app.stackview.reader/files/db/library.db` 与 `diagnostics ok textOffset=4 comicPage=1 comicRatio=0.5 shelfClean=true`；无 FATAL / ANR / Rust panic，书架界面截图正常。
-   - 独立拉取设备 `library.db(+wal)` 用宿主 Python `sqlite3` 校验：`user_version=1`、`journal_mode=wal`、`integrity_check=ok`、`PRAGMA foreign_key_check` 0 违规、外键 `ON DELETE CASCADE` 存在、5 张用户表（books/chapters/reading_progress/bookmarks/settings）齐全；自检清理后 books/progress/bookmarks 均为 0 行；`imported/` 与 `cache/` 无残留文件。
+### M2.1 · Android 分包重构与双阅读器接真内核（小说 50% / 漫画 50%）——🚧 进行中（漫画阅读器与数据层已落地实测，小说 UI 与书架接入未完，Gate 未过）
 
-### M2.1 · Android 分包重构与双阅读器接真内核（小说 50% / 漫画 50%）——当前执行子项
+- **小说 50%（数据层已就绪，UI 迁移待做）**：
+  - [x] `LibraryRepository.saveTextProgress` / `getProgress` 接入 `char_offset`；纯函数 `feature/reader/text/TextAnchor`（`pageIndexForCharOffset` / `charOffsetForPage`）及 JVM 重排测试（同一句在两种分页布局下偏移锚定正确）。
+  - [ ] `feature/reader/text` 完整阅读器：把 `PtqMode0Reader`（含跨章虚拟邻页表）、`PageContent`、菜单/19+19 色盘/五预设/五卡翻页/羊皮纸/书边迁入正式包；分页锚定改 `char_offset`（替换百分比反推页码）；清理函数内 mode0 不可达死分支（独立历史 renderer 文件按纪律留档不删）。
+- **漫画 50%（核心阅读器已落地并设备实测）**：
+  - [x] 真实漫画阅读器 `feature/reader/comic`（ComicReaderViewModel + ComicReaderScreen）：
+    - **页漫模式**：全书扁平页序 `FlatPageIndex` + `HorizontalPager`，跨章就是相邻页，滑动连续、零组件重建；左右边缘点击翻页、中心开合菜单、双击放大 2.2x（缩放时锁定翻页并支持拖拽平移）。
+    - **条漫模式**：稳定 key 的 `LazyColumn` + 自研「章缝」分隔卡（细线 + 朱色方点 + 本话完/下一话预告），跨章连续纵向滚动；左右侧点击按一屏平滑翻屏。
+    - **长条图分片渲染**：`ComicImageLoader`（按字节计重 LRU 64 MiB，ARGB_8888 保色彩，并发解码限流 Semaphore=2），超过 4096 源像素的长图走 2048px 窗口切片（JPEG/PNG 用 `BitmapRegionDecoder`，WebP 等 API≥28 用 `ImageDecoder.setCrop`），杜绝整图超 GPU 纹理上限。
+    - **模式切换锚点接续**：页漫 ↔ 条漫切换按当前 `(chapter, page, ratio)` 精确保留阅读位置（不跳页）；菜单模式、夜墨底色持久化到 Rust `settings` 表；自绘线条图标与 200ms 滑块胶囊菜单。
+  - [x] `LibraryRepository`（`data/`）：书架/章节/进度/书签/设置统一走 `NativeCore.invoke`（JSON 信封 + `CoreBridge` IO 协程调度）；SAF 流式导入（TXT、CBZ、`DocumentsContract` 目录遍历，64KB 缓冲不落内存大包，导入临时文件自动清理）。
+  - [x] 内核配套增量（M2.1 前置）：`library.list` 一次返回 `progress` 映射（消除书架 N+1）；`import.comicZip` 支持 SAF `source_key` 与真实文件名标题；新增 `import.stagedFiles`（平台流式落盘后由 Rust 校验/自然排序分章/原子发布/写库，共用 `publish_staged_to_book` RAII 回滚）。
+- **书架/导入壳（下一轮完成）**：`feature.library` 书架 UI 与 `MainActivity` 主入口切换到 Repository（当前主入口仍为旧原型，新漫画阅读器通过非导出 `FeatureHostActivity` 挂载验证；仅 `app/src/debug` 覆盖为 ADB 可启动，主 manifest 与 release 保持 `exported=false`）。
+- **M2.1 Gate（当前未整体过，逐项状态如实记录）**：
+  1. 杀进程原位恢复：漫画页漫与条漫长图均已实测通过（证据见下）；**小说 `char_offset` 杀进程恢复待小说 UI 接入后验**。
+  2. 跨章中帧：漫画页漫跨章滑动与条漫章缝连续滚动中帧已通过；**小说 PTQ 跨章在新分包代码上回归待做**。
+  3. 导入不卡 UI 与长条图：≥200 页 CBZ（实测 220 页）已通过；**1MB+ TXT 导入测试与 UI 内导入交互测试待做**。
 
-- **小说 50%**：`feature.library` + `feature.reader.text` 分包落地，Repository 走 `NativeCore.invoke`；迁移 `PtqMode0Reader`（含跨章虚拟邻页）、`PageContent`、菜单/色盘/五卡/羊皮纸/书边；进度改 `char_offset` 锚点（替换百分比反推页码）；清理函数内 mode0 不可达死分支（独立历史 renderer 文件留档不删）。
-- **漫画 50%**：新建 `feature/reader/comic` 真实阅读器——页漫（翻页动画 + 章界邻页连续）与条漫（连续滚动 + 章缝连续 + `BitmapRegionDecoder` 切片防 GPU 纹理超限）；缩放/适合宽度、页进度 `PageOffset` 恢复、Bitmap LRU ≤64 MiB。
-- **书架/导入**：DB 驱动书架、空书架零崩溃、TXT 与 CBZ/图片目录 SAF 导入在 IO 线程执行、原创双内容筛选样式、继续读直达对应阅读器对应锚点。
-- **M2.1 Gate**：① 杀进程重开小说回同一 `char_offset`（改字号后同一句）、漫画回同一 `(chapter, page_index, ratio)`；② 小说 PTQ 跨章与漫画章界过渡中帧实测无割裂；③ 1MB+ TXT 与 ≥200 页 CBZ 导入不卡 UI；≥12000px 高长条图不 OOM/不触发纹理错误并记录 PSS。
+**M2.1 已完成部分实测证据（2026-12-25，MuMu `127.0.0.1:16384`）**：
 
+- **测试**：Rust `cargo test -p stackview-core` **46/46** 通过（新增 stagedFiles 自然分章/移动发布/`library.list` progress 映射/非法暂存名拒绝用例）；Android JVM `:app:testDebugUnitTest` **5/5** 通过（TextAnchor 2 + FlatPageIndex/StripLayout 3）；`assembleDebug` 通过。
+- **CBZ 导入速度（IO 线程）**：3 话 12 页 CBZ **27ms**；220 页 CBZ（2.18MB）**33ms**（小于一帧 16ms，主线程无阻塞窗口）。导入后 `imported/<book_id>/` 落盘页文件齐全；重导入同 `source_key` 保留原阅读进度。
+- **页漫跨章连续与强杀恢复**：第1话第4页横滑→第2话第1页录屏 **37 个 distinct 帧**，中帧两页并排滑动（[中帧](assets/m2-1-comic-crosschapter-mid.png)）。随后 `am force-stop`（无退出回调）后仅凭 `book_id` 重开：logcat `restored ... ch=1 page=0 ratio=0.0 mode=PAGED`，截图与杀前 **sha256 完全相同**（像素级回到原页）。
+- **模式切换锚点接续**：条漫停在「第3话 · 2/4 页」位置点击「页漫」胶囊，页漫精确落在 `第3话 第2页`，菜单保持 `第 3 / 3 话 · 2 / 4 页`，数据库写入 `chapter_index=2, page_index=1`（独立 sqlite3 查询确认）。菜单视觉见 [漫画菜单](assets/m2-1-comic-chrome.png)。
+- **条漫章缝连续**：章缝卡片自然衔接 `01话 · 完 / 向下继续 · 02话` 与 `第2话 第1页`（[章缝图](assets/m2-1-comic-seam.png)）；14,000px 长条跨章滚动录屏 **40 个 distinct 帧**，无跳变。
+- **长条图（14,000px > 12,000px Gate）切片与内存**：滚到 `y=5000–6500px` 标尺像素级对齐（[长条切片图](assets/m2-1-comic-tall-slice.png)）；ARGB_8888 质量下滚动态 PSS 约 **125.5–143.6MB**（含系统字体/Compose 基线，之前 RGB_565 稳定回落 PSS 约 100MB），无任何 `Bitmap too large` GPU 纹理报错、OOM 或 FATAL。`force-stop` 前 DB 存 `page_ratio=0.34807143`，杀后恢复 `offsetPx=4873`，恢复截图与杀前正文区（y≥80）平均像素差 **0.0**。
+
+![漫画页漫跨章中帧](assets/m2-1-comic-crosschapter-mid.png)
+![漫画条漫章缝](assets/m2-1-comic-seam.png)
 ### M2.2 · Windows 原生双阅读器与 Gate 0 清账（小说 50% / 漫画 50%）
 
 - **小说 50%**：Windows 直链 `CoreEngine`；原生文件对话框 + 拖放导入 TXT；DirectWrite 正文排版（文楷内嵌合规、1.8 行距/0.4em 段距/2 字缩进）与 `char_offset` 恢复。
