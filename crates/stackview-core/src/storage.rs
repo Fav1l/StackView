@@ -613,6 +613,8 @@ impl Storage {
 
     /// 打开（或继续读）一个在线书：upsert online_books + 记录历史行。
     #[allow(clippy::too_many_arguments)]
+    type OnlineBookRow = (String, String, String, String, String, String, String, i64);
+
     pub fn record_online_open(
         &self,
         online_id: &str,
@@ -644,7 +646,7 @@ impl Storage {
         &self,
         online_id: &str,
     ) -> Result<Option<serde_json::Value>, StorageError> {
-        let raw: Option<(String, String, String, String, String, String, String, i64)> = self
+        let raw: Option<OnlineBookRow> = self
             .user
             .query_row(
                 "SELECT id, kind, platform, platform_item_id, title, cover_url, extra_json, added_at_ms FROM online_books WHERE id = ?1",
