@@ -59,10 +59,10 @@ impl Locator {
     }
 
     pub fn validate(self) -> Result<(), DomainError> {
-        if let Self::PageOffset { page_ratio, .. } = self {
-            if !page_ratio.is_finite() || !(0.0..=1.0).contains(&page_ratio) {
-                return Err(DomainError::InvalidPageRatio);
-            }
+        if let Self::PageOffset { page_ratio, .. } = self
+            && (!page_ratio.is_finite() || !(0.0..=1.0).contains(&page_ratio))
+        {
+            return Err(DomainError::InvalidPageRatio);
         }
         Ok(())
     }
@@ -134,7 +134,10 @@ pub struct BookmarkRecord {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DomainError {
-    LocatorKindMismatch { expected: ContentKind, got: ContentKind },
+    LocatorKindMismatch {
+        expected: ContentKind,
+        got: ContentKind,
+    },
     InvalidPageRatio,
     OffsetOutOfBounds(String),
 }
@@ -153,7 +156,10 @@ impl fmt::Display for DomainError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::LocatorKindMismatch { expected, got } => {
-                write!(f, "进度定位单位与作品类型不匹配：作品是 {expected}，定位是 {got}")
+                write!(
+                    f,
+                    "进度定位单位与作品类型不匹配：作品是 {expected}，定位是 {got}"
+                )
             }
             Self::InvalidPageRatio => f.write_str("页内位置比例必须在 0 到 1 之间且为有限数值"),
             Self::OffsetOutOfBounds(msg) => write!(f, "进度位置超出范围：{msg}"),
@@ -170,7 +176,10 @@ pub fn validate_locator(
 ) -> Result<(), DomainError> {
     locator.validate()?;
     if locator.natural_kind() != kind {
-        return Err(DomainError::LocatorKindMismatch { expected: kind, got: locator.natural_kind() });
+        return Err(DomainError::LocatorKindMismatch {
+            expected: kind,
+            got: locator.natural_kind(),
+        });
     }
     if let Some((char_count, page_count)) = chapter_bounds {
         match locator {
@@ -195,7 +204,12 @@ pub fn validate_locator(
 
 pub fn stable_id(prefix: &str, material: &str) -> String {
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in prefix.as_bytes().iter().chain(b":").chain(material.as_bytes()) {
+    for byte in prefix
+        .as_bytes()
+        .iter()
+        .chain(b":")
+        .chain(material.as_bytes())
+    {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
@@ -217,14 +231,20 @@ mod tests {
         assert_eq!(s, "{\"unit\":\"char_offset\",\"char_offset\":42}");
         assert_eq!(serde_json::from_str::<Locator>(&s).unwrap(), c);
 
-        let p = Locator::PageOffset { page_index: 3, page_ratio: 0.5 };
+        let p = Locator::PageOffset {
+            page_index: 3,
+            page_ratio: 0.5,
+        };
         let ps = serde_json::to_string(&p).unwrap();
         assert_eq!(serde_json::from_str::<Locator>(&ps).unwrap(), p);
     }
 
     #[test]
     fn text_rejects_page_locator_and_image_rejects_char_locator() {
-        let page = Locator::PageOffset { page_index: 0, page_ratio: 0.0 };
+        let page = Locator::PageOffset {
+            page_index: 0,
+            page_ratio: 0.0,
+        };
         assert!(matches!(
             validate_locator(ContentKind::Text, page, Some((1000, 0))),
             Err(DomainError::LocatorKindMismatch { .. })
@@ -238,19 +258,79 @@ mod tests {
 
     #[test]
     fn bounds_and_ratio_edges_are_enforced() {
-        assert!(validate_locator(ContentKind::Text, Locator::CharOffset { char_offset: 1000 }, Some((1000, 0))).is_ok());
-        assert!(validate_locator(ContentKind::Text, Locator::CharOffset { char_offset: 1001 }, Some((1000, 0))).is_err());
+        assert!(
+            validate_locator(
+                ContentKind::Text,
+                Locator::CharOffset { char_offset: 1000 },
+                Some((1000, 0))
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_locator(
+                ContentKind::Text,
+                Locator::CharOffset { char_offset: 1001 },
+                Some((1000, 0))
+            )
+            .is_err()
+        );
         for ratio in [-0.01, 1.01, f32::NAN, f32::INFINITY] {
-            assert!(validate_locator(ContentKind::Image, Locator::PageOffset { page_index: 0, page_ratio: ratio }, Some((0, 10))).is_err());
+            assert!(
+                validate_locator(
+                    ContentKind::Image,
+                    Locator::PageOffset {
+                        page_index: 0,
+                        page_ratio: ratio
+                    },
+                    Some((0, 10))
+                )
+                .is_err()
+            );
         }
-        assert!(validate_locator(ContentKind::Image, Locator::PageOffset { page_index: 9, page_ratio: 1.0 }, Some((0, 10))).is_ok());
-        assert!(validate_locator(ContentKind::Image, Locator::PageOffset { page_index: 10, page_ratio: 0.0 }, Some((0, 10))).is_err());
-        assert!(validate_locator(ContentKind::Image, Locator::PageOffset { page_index: 0, page_ratio: 0.0 }, Some((0, 0))).is_err());
+        assert!(
+            validate_locator(
+                ContentKind::Image,
+                Locator::PageOffset {
+                    page_index: 9,
+                    page_ratio: 1.0
+                },
+                Some((0, 10))
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_locator(
+                ContentKind::Image,
+                Locator::PageOffset {
+                    page_index: 10,
+                    page_ratio: 0.0
+                },
+                Some((0, 10))
+            )
+            .is_err()
+        );
+        assert!(
+            validate_locator(
+                ContentKind::Image,
+                Locator::PageOffset {
+                    page_index: 0,
+                    page_ratio: 0.0
+                },
+                Some((0, 0))
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn stable_id_is_deterministic_and_kind_scoped() {
-        assert_eq!(stable_book_id(ContentKind::Text, "/a/b.txt"), stable_book_id(ContentKind::Text, "/a/b.txt"));
-        assert_ne!(stable_book_id(ContentKind::Text, "/a/b.txt"), stable_book_id(ContentKind::Image, "/a/b.txt"));
+        assert_eq!(
+            stable_book_id(ContentKind::Text, "/a/b.txt"),
+            stable_book_id(ContentKind::Text, "/a/b.txt")
+        );
+        assert_ne!(
+            stable_book_id(ContentKind::Text, "/a/b.txt"),
+            stable_book_id(ContentKind::Image, "/a/b.txt")
+        );
     }
 }

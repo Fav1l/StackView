@@ -4,15 +4,15 @@
 //! tracks (Text novel and Image comic) share domain, SQLite storage and import
 //! pipelines; Windows and Android shells stay thin and never parse source payloads.
 
-pub mod image_transform;
-pub mod design_tokens;
-pub mod library_model;
-pub mod sources;
-pub mod local_import;
-pub mod domain;
-pub mod storage;
-pub mod local_comic;
 pub mod command;
+pub mod design_tokens;
+pub mod domain;
+pub mod image_transform;
+pub mod library_model;
+pub mod local_comic;
+pub mod local_import;
+pub mod sources;
+pub mod storage;
 
 pub const APP_ID: &str = "app.stackview.reader";
 
@@ -38,12 +38,19 @@ pub(crate) mod test_util {
     impl TempDirGuard {
         pub fn new(tag: &str) -> Self {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let p = std::env::temp_dir().join(format!("stackview-test-{}-{}-{}", std::process::id(), tag, n));
+            let p = std::env::temp_dir().join(format!(
+                "stackview-test-{}-{}-{}",
+                std::process::id(),
+                tag,
+                n
+            ));
             let _ = std::fs::remove_dir_all(&p);
             std::fs::create_dir_all(&p).unwrap();
             Self(p)
         }
-        pub fn path(&self) -> &Path { &self.0 }
+        pub fn path(&self) -> &Path {
+            &self.0
+        }
     }
 
     impl Drop for TempDirGuard {

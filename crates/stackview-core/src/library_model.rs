@@ -77,7 +77,10 @@ mod tests {
 
     #[test]
     fn reading_position_is_bounded_by_chapter_length() {
-        let position = ReadingPosition { chapter_index: 2, char_offset: 400 };
+        let position = ReadingPosition {
+            chapter_index: 2,
+            char_offset: 400,
+        };
         assert!(position.is_within(1200));
         assert!(!position.is_within(399));
     }

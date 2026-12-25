@@ -73,24 +73,44 @@ pub struct DecodedText {
 pub fn decode_text(bytes: &[u8]) -> DecodedText {
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         let (text, _, had_errors) = encoding_rs::UTF_8.decode(&bytes[3..]);
-        return DecodedText { text: text.into_owned(), encoding: "UTF-8".to_string(), had_errors };
+        return DecodedText {
+            text: text.into_owned(),
+            encoding: "UTF-8".to_string(),
+            had_errors,
+        };
     }
     if bytes.starts_with(&[0xFF, 0xFE]) {
         let (text, _, had_errors) = encoding_rs::UTF_16LE.decode(bytes);
-        return DecodedText { text: text.into_owned(), encoding: "UTF-16LE".to_string(), had_errors };
+        return DecodedText {
+            text: text.into_owned(),
+            encoding: "UTF-16LE".to_string(),
+            had_errors,
+        };
     }
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let (text, _, had_errors) = encoding_rs::UTF_16BE.decode(bytes);
-        return DecodedText { text: text.into_owned(), encoding: "UTF-16BE".to_string(), had_errors };
+        return DecodedText {
+            text: text.into_owned(),
+            encoding: "UTF-16BE".to_string(),
+            had_errors,
+        };
     }
     if let Ok(text) = std::str::from_utf8(bytes) {
-        return DecodedText { text: text.to_string(), encoding: "UTF-8".to_string(), had_errors: false };
+        return DecodedText {
+            text: text.to_string(),
+            encoding: "UTF-8".to_string(),
+            had_errors: false,
+        };
     }
     let mut detector = EncodingDetector::new();
     detector.feed(bytes, true);
     let encoding = detector.guess(None, false);
     let (text, _, had_errors) = encoding.decode(bytes);
-    DecodedText { text: text.into_owned(), encoding: encoding.name().to_string(), had_errors }
+    DecodedText {
+        text: text.into_owned(),
+        encoding: encoding.name().to_string(),
+        had_errors,
+    }
 }
 
 /// Chinese web-novel chapter headings, English chapter headings, and common
@@ -130,7 +150,14 @@ fn build_spine(text: &str) -> Vec<Chapter> {
     }
     let total_chars = text.chars().count();
     if marks.is_empty() {
-        return vec![Chapter { title: "全文".to_string(), start: 0, end: text.len(), start_char: 0, end_char: total_chars, char_count: total_chars }];
+        return vec![Chapter {
+            title: "全文".to_string(),
+            start: 0,
+            end: text.len(),
+            start_char: 0,
+            end_char: total_chars,
+            char_count: total_chars,
+        }];
     }
     let mut chapters = Vec::new();
     let preamble_end = marks[0].0;
@@ -146,8 +173,16 @@ fn build_spine(text: &str) -> Vec<Chapter> {
     }
     for (i, (start, start_char, title)) in marks.iter().enumerate() {
         let start = *start;
-        let end = if i + 1 < marks.len() { marks[i + 1].0 } else { text.len() };
-        let end_char = if i + 1 < marks.len() { marks[i + 1].1 } else { total_chars };
+        let end = if i + 1 < marks.len() {
+            marks[i + 1].0
+        } else {
+            text.len()
+        };
+        let end_char = if i + 1 < marks.len() {
+            marks[i + 1].1
+        } else {
+            total_chars
+        };
         chapters.push(Chapter {
             title: title.clone(),
             start,
@@ -204,7 +239,9 @@ mod tests {
     #[test]
     fn utf8_with_bom_crlf_and_chapter_heading_is_split() {
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
-        bytes.extend_from_slice("第一章 初雪\r\n窗外的雪落了一夜。\r\n\r\n第二章 归途\r\n路上没有行人。\r\n".as_bytes());
+        bytes.extend_from_slice(
+            "第一章 初雪\r\n窗外的雪落了一夜。\r\n\r\n第二章 归途\r\n路上没有行人。\r\n".as_bytes(),
+        );
         let book = import_txt("雪夜行.txt", &bytes).unwrap();
         assert_eq!(book.title, "雪夜行");
         assert_eq!(book.encoding, "UTF-8");
@@ -219,7 +256,11 @@ mod tests {
     #[test]
     fn gbk_bytes_are_detected_and_decoded() {
         let book = import_txt("旧编码.txt", GBK_SAMPLE).unwrap();
-        assert!(book.encoding.to_lowercase().contains("gb"), "encoding was {}", book.encoding);
+        assert!(
+            book.encoding.to_lowercase().contains("gb"),
+            "encoding was {}",
+            book.encoding
+        );
         assert!(book.text.contains("第一章"));
         assert_eq!(book.chapter_count(), 2);
         assert!(book.warnings.is_empty());
@@ -270,7 +311,13 @@ mod tests {
 
     #[test]
     fn empty_file_is_rejected() {
-        assert_eq!(import_txt("空.txt", &[]).unwrap_err(), LocalImportError::Empty);
-        assert_eq!(import_txt("空白.txt", b"  \n".as_slice()).unwrap_err(), LocalImportError::NoReadableText);
+        assert_eq!(
+            import_txt("空.txt", &[]).unwrap_err(),
+            LocalImportError::Empty
+        );
+        assert_eq!(
+            import_txt("空白.txt", b"  \n".as_slice()).unwrap_err(),
+            LocalImportError::NoReadableText
+        );
     }
 }

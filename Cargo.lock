@@ -543,8 +543,11 @@ dependencies = [
 name = "stackview-windows"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "serde_json",
  "stackview-core",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

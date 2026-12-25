@@ -29,7 +29,13 @@ pub fn transform_v7_in_place(payload: &mut [u8], header: V7Header) {
 
 /// Convenience helper for callers that own a full payload buffer.
 pub fn transform_v7(payload: &mut [u8], seed: u32, encrypted_bytes: usize) {
-    transform_v7_in_place(payload, V7Header { seed, encrypted_bytes });
+    transform_v7_in_place(
+        payload,
+        V7Header {
+            seed,
+            encrypted_bytes,
+        },
+    );
 }
 
 #[cfg(test)]
@@ -43,7 +49,10 @@ mod tests {
         transform_v7(&mut buf, 1, 16);
         assert_eq!(
             buf,
-            [0x21, 0x01, 0xc5, 0x4f, 0xd1, 0xd0, 0x1a, 0xb2, 0x25, 0x74, 0xcb, 0x37, 0x8a, 0xae, 0xf5, 0xb1]
+            [
+                0x21, 0x01, 0xc5, 0x4f, 0xd1, 0xd0, 0x1a, 0xb2, 0x25, 0x74, 0xcb, 0x37, 0x8a, 0xae,
+                0xf5, 0xb1
+            ]
         );
     }
 

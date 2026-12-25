@@ -3,9 +3,9 @@
 //! Only stable verbs cross this boundary. Heavy data travels as small DTOs or
 //! file paths, never as an object graph or per-frame byte buffers over JNI.
 
+use jni::JNIEnv;
 use jni::objects::{JByteArray, JObject, JString};
 use jni::sys::jstring;
-use jni::JNIEnv;
 
 fn java_string(env: &JNIEnv<'_>, value: &str) -> jstring {
     match env.new_string(value) {
@@ -52,9 +52,8 @@ pub extern "system" fn Java_app_stackview_reader_core_NativeCore_importTxt<'loca
             .map_err(|e| e.to_string())?;
         serde_json::to_string(&imported).map_err(|e| e.to_string())
     })();
-    let json = payload.unwrap_or_else(|message| {
-        serde_json::json!({ "ok": false, "error": message }).to_string()
-    });
+    let json = payload
+        .unwrap_or_else(|message| serde_json::json!({ "ok": false, "error": message }).to_string());
     java_string(&env, &json)
 }
 
@@ -75,7 +74,8 @@ pub extern "system" fn Java_app_stackview_reader_core_NativeCore_invoke<'local>(
             "ok": false,
             "v": 1,
             "error": { "code": "BAD_ARGUMENT", "message": format!("JNI 请求字符串读取失败：{e}") }
-        }).to_string(),
+        })
+        .to_string(),
     };
     java_string(&env, &payload)
 }

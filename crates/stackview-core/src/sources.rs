@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Read;
 
-use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use flate2::read::{GzDecoder, ZlibDecoder};
 use serde::Serialize;
 use serde_json::Value;
@@ -128,7 +128,16 @@ const CORE_SLOTS: &[&str] = &[
 ];
 
 const LOGIN_GROUP_HINTS: &[&str] = &["人机验证", "验证码", "登录", "login", "captcha", "账号"];
-const SCRIPT_MARKERS: &[&str] = &["@js:", "<js>", "</js>", "java.", "@webview", "<put", "@put", "javascript:"];
+const SCRIPT_MARKERS: &[&str] = &[
+    "@js:",
+    "<js>",
+    "</js>",
+    "java.",
+    "@webview",
+    "<put",
+    "@put",
+    "javascript:",
+];
 
 /// Why a source is or is not a first-cohort declarative candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -225,7 +234,11 @@ fn scalar(value: &Value) -> Option<String> {
         _ => return None,
     };
     let trimmed = text.trim();
-    if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 fn field(value: &Value, key: &str) -> Option<String> {
@@ -242,7 +255,12 @@ fn put(rules: &mut BTreeMap<String, String>, key: &str, value: Option<String>) {
     }
 }
 
-fn map_nested(value: &Value, group: &str, mapping: &[(&str, &str)], rules: &mut BTreeMap<String, String>) {
+fn map_nested(
+    value: &Value,
+    group: &str,
+    mapping: &[(&str, &str)],
+    rules: &mut BTreeMap<String, String>,
+) {
     for (source_key, slot_name) in mapping {
         put(rules, slot_name, nested(value, group, source_key));
     }
@@ -255,11 +273,25 @@ fn map_flat(value: &Value, mapping: &[(&str, &str)], rules: &mut BTreeMap<String
 }
 
 fn detect_format(value: &Value) -> Option<SourceFormat> {
-    let flat = ["ruleSearchUrl", "ruleChapterList", "ruleBookContent", "ruleFindUrl", "ruleSearchList", "ruleBookName"];
+    let flat = [
+        "ruleSearchUrl",
+        "ruleChapterList",
+        "ruleBookContent",
+        "ruleFindUrl",
+        "ruleSearchList",
+        "ruleBookName",
+    ];
     if flat.iter().any(|k| value.get(*k).is_some()) {
         return Some(SourceFormat::Yiciyuan);
     }
-    let nested = ["ruleSearch", "ruleToc", "ruleContent", "ruleBookInfo", "ruleExplore", "searchUrl"];
+    let nested = [
+        "ruleSearch",
+        "ruleToc",
+        "ruleContent",
+        "ruleBookInfo",
+        "ruleExplore",
+        "searchUrl",
+    ];
     if nested.iter().any(|k| value.get(*k).is_some()) {
         return Some(SourceFormat::Legado);
     }
@@ -293,7 +325,11 @@ fn declare_kind(format: SourceFormat, declared_type: Option<&str>) -> ContentKin
     }
 }
 
-fn classify(rules: &BTreeMap<String, String>, group: Option<&str>, login_url: Option<&str>) -> Capability {
+fn classify(
+    rules: &BTreeMap<String, String>,
+    group: Option<&str>,
+    login_url: Option<&str>,
+) -> Capability {
     let script_slots: Vec<String> = rules
         .iter()
         .filter(|(_, v)| {
@@ -307,10 +343,12 @@ fn classify(rules: &BTreeMap<String, String>, group: Option<&str>, login_url: Op
         .filter(|s| !rules.contains_key(**s))
         .map(|s| s.to_string())
         .collect();
-    let group_hint = group.map(|g| {
-        let lowered = g.to_lowercase();
-        LOGIN_GROUP_HINTS.iter().any(|h| lowered.contains(h))
-    }).unwrap_or(false);
+    let group_hint = group
+        .map(|g| {
+            let lowered = g.to_lowercase();
+            LOGIN_GROUP_HINTS.iter().any(|h| lowered.contains(h))
+        })
+        .unwrap_or(false);
     let login_gate_hint = login_url.is_some() || group_hint;
     let readiness = if !missing_core_slots.is_empty() {
         Readiness::Incomplete
@@ -321,7 +359,12 @@ fn classify(rules: &BTreeMap<String, String>, group: Option<&str>, login_url: Op
     } else {
         Readiness::DeclarativeCandidate
     };
-    Capability { readiness, script_slots, login_gate_hint, missing_core_slots }
+    Capability {
+        readiness,
+        script_slots,
+        login_gate_hint,
+        missing_core_slots,
+    }
 }
 
 /// Normalise one source object from either dialect. Returns a human-readable
@@ -330,7 +373,8 @@ pub fn normalize_source(value: &Value) -> Result<NormalizedSource, String> {
     if !value.is_object() {
         return Err("书源条目不是对象".to_string());
     }
-    let format = detect_format(value).ok_or_else(|| "无法识别书源格式（既非开源阅读也非异次元）".to_string())?;
+    let format = detect_format(value)
+        .ok_or_else(|| "无法识别书源格式（既非开源阅读也非异次元）".to_string())?;
     let name = field(value, "bookSourceName").ok_or_else(|| "缺少 bookSourceName".to_string())?;
     let base_url = field(value, "bookSourceUrl").ok_or_else(|| "缺少 bookSourceUrl".to_string())?;
     let mut rules = BTreeMap::new();
@@ -338,62 +382,133 @@ pub fn normalize_source(value: &Value) -> Result<NormalizedSource, String> {
     if format == SourceFormat::Legado {
         put(&mut rules, slot::SEARCH_URL, field(value, "searchUrl"));
         put(&mut rules, slot::EXPLORE_URL, field(value, "exploreUrl"));
-        put(&mut rules, slot::BOOK_URL_PATTERN, field(value, "bookUrlPattern"));
+        put(
+            &mut rules,
+            slot::BOOK_URL_PATTERN,
+            field(value, "bookUrlPattern"),
+        );
         put(&mut rules, slot::LOGIN_URL, field(value, "loginUrl"));
         put(&mut rules, slot::LOGIN_UI, field(value, "loginUi"));
-        put(&mut rules, slot::LOGIN_RESULT, field(value, "loginUrlResult"));
-        map_nested(value, "ruleSearch", &[
-            ("bookList", slot::SEARCH_LIST), ("name", slot::SEARCH_NAME),
-            ("author", slot::SEARCH_AUTHOR), ("bookUrl", slot::SEARCH_BOOK_URL),
-            ("coverUrl", slot::SEARCH_COVER_URL), ("intro", slot::SEARCH_INTRO),
-            ("kind", slot::SEARCH_KIND), ("lastChapter", slot::SEARCH_LAST_CHAPTER),
-            ("wordCount", slot::SEARCH_WORD_COUNT), ("checkKeyWord", slot::SEARCH_CHECK_KEYWORD),
-        ], &mut rules);
-        map_nested(value, "ruleBookInfo", &[
-            ("name", slot::BOOK_INFO_NAME), ("author", slot::BOOK_INFO_AUTHOR),
-            ("coverUrl", slot::BOOK_INFO_COVER_URL), ("intro", slot::BOOK_INFO_INTRO),
-            ("kind", slot::BOOK_INFO_KIND), ("lastChapter", slot::BOOK_INFO_LAST_CHAPTER),
-            ("wordCount", slot::BOOK_INFO_WORD_COUNT), ("tocUrl", slot::BOOK_INFO_TOC_URL),
-            ("init", slot::BOOK_INFO_INIT), ("downloadUrls", slot::BOOK_INFO_DOWNLOAD_URLS),
-        ], &mut rules);
-        map_nested(value, "ruleToc", &[
-            ("chapterList", slot::TOC_LIST), ("chapterName", slot::TOC_NAME),
-            ("chapterUrl", slot::TOC_URL), ("nextTocUrl", slot::TOC_NEXT_URL),
-            ("isVip", slot::TOC_IS_VIP), ("isVolume", slot::TOC_IS_VOLUME),
-            ("updateTime", slot::TOC_UPDATE_TIME),
-        ], &mut rules);
-        map_nested(value, "ruleContent", &[
-            ("content", slot::CONTENT_CONTENT), ("nextContentUrl", slot::CONTENT_NEXT_URL),
-            ("replaceRegex", slot::CONTENT_REPLACE_REGEX), ("imageStyle", slot::CONTENT_IMAGE_STYLE),
-        ], &mut rules);
-        map_nested(value, "ruleExplore", &[
-            ("bookList", slot::EXPLORE_LIST), ("name", slot::EXPLORE_NAME),
-            ("author", slot::EXPLORE_AUTHOR), ("bookUrl", slot::EXPLORE_BOOK_URL),
-            ("coverUrl", slot::EXPLORE_COVER_URL), ("intro", slot::EXPLORE_INTRO),
-            ("kind", slot::EXPLORE_KIND), ("lastChapter", slot::EXPLORE_LAST_CHAPTER),
-            ("wordCount", slot::EXPLORE_WORD_COUNT),
-        ], &mut rules);
+        put(
+            &mut rules,
+            slot::LOGIN_RESULT,
+            field(value, "loginUrlResult"),
+        );
+        map_nested(
+            value,
+            "ruleSearch",
+            &[
+                ("bookList", slot::SEARCH_LIST),
+                ("name", slot::SEARCH_NAME),
+                ("author", slot::SEARCH_AUTHOR),
+                ("bookUrl", slot::SEARCH_BOOK_URL),
+                ("coverUrl", slot::SEARCH_COVER_URL),
+                ("intro", slot::SEARCH_INTRO),
+                ("kind", slot::SEARCH_KIND),
+                ("lastChapter", slot::SEARCH_LAST_CHAPTER),
+                ("wordCount", slot::SEARCH_WORD_COUNT),
+                ("checkKeyWord", slot::SEARCH_CHECK_KEYWORD),
+            ],
+            &mut rules,
+        );
+        map_nested(
+            value,
+            "ruleBookInfo",
+            &[
+                ("name", slot::BOOK_INFO_NAME),
+                ("author", slot::BOOK_INFO_AUTHOR),
+                ("coverUrl", slot::BOOK_INFO_COVER_URL),
+                ("intro", slot::BOOK_INFO_INTRO),
+                ("kind", slot::BOOK_INFO_KIND),
+                ("lastChapter", slot::BOOK_INFO_LAST_CHAPTER),
+                ("wordCount", slot::BOOK_INFO_WORD_COUNT),
+                ("tocUrl", slot::BOOK_INFO_TOC_URL),
+                ("init", slot::BOOK_INFO_INIT),
+                ("downloadUrls", slot::BOOK_INFO_DOWNLOAD_URLS),
+            ],
+            &mut rules,
+        );
+        map_nested(
+            value,
+            "ruleToc",
+            &[
+                ("chapterList", slot::TOC_LIST),
+                ("chapterName", slot::TOC_NAME),
+                ("chapterUrl", slot::TOC_URL),
+                ("nextTocUrl", slot::TOC_NEXT_URL),
+                ("isVip", slot::TOC_IS_VIP),
+                ("isVolume", slot::TOC_IS_VOLUME),
+                ("updateTime", slot::TOC_UPDATE_TIME),
+            ],
+            &mut rules,
+        );
+        map_nested(
+            value,
+            "ruleContent",
+            &[
+                ("content", slot::CONTENT_CONTENT),
+                ("nextContentUrl", slot::CONTENT_NEXT_URL),
+                ("replaceRegex", slot::CONTENT_REPLACE_REGEX),
+                ("imageStyle", slot::CONTENT_IMAGE_STYLE),
+            ],
+            &mut rules,
+        );
+        map_nested(
+            value,
+            "ruleExplore",
+            &[
+                ("bookList", slot::EXPLORE_LIST),
+                ("name", slot::EXPLORE_NAME),
+                ("author", slot::EXPLORE_AUTHOR),
+                ("bookUrl", slot::EXPLORE_BOOK_URL),
+                ("coverUrl", slot::EXPLORE_COVER_URL),
+                ("intro", slot::EXPLORE_INTRO),
+                ("kind", slot::EXPLORE_KIND),
+                ("lastChapter", slot::EXPLORE_LAST_CHAPTER),
+                ("wordCount", slot::EXPLORE_WORD_COUNT),
+            ],
+            &mut rules,
+        );
     } else {
-        map_flat(value, &[
-            ("ruleSearchUrl", slot::SEARCH_URL), ("ruleSearchList", slot::SEARCH_LIST),
-            ("ruleSearchName", slot::SEARCH_NAME), ("ruleSearchAuthor", slot::SEARCH_AUTHOR),
-            ("ruleSearchNoteUrl", slot::SEARCH_BOOK_URL), ("ruleSearchCoverUrl", slot::SEARCH_COVER_URL),
-            ("ruleSearchKind", slot::SEARCH_KIND), ("ruleSearchLastChapter", slot::SEARCH_LAST_CHAPTER),
-            ("ruleSearchUrlNext", slot::SEARCH_NEXT_URL), ("ruleSearchCoverDecoder", slot::SEARCH_COVER_DECODER),
-            ("ruleBookName", slot::BOOK_INFO_NAME), ("ruleBookAuthor", slot::BOOK_INFO_AUTHOR),
-            ("ruleCoverUrl", slot::BOOK_INFO_COVER_URL), ("ruleIntroduce", slot::BOOK_INFO_INTRO),
-            ("ruleBookKind", slot::BOOK_INFO_KIND), ("ruleBookLastChapter", slot::BOOK_INFO_LAST_CHAPTER),
-            ("ruleChapterUrl", slot::BOOK_INFO_TOC_URL), ("ruleCoverDecoder", slot::BOOK_INFO_COVER_DECODER),
-            ("ruleChapterList", slot::TOC_LIST), ("ruleChapterName", slot::TOC_NAME),
-            ("ruleContentUrl", slot::TOC_URL), ("ruleChapterUrlNext", slot::TOC_NEXT_URL),
-            ("ruleChapterId", slot::TOC_ID), ("ruleChapterParentId", slot::TOC_PARENT_ID),
-            ("ruleChapterParentName", slot::TOC_PARENT_NAME),
-            ("ruleBookContent", slot::CONTENT_CONTENT), ("ruleContentUrlNext", slot::CONTENT_NEXT_URL),
-            ("ruleBookContentDecoder", slot::CONTENT_DECODER),
-            ("ruleFindUrl", slot::EXPLORE_URL), ("ruleBookUrlPattern", slot::BOOK_URL_PATTERN),
-            ("loginUrl", slot::LOGIN_URL), ("loginUrlResult", slot::LOGIN_RESULT),
-            ("checkUrl", slot::SOURCE_CHECK_URL),
-        ], &mut rules);
+        map_flat(
+            value,
+            &[
+                ("ruleSearchUrl", slot::SEARCH_URL),
+                ("ruleSearchList", slot::SEARCH_LIST),
+                ("ruleSearchName", slot::SEARCH_NAME),
+                ("ruleSearchAuthor", slot::SEARCH_AUTHOR),
+                ("ruleSearchNoteUrl", slot::SEARCH_BOOK_URL),
+                ("ruleSearchCoverUrl", slot::SEARCH_COVER_URL),
+                ("ruleSearchKind", slot::SEARCH_KIND),
+                ("ruleSearchLastChapter", slot::SEARCH_LAST_CHAPTER),
+                ("ruleSearchUrlNext", slot::SEARCH_NEXT_URL),
+                ("ruleSearchCoverDecoder", slot::SEARCH_COVER_DECODER),
+                ("ruleBookName", slot::BOOK_INFO_NAME),
+                ("ruleBookAuthor", slot::BOOK_INFO_AUTHOR),
+                ("ruleCoverUrl", slot::BOOK_INFO_COVER_URL),
+                ("ruleIntroduce", slot::BOOK_INFO_INTRO),
+                ("ruleBookKind", slot::BOOK_INFO_KIND),
+                ("ruleBookLastChapter", slot::BOOK_INFO_LAST_CHAPTER),
+                ("ruleChapterUrl", slot::BOOK_INFO_TOC_URL),
+                ("ruleCoverDecoder", slot::BOOK_INFO_COVER_DECODER),
+                ("ruleChapterList", slot::TOC_LIST),
+                ("ruleChapterName", slot::TOC_NAME),
+                ("ruleContentUrl", slot::TOC_URL),
+                ("ruleChapterUrlNext", slot::TOC_NEXT_URL),
+                ("ruleChapterId", slot::TOC_ID),
+                ("ruleChapterParentId", slot::TOC_PARENT_ID),
+                ("ruleChapterParentName", slot::TOC_PARENT_NAME),
+                ("ruleBookContent", slot::CONTENT_CONTENT),
+                ("ruleContentUrlNext", slot::CONTENT_NEXT_URL),
+                ("ruleBookContentDecoder", slot::CONTENT_DECODER),
+                ("ruleFindUrl", slot::EXPLORE_URL),
+                ("ruleBookUrlPattern", slot::BOOK_URL_PATTERN),
+                ("loginUrl", slot::LOGIN_URL),
+                ("loginUrlResult", slot::LOGIN_RESULT),
+                ("checkUrl", slot::SOURCE_CHECK_URL),
+            ],
+            &mut rules,
+        );
     }
 
     let declared_type = field(value, "bookSourceType");
@@ -402,26 +517,48 @@ pub fn normalize_source(value: &Value) -> Result<NormalizedSource, String> {
     let login_url = field(value, "loginUrl");
     let capability = classify(&rules, group.as_deref(), login_url.as_deref());
     let declared_enabled = match format {
-        SourceFormat::Legado => value.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-        SourceFormat::Yiciyuan => value.get("enable").and_then(Value::as_bool).unwrap_or(false),
+        SourceFormat::Legado => value
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        SourceFormat::Yiciyuan => value
+            .get("enable")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     };
-    let header = value.get("header").or_else(|| value.get("httpUserAgent")).map(|h| match h {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    });
+    let header = value
+        .get("header")
+        .or_else(|| value.get("httpUserAgent"))
+        .map(|h| match h {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        });
     let weight = field(value, "weight").and_then(|w| w.parse::<i64>().ok());
     let comment = field(value, "bookSourceComment").or_else(|| field(value, "sourceRemark"));
     let user_agent = field(value, "httpUserAgent");
 
     Ok(NormalizedSource {
-        name, group, base_url, format, kind, declared_type, declared_enabled,
-        rules, header, user_agent, login_url, comment, weight, capability,
+        name,
+        group,
+        base_url,
+        format,
+        kind,
+        declared_type,
+        declared_enabled,
+        rules,
+        header,
+        user_agent,
+        login_url,
+        comment,
+        weight,
+        capability,
     })
 }
 
 fn read_limited<R: Read>(reader: R) -> Result<Vec<u8>, ImportError> {
     let mut out = Vec::new();
-    reader.take((MAX_PAYLOAD_BYTES as u64) + 1)
+    reader
+        .take((MAX_PAYLOAD_BYTES as u64) + 1)
         .read_to_end(&mut out)
         .map_err(|e| ImportError::Decompress(e.to_string()))?;
     if out.len() > MAX_PAYLOAD_BYTES {
@@ -452,7 +589,9 @@ pub fn parse_source_payload(raw: &[u8]) -> Result<SourceImport, ImportError> {
         return Err(ImportError::TooLarge);
     }
     let body = raw.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(raw);
-    let text = std::str::from_utf8(body).map_err(|_| ImportError::NotUtf8)?.trim();
+    let text = std::str::from_utf8(body)
+        .map_err(|_| ImportError::NotUtf8)?
+        .trim();
     if text.is_empty() {
         return Err(ImportError::Empty);
     }
@@ -463,7 +602,8 @@ pub fn parse_source_payload(raw: &[u8]) -> Result<SourceImport, ImportError> {
         let decoded_str = std::str::from_utf8(&decoded).map_err(|_| ImportError::NotUtf8)?;
         decoded_str.trim().to_string()
     };
-    let value: Value = serde_json::from_str(&json_text).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
+    let value: Value =
+        serde_json::from_str(&json_text).map_err(|e| ImportError::InvalidJson(e.to_string()))?;
     let items: Vec<Value> = match value {
         Value::Array(items) => items,
         Value::Object(_) => vec![value],
@@ -551,7 +691,10 @@ mod tests {
         value["ruleContent"]["content"] = json!("@js:result.replace('广告','')");
         let source = normalize_source(&value).unwrap();
         assert_eq!(source.capability.readiness, Readiness::NeedsScript);
-        assert_eq!(source.capability.script_slots, vec![slot::CONTENT_CONTENT.to_string()]);
+        assert_eq!(
+            source.capability.script_slots,
+            vec![slot::CONTENT_CONTENT.to_string()]
+        );
     }
 
     #[test]
@@ -577,8 +720,8 @@ mod tests {
 
     #[test]
     fn base64_zlib_wrapper_is_decoded_before_parsing() {
-        use flate2::write::ZlibEncoder;
         use flate2::Compression;
+        use flate2::write::ZlibEncoder;
         use std::io::Write;
         let payload = serde_json::to_vec(&json!([yiciyuan_fixture()])).unwrap();
         let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
@@ -597,7 +740,8 @@ mod tests {
             { "bookSourceName": "缺地址" },
             legado_fixture()
         ]);
-        let parsed = parse_source_payload(serde_json::to_vec(&payload).unwrap().as_slice()).unwrap();
+        let parsed =
+            parse_source_payload(serde_json::to_vec(&payload).unwrap().as_slice()).unwrap();
         assert_eq!(parsed.sources.len(), 1);
         assert_eq!(parsed.rejected.len(), 1);
         assert_eq!(parsed.rejected[0].index, 0);
@@ -605,8 +749,14 @@ mod tests {
 
     #[test]
     fn empty_or_binary_payloads_fail_cleanly() {
-        assert_eq!(parse_source_payload(b"   ").unwrap_err(), ImportError::Empty);
-        assert_eq!(parse_source_payload(&[0xFF, 0xFE, 0x00]).unwrap_err(), ImportError::NotUtf8);
+        assert_eq!(
+            parse_source_payload(b"   ").unwrap_err(),
+            ImportError::Empty
+        );
+        assert_eq!(
+            parse_source_payload(&[0xFF, 0xFE, 0x00]).unwrap_err(),
+            ImportError::NotUtf8
+        );
     }
 
     #[test]

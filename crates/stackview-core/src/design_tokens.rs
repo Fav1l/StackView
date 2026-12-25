@@ -103,6 +103,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn spacing_and_type_scales_are_ascending() {
         assert!(spacing::XS <= spacing::SM && spacing::SM <= spacing::MD);
         assert!(spacing::MD <= spacing::LG && spacing::LG <= spacing::XL);
@@ -112,7 +113,6 @@ mod tests {
         assert!(typography::TITLE_LG < typography::HEADING);
     }
 }
-
 
 /// Semantic M1 tokens. Values mirror docs/product/design-system.md.
 pub mod semantic {
@@ -226,7 +226,11 @@ pub mod semantic {
 pub fn relative_luminance(rgb: u32) -> f64 {
     fn channel(value: u32) -> f64 {
         let c = value as f64 / 255.0;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     }
     let r = channel((rgb >> 16) & 0xFF);
     let g = channel((rgb >> 8) & 0xFF);
@@ -244,10 +248,10 @@ pub fn contrast_ratio(a: u32, b: u32) -> f64 {
 #[cfg(test)]
 mod contrast_tests {
     use super::*;
-    use semantic::light as l;
     use semantic::dark as d;
-    use semantic::hc_light as hl;
     use semantic::hc_dark as hd;
+    use semantic::hc_light as hl;
+    use semantic::light as l;
 
     fn at_least(a: u32, b: u32, minimum: f64, label: &str) {
         let ratio = contrast_ratio(a, b);
@@ -258,30 +262,110 @@ mod contrast_tests {
     fn light_semantic_tokens_meet_contrast_targets() {
         at_least(l::TEXT_PRIMARY, l::BG_CANVAS, 4.5, "light primary/canvas");
         at_least(l::TEXT_PRIMARY, l::BG_SURFACE, 4.5, "light primary/surface");
-        at_least(l::TEXT_SECONDARY, l::BG_CANVAS, 4.5, "light secondary/canvas");
-        at_least(l::TEXT_SECONDARY, l::BG_SURFACE, 4.5, "light secondary/surface");
+        at_least(
+            l::TEXT_SECONDARY,
+            l::BG_CANVAS,
+            4.5,
+            "light secondary/canvas",
+        );
+        at_least(
+            l::TEXT_SECONDARY,
+            l::BG_SURFACE,
+            4.5,
+            "light secondary/surface",
+        );
         at_least(l::TEXT_TERTIARY, l::BG_CANVAS, 4.5, "light tertiary/canvas");
-        at_least(l::ACCENT_TEXT, l::BG_CANVAS, 4.5, "light accent text/canvas");
-        at_least(l::TEXT_ON_ACCENT, l::ACTION_PRIMARY_BG, 4.5, "light on-accent/primary");
+        at_least(
+            l::ACCENT_TEXT,
+            l::BG_CANVAS,
+            4.5,
+            "light accent text/canvas",
+        );
+        at_least(
+            l::TEXT_ON_ACCENT,
+            l::ACTION_PRIMARY_BG,
+            4.5,
+            "light on-accent/primary",
+        );
         at_least(l::TEXT_ON_RAIL, l::BG_RAIL, 4.5, "light on-rail/rail");
-        at_least(l::TEXT_ON_RAIL_MUTED, l::BG_RAIL, 4.5, "light on-rail muted/rail");
-        at_least(l::STATUS_SUCCESS_FG, l::STATUS_SUCCESS_BG, 4.5, "success fg/bg");
-        at_least(l::STATUS_WARNING_FG, l::STATUS_WARNING_BG, 4.5, "warning fg/bg");
-        at_least(l::STATUS_DANGER_FG, l::STATUS_DANGER_BG, 4.5, "danger fg/bg");
-        at_least(l::ACCENT_DEFAULT, l::BG_CANVAS, 3.0, "accent graphics/canvas");
-        at_least(l::BORDER_CONTROL, l::BG_CANVAS, 3.0, "control border/canvas");
+        at_least(
+            l::TEXT_ON_RAIL_MUTED,
+            l::BG_RAIL,
+            4.5,
+            "light on-rail muted/rail",
+        );
+        at_least(
+            l::STATUS_SUCCESS_FG,
+            l::STATUS_SUCCESS_BG,
+            4.5,
+            "success fg/bg",
+        );
+        at_least(
+            l::STATUS_WARNING_FG,
+            l::STATUS_WARNING_BG,
+            4.5,
+            "warning fg/bg",
+        );
+        at_least(
+            l::STATUS_DANGER_FG,
+            l::STATUS_DANGER_BG,
+            4.5,
+            "danger fg/bg",
+        );
+        at_least(
+            l::ACCENT_DEFAULT,
+            l::BG_CANVAS,
+            3.0,
+            "accent graphics/canvas",
+        );
+        at_least(
+            l::BORDER_CONTROL,
+            l::BG_CANVAS,
+            3.0,
+            "control border/canvas",
+        );
         at_least(l::FOCUS_RING, l::BG_CANVAS, 3.0, "focus ring/canvas");
     }
 
     #[test]
     fn dark_and_high_contrast_tokens_meet_targets() {
         at_least(d::TEXT_PRIMARY, d::BG_CANVAS, 4.5, "dark primary/canvas");
-        at_least(d::TEXT_SECONDARY, d::BG_CANVAS, 4.5, "dark secondary/canvas");
-        at_least(d::TEXT_ON_ACCENT, d::ACTION_PRIMARY_BG, 4.5, "dark on-accent/primary");
+        at_least(
+            d::TEXT_SECONDARY,
+            d::BG_CANVAS,
+            4.5,
+            "dark secondary/canvas",
+        );
+        at_least(
+            d::TEXT_ON_ACCENT,
+            d::ACTION_PRIMARY_BG,
+            4.5,
+            "dark on-accent/primary",
+        );
         at_least(d::ACCENT_TEXT, d::BG_CANVAS, 4.5, "dark accent text/canvas");
-        at_least(hl::TEXT_PRIMARY, hl::BG_CANVAS, 7.0, "HC light primary/canvas");
-        at_least(hl::TEXT_ON_ACCENT, hl::ACTION_PRIMARY_BG, 4.5, "HC light primary button");
-        at_least(hd::TEXT_PRIMARY, hd::BG_CANVAS, 7.0, "HC dark primary/canvas");
-        at_least(hd::TEXT_ON_ACCENT, hd::ACTION_PRIMARY_BG, 4.5, "HC dark primary button");
+        at_least(
+            hl::TEXT_PRIMARY,
+            hl::BG_CANVAS,
+            7.0,
+            "HC light primary/canvas",
+        );
+        at_least(
+            hl::TEXT_ON_ACCENT,
+            hl::ACTION_PRIMARY_BG,
+            4.5,
+            "HC light primary button",
+        );
+        at_least(
+            hd::TEXT_PRIMARY,
+            hd::BG_CANVAS,
+            7.0,
+            "HC dark primary/canvas",
+        );
+        at_least(
+            hd::TEXT_ON_ACCENT,
+            hd::ACTION_PRIMARY_BG,
+            4.5,
+            "HC dark primary button",
+        );
     }
 }
