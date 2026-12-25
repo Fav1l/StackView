@@ -16,6 +16,8 @@ import app.stackview.reader.data.LibraryRepository
 import app.stackview.reader.core.bridge.CoreBridge
 import app.stackview.reader.feature.reader.comic.ComicMode
 import app.stackview.reader.feature.reader.comic.ComicReaderScreen
+import app.stackview.reader.feature.reader.text.TextReaderScreen
+import app.stackview.reader.feature.reader.text.TextReaderViewModel
 import app.stackview.reader.feature.reader.comic.ComicReaderViewModel
 import app.stackview.reader.ui.theme.StackViewTheme
 import java.io.File
@@ -33,6 +35,7 @@ class FeatureHostActivity : ComponentActivity() {
         val repo = LibraryRepository(applicationContext)
         val target = intent.getStringExtra("target") ?: "comic"
         val seedZip = intent.getStringExtra("seed_comic_zip")
+        val seedTxt = intent.getStringExtra("seed_txt_file")
         val bookExtra = intent.getStringExtra("book_id")
         val modeExtra = when (intent.getStringExtra("mode")) {
             "STRIP" -> ComicMode.STRIP
@@ -84,6 +87,23 @@ class FeatureHostActivity : ComponentActivity() {
             }
         }
 
+        if (seedTxt != null) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching {
+                    CoreBridge.ensureReady(applicationContext)
+                    val canonical = File(seedTxt).canonicalPath
+                    val book = repo.importTxtPath(canonical, File(canonical).nameWithoutExtension)
+                    android.util.Log.i("FeatureHost", "seed txt bookId=" + book.id)
+                    book.id
+                }.onSuccess { id ->
+                    bookIdState.value = id
+                }.onFailure { e ->
+                    android.util.Log.e("FeatureHost", "seed txt failed", e)
+                    errorState.value = e.message ?: "导入失败"
+                }
+            }
+        }
+
         setContent {
             StackViewTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -92,6 +112,14 @@ class FeatureHostActivity : ComponentActivity() {
                     when {
                         err != null -> Text("Error: " + err, modifier = Modifier.align(Alignment.Center))
                         id == null -> Unit
+                        target == "text" -> {
+                            android.util.Log.i("FeatureHost", "opening book=" + id + " target=text")
+                            val vm: TextReaderViewModel = viewModel(
+                                key = "text-" + id,
+                                factory = TextReaderViewModel.Factory(repo, id),
+                            )
+                            TextReaderScreen(viewModel = vm, onBack = { finish() })
+                        }
                         else -> {
                             android.util.Log.i("FeatureHost", "opening book=" + id + " target=" + target + " mode=" + modeExtra)
                             val vm: ComicReaderViewModel = viewModel(
