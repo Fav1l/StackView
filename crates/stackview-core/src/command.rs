@@ -1,0 +1,820 @@
+//! CoreEngine: typed Rust API (Windows in-process) + versioned JSON command envelope (JNI).
+//!
+//! JSON envelope:
+//! request:  {"v":1,"verb":"library.list","args":{...}}
+//! ok:       {"ok":true,"v":1,"data":...}
+//! error:    {"ok":false,"v":1,"error":{"code":"SNAKE_CASE","message":"中文说明"}}
+//!
+//! Large image bytes never cross the envelope; page lists are file paths.
+
+use crate::domain::{
+    stable_book_id, stable_id, BookRecord, BookmarkRecord, ChapterRecord, ContentKind, DomainError,
+    Locator, ProgressRecord,
+};
+use crate::local_comic::{abs_path, list_folder_images, stage_comic_zip, ComicImportError};
+use crate::local_import::{import_txt, LocalImportError};
+use crate::storage::{now_ms, Storage, StorageError, SCHEMA_VERSION};
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
+use serde_json::{json, Value};
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub const MAX_TXT_FILE_BYTES: u64 = 512 * 1024 * 1024;
+
+#[derive(Debug)]
+pub enum EngineError {
+    Storage(StorageError),
+    Domain(DomainError),
+    Comic(ComicImportError),
+    TxtImport(LocalImportError),
+    BadRequest(String),
+    FileTooLarge(String),
+    FileNotFound(String),
+    Io(String),
+}
+
+impl EngineError {
+    pub fn code(&self) -> &str {
+        match self {
+            Self::Storage(e) => e.code(),
+            Self::Domain(e) => e.code(),
+            Self::Comic(e) => e.code(),
+            Self::TxtImport(LocalImportError::Empty) => "TXT_EMPTY",
+            Self::TxtImport(LocalImportError::NoReadableText) => "TXT_NO_READABLE_TEXT",
+            Self::BadRequest(_) => "BAD_ARGUMENT",
+            Self::FileTooLarge(_) => "FILE_TOO_LARGE",
+            Self::FileNotFound(_) => "FILE_NOT_FOUND",
+            Self::Io(_) => "IO_ERROR",
+        }
+    }
+}
+
+impl fmt::Display for EngineError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Storage(e) => write!(f, "{e}"),
+            Self::Domain(e) => write!(f, "{e}"),
+            Self::Comic(e) => write!(f, "{e}"),
+            Self::TxtImport(e) => write!(f, "{e}"),
+            Self::BadRequest(msg) => write!(f, "参数错误：{msg}"),
+            Self::FileTooLarge(msg) => write!(f, "文件过大超出导入安全上限：{msg}"),
+            Self::FileNotFound(msg) => write!(f, "文件不存在或不可读：{msg}"),
+            Self::Io(msg) => write!(f, "文件操作失败：{msg}"),
+        }
+    }
+}
+impl std::error::Error for EngineError {}
+impl From<StorageError> for EngineError { fn from(e: StorageError) -> Self { Self::Storage(e) } }
+impl From<DomainError> for EngineError { fn from(e: DomainError) -> Self { Self::Domain(e) } }
+impl From<ComicImportError> for EngineError { fn from(e: ComicImportError) -> Self { Self::Comic(e) } }
+impl From<LocalImportError> for EngineError { fn from(e: LocalImportError) -> Self { Self::TxtImport(e) } }
+impl From<serde_json::Error> for EngineError {
+    fn from(e: serde_json::Error) -> Self { Self::Storage(StorageError::Json(e)) }
+}
+
+pub struct CoreEngine {
+    storage_root: PathBuf,
+    storage: Mutex<Storage>,
+}
+
+/// RAII rollback guard: if not committed, restores backup dir or removes new dir.
+struct PublishGuard {
+    final_dir: PathBuf,
+    backup_dir: Option<PathBuf>,
+    committed: bool,
+}
+
+impl Drop for PublishGuard {
+    fn drop(&mut self) {
+        if self.committed { return; }
+        let _ = fs::remove_dir_all(&self.final_dir);
+        if let Some(bak) = &self.backup_dir {
+            if bak.exists() {
+                let _ = fs::rename(bak, &self.final_dir);
+            }
+        }
+    }
+}
+
+impl CoreEngine {
+    pub fn open(root_dir: impl AsRef<Path>) -> Result<Arc<Self>, EngineError> {
+        let root = abs_path(root_dir.as_ref());
+        let storage = Storage::open(&root)?;
+        Ok(Arc::new(Self { storage_root: root, storage: Mutex::new(storage) }))
+    }
+
+    pub fn root_dir(&self) -> &Path { &self.storage_root }
+
+    fn with_storage<T>(&self, f: impl FnOnce(&Storage) -> Result<T, EngineError>) -> Result<T, EngineError> {
+        let guard = self.storage.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        f(&guard)
+    }
+
+    pub fn import_local_txt(&self, filename: &str, bytes: &[u8], source_key: Option<&str>) -> Result<BookRecord, EngineError> {
+        let parsed = import_txt(filename, bytes)?;
+        let key = source_key.unwrap_or(filename);
+        let book_id = stable_book_id(ContentKind::Text, key);
+        self.with_storage(|st| {
+            let existing = st.get_book(&book_id)?;
+            let now = now_ms();
+            let created = existing.as_ref().map(|b| b.created_at_ms).unwrap_or(now);
+            let last_read = existing.as_ref().and_then(|b| b.last_read_at_ms);
+            let chapters: Vec<ChapterRecord> = parsed.chapters.iter().enumerate().map(|(idx, ch)| {
+                ChapterRecord {
+                    book_id: book_id.clone(),
+                    chapter_index: idx as u32,
+                    title: ch.title.clone(),
+                    char_count: ch.char_count as u64,
+                    content_text: parsed.chapter_text(ch).to_string(),
+                    page_count: 0,
+                    pages: Vec::new(),
+                }
+            }).collect();
+            let book = BookRecord {
+                id: book_id.clone(),
+                kind: ContentKind::Text,
+                title: parsed.title.clone(),
+                author: None,
+                source_path: Some(key.to_string()),
+                asset_dir: None,
+                cover_path: None,
+                chapter_count: chapters.len() as u32,
+                page_count_total: None,
+                char_count_total: Some(parsed.char_count as u64),
+                created_at_ms: created,
+                updated_at_ms: now,
+                last_read_at_ms: last_read,
+            };
+            st.upsert_book_with_chapters(&book, &chapters)?;
+            Ok(book)
+        })
+    }
+
+    pub fn import_local_comic_zip(&self, zip_path: &Path) -> Result<BookRecord, EngineError> {
+        let abs = abs_path(zip_path);
+        if !abs.is_file() {
+            return Err(EngineError::FileNotFound(abs.to_string_lossy().into_owned()));
+        }
+        let key = abs.to_string_lossy().into_owned();
+        let book_id = stable_book_id(ContentKind::Image, &key);
+        let imported_root = self.storage_root.join("imported");
+        fs::create_dir_all(&imported_root).map_err(|e| EngineError::Io(e.to_string()))?;
+
+        let tmp_dir = imported_root.join(format!(".tmp-{book_id}"));
+        if tmp_dir.exists() {
+            let _ = fs::remove_dir_all(&tmp_dir);
+        }
+        // Staging never touches existing final_dir; on failure stage_comic_zip cleans tmp_dir.
+        let staged = stage_comic_zip(&abs, &tmp_dir)?;
+
+        let final_dir = imported_root.join(&book_id);
+        let bak_dir = imported_root.join(format!(".bak-{book_id}"));
+        if bak_dir.exists() {
+            let _ = fs::remove_dir_all(&bak_dir);
+        }
+        let had_old = final_dir.exists();
+        if had_old {
+            if let Err(e) = fs::rename(&final_dir, &bak_dir) {
+                let _ = fs::remove_dir_all(&tmp_dir);
+                return Err(EngineError::Io(format!("备份旧导入目录失败：{e}")));
+            }
+        }
+        if let Err(e) = fs::rename(&tmp_dir, &final_dir) {
+            if had_old { let _ = fs::rename(&bak_dir, &final_dir); }
+            let _ = fs::remove_dir_all(&tmp_dir);
+            return Err(EngineError::Io(format!("发布导入目录失败：{e}")));
+        }
+        let mut guard = PublishGuard {
+            final_dir: final_dir.clone(),
+            backup_dir: if had_old { Some(bak_dir.clone()) } else { None },
+            committed: false,
+        };
+
+        let db_result = self.with_storage(|st| {
+            let existing = st.get_book(&book_id)?;
+            let now = now_ms();
+            let created = existing.as_ref().map(|b| b.created_at_ms).unwrap_or(now);
+            let last_read = existing.as_ref().and_then(|b| b.last_read_at_ms);
+            let mut chapters = Vec::new();
+            let mut total_pages = 0u64;
+            for (idx, ch) in staged.chapters.iter().enumerate() {
+                let pages: Vec<String> = ch.file_names.iter()
+                    .map(|name| final_dir.join(name).to_string_lossy().into_owned())
+                    .collect();
+                total_pages += pages.len() as u64;
+                chapters.push(ChapterRecord {
+                    book_id: book_id.clone(),
+                    chapter_index: idx as u32,
+                    title: ch.title.clone(),
+                    char_count: 0,
+                    content_text: String::new(),
+                    page_count: pages.len() as u32,
+                    pages,
+                });
+            }
+            let cover = chapters.first().and_then(|c| c.pages.first().cloned());
+            let book = BookRecord {
+                id: book_id.clone(),
+                kind: ContentKind::Image,
+                title: staged.title.clone(),
+                author: None,
+                source_path: Some(key.clone()),
+                asset_dir: Some(final_dir.to_string_lossy().into_owned()),
+                cover_path: cover,
+                chapter_count: chapters.len() as u32,
+                page_count_total: Some(total_pages),
+                char_count_total: None,
+                created_at_ms: created,
+                updated_at_ms: now,
+                last_read_at_ms: last_read,
+            };
+            st.upsert_book_with_chapters(&book, &chapters)?;
+            Ok(book)
+        });
+
+        match db_result {
+            Ok(book) => {
+                guard.committed = true;
+                if had_old { let _ = fs::remove_dir_all(&bak_dir); }
+                Ok(book)
+            }
+            Err(e) => Err(e), // guard Drop restores backup / removes partial final_dir
+        }
+    }
+
+    pub fn import_local_comic_folder(&self, folder: &Path) -> Result<BookRecord, EngineError> {
+        let abs = abs_path(folder);
+        let fc = list_folder_images(&abs)?;
+        let key = abs.to_string_lossy().into_owned();
+        let book_id = stable_book_id(ContentKind::Image, &key);
+        self.with_storage(|st| {
+            let existing = st.get_book(&book_id)?;
+            let now = now_ms();
+            let created = existing.as_ref().map(|b| b.created_at_ms).unwrap_or(now);
+            let last_read = existing.as_ref().and_then(|b| b.last_read_at_ms);
+            let page_count = fc.page_paths.len() as u32;
+            let ch = ChapterRecord {
+                book_id: book_id.clone(),
+                chapter_index: 0,
+                title: fc.title.clone(),
+                char_count: 0,
+                content_text: String::new(),
+                page_count,
+                pages: fc.page_paths.clone(),
+            };
+            let book = BookRecord {
+                id: book_id.clone(),
+                kind: ContentKind::Image,
+                title: fc.title.clone(),
+                author: None,
+                source_path: Some(key.clone()),
+                asset_dir: None,
+                cover_path: fc.page_paths.first().cloned(),
+                chapter_count: 1,
+                page_count_total: Some(u64::from(page_count)),
+                char_count_total: None,
+                created_at_ms: created,
+                updated_at_ms: now,
+                last_read_at_ms: last_read,
+            };
+            st.upsert_book_with_chapters(&book, &[ch])?;
+            Ok(book)
+        })
+    }
+
+    /// Remove book from library DB (cascades progress/bookmarks/chapters).
+    /// Deletes extracted assets ONLY if asset_dir is exactly our managed folder
+    /// <storage_root>/imported/<book_id>. Never touches source_path or user folders.
+    pub fn remove_book(&self, book_id: &str) -> Result<bool, EngineError> {
+        let removed = self.with_storage(|st| Ok(st.remove_book(book_id)?))?;
+        if let Some(book) = &removed {
+            if let Some(asset) = &book.asset_dir {
+                let expected = self.storage_root.join("imported").join(book_id);
+                if Path::new(asset) == expected {
+                    let _ = fs::remove_dir_all(&expected);
+                }
+            }
+        }
+        Ok(removed.is_some())
+    }
+
+    pub fn clear_cache(&self) -> Result<(usize, usize), EngineError> {
+        let counts = self.with_storage(|st| Ok(st.clear_cache()?))?;
+        let cache_dir = self.storage_root.join("cache");
+        if cache_dir.is_dir() {
+            if let Ok(rd) = fs::read_dir(&cache_dir) {
+                for entry in rd.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() { let _ = fs::remove_dir_all(&p); } else { let _ = fs::remove_file(&p); }
+                }
+            }
+        }
+        Ok(counts)
+    }
+
+    fn save_progress_json(&self, args: &Value) -> Result<ProgressRecord, EngineError> {
+        let book_id = req_str(args, "book_id")?;
+        let chapter_index = req_u32(args, "chapter_index")?;
+        let loc_val = args.get("locator").cloned().ok_or_else(|| EngineError::BadRequest("缺少 locator".into()))?;
+        let locator: Locator = serde_json::from_value(loc_val)
+            .map_err(|e| EngineError::BadRequest(format!("locator 格式不正确：{e}")))?;
+        let updated_at_ms = args.get("updated_at_ms").and_then(Value::as_i64).unwrap_or_else(now_ms);
+        self.with_storage(|st| {
+            let book = st.get_book(&book_id)?.ok_or_else(|| StorageError::BookNotFound(book_id.clone()))?;
+            let rec = ProgressRecord { book_id: book_id.clone(), kind: book.kind, chapter_index, locator, updated_at_ms };
+            st.save_progress(&rec)?;
+            Ok(rec)
+        })
+    }
+
+    pub fn handle_verb(&self, verb: &str, args: &Value) -> Result<Value, EngineError> {
+        match verb {
+            "core.init" | "core.health" => {
+                self.with_storage(|st| Ok(json!({
+                    "schema_version": SCHEMA_VERSION,
+                    "app_id": crate::APP_ID,
+                    "core_version": env!("CARGO_PKG_VERSION"),
+                    "storage_root": self.storage_root.to_string_lossy(),
+                    "user_db": st.user_db_path().to_string_lossy(),
+                    "cache_db": st.cache_db_path().to_string_lossy(),
+                    "counts": st.counts()?,
+                    "supported_locators": ["char_offset", "page_offset"],
+                })))
+            }
+            "library.list" => {
+                let kind = match args.get("kind").and_then(Value::as_str) {
+                    None | Some("") => None,
+                    Some("text") => Some(ContentKind::Text),
+                    Some("image") => Some(ContentKind::Image),
+                    Some(other) => return Err(EngineError::BadRequest(format!("未知作品类型 {other}"))),
+                };
+                let books = self.with_storage(|st| Ok(st.list_books(kind)?))?;
+                Ok(json!({ "books": books }))
+            }
+            "library.get" => {
+                let id = req_str(args, "book_id")?;
+                let book = self.with_storage(|st| Ok(st.get_book(&id)?))?;
+                Ok(json!({ "book": book }))
+            }
+            "library.chapters" => {
+                let id = req_str(args, "book_id")?;
+                let chapters = self.with_storage(|st| Ok(st.list_chapter_meta(&id)?))?;
+                Ok(json!({ "chapters": chapters }))
+            }
+            "library.chapter" => {
+                let id = req_str(args, "book_id")?;
+                let ci = req_u32(args, "chapter_index")?;
+                let include_text = args.get("include_text").and_then(Value::as_bool).unwrap_or(false);
+                let ch = self.with_storage(|st| Ok(st.get_chapter(&id, ci, include_text)?))?;
+                Ok(json!({ "chapter": ch }))
+            }
+            "library.remove" => {
+                let id = req_str(args, "book_id")?;
+                let removed = self.remove_book(&id)?;
+                Ok(json!({ "removed": removed }))
+            }
+            "progress.save" => {
+                let rec = self.save_progress_json(args)?;
+                Ok(json!({ "progress": rec }))
+            }
+            "progress.get" => {
+                let id = req_str(args, "book_id")?;
+                let p = self.with_storage(|st| Ok(st.get_progress(&id)?))?;
+                Ok(json!({ "progress": p }))
+            }
+            "bookmark.save" => {
+                let book_id = req_str(args, "book_id")?;
+                let chapter_index = req_u32(args, "chapter_index")?;
+                let loc_val = args.get("locator").cloned().ok_or_else(|| EngineError::BadRequest("缺少 locator".into()))?;
+                let locator: Locator = serde_json::from_value(loc_val)
+                    .map_err(|e| EngineError::BadRequest(format!("locator 格式不正确：{e}")))?;
+                let created_at_ms = args.get("created_at_ms").and_then(Value::as_i64).unwrap_or_else(now_ms);
+                let id = args.get("id").and_then(Value::as_str).map(str::to_string)
+                    .unwrap_or_else(|| stable_id("bm", &format!("{book_id}:{chapter_index}:{created_at_ms}")));
+                let label = args.get("label").and_then(Value::as_str).unwrap_or("").to_string();
+                let bm = BookmarkRecord { id, book_id, chapter_index, locator, label, created_at_ms };
+                self.with_storage(|st| { st.save_bookmark(&bm)?; Ok(()) })?;
+                Ok(json!({ "bookmark": bm }))
+            }
+            "bookmark.list" => {
+                let id = req_str(args, "book_id")?;
+                let list = self.with_storage(|st| Ok(st.list_bookmarks(&id)?))?;
+                Ok(json!({ "bookmarks": list }))
+            }
+            "bookmark.delete" => {
+                let id = req_str(args, "id")?;
+                let deleted = self.with_storage(|st| Ok(st.delete_bookmark(&id)?))?;
+                Ok(json!({ "deleted": deleted }))
+            }
+            "settings.set" => {
+                let key = req_str(args, "key")?;
+                let value = args.get("value").cloned().ok_or_else(|| EngineError::BadRequest("缺少 value".into()))?;
+                self.with_storage(|st| { st.set_setting(&key, &value)?; Ok(()) })?;
+                Ok(json!({ "saved": true }))
+            }
+            "settings.get" => {
+                let key = req_str(args, "key")?;
+                let value = self.with_storage(|st| Ok(st.get_setting(&key)?))?;
+                Ok(json!({ "value": value }))
+            }
+            "import.txt" => {
+                if let Some(path) = args.get("path").and_then(Value::as_str) {
+                    let p = abs_path(Path::new(path));
+                    if !p.is_file() {
+                        return Err(EngineError::FileNotFound(p.to_string_lossy().into_owned()));
+                    }
+                    let meta = fs::metadata(&p).map_err(|e| EngineError::Io(e.to_string()))?;
+                    if meta.len() > MAX_TXT_FILE_BYTES {
+                        return Err(EngineError::FileTooLarge(format!("{} 字节", meta.len())));
+                    }
+                    let fname = args.get("filename").and_then(Value::as_str)
+                        .map(str::to_string)
+                        .or_else(|| p.file_name().map(|s| s.to_string_lossy().into_owned()))
+                        .unwrap_or_else(|| "导入小说.txt".into());
+                    let bytes = fs::read(&p).map_err(|e| EngineError::Io(e.to_string()))?;
+                    let source_key = args.get("source_key").and_then(Value::as_str).unwrap_or(path);
+                    let book = self.import_local_txt(&fname, &bytes, Some(source_key))?;
+                    Ok(json!({ "book": book }))
+                } else if let Some(b64) = args.get("bytes_base64").and_then(Value::as_str) {
+                    if b64.len() as u64 > MAX_TXT_FILE_BYTES * 2 {
+                        return Err(EngineError::FileTooLarge("base64 内容过大".into()));
+                    }
+                    let bytes = BASE64_STANDARD.decode(b64)
+                        .map_err(|e| EngineError::BadRequest(format!("bytes_base64 解码失败：{e}")))?;
+                    let fname = args.get("filename").and_then(Value::as_str).unwrap_or("导入小说.txt");
+                    let book = self.import_local_txt(fname, &bytes, None)?;
+                    Ok(json!({ "book": book }))
+                } else {
+                    Err(EngineError::BadRequest("import.txt 需要 path 或 bytes_base64".into()))
+                }
+            }
+            "import.comicZip" => {
+                let path = req_str(args, "path")?;
+                let book = self.import_local_comic_zip(Path::new(&path))?;
+                Ok(json!({ "book": book }))
+            }
+            "import.comicFolder" => {
+                let path = req_str(args, "path")?;
+                let book = self.import_local_comic_folder(Path::new(&path))?;
+                Ok(json!({ "book": book }))
+            }
+            "cache.clear" => {
+                let (a, b) = self.clear_cache()?;
+                Ok(json!({ "cleared_manifest_rows": a, "cleared_image_index_rows": b }))
+            }
+            other => Err(EngineError::BadRequest(format!("未知命令动词 {other}"))),
+        }
+    }
+
+    pub fn invoke_value(&self, req: &Value) -> Value {
+        let v = req.get("v").and_then(Value::as_i64).unwrap_or(1);
+        if v != 1 {
+            return json!({ "ok": false, "v": 1, "error": { "code": "UNSUPPORTED_VERSION", "message": format!("不支持的协议版本 {v}") } });
+        }
+        let verb = req.get("verb").and_then(Value::as_str).unwrap_or("");
+        let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        match self.handle_verb(verb, &args) {
+            Ok(data) => json!({ "ok": true, "v": 1, "data": data }),
+            Err(e) => json!({ "ok": false, "v": 1, "error": { "code": e.code(), "message": e.to_string() } }),
+        }
+    }
+
+    pub fn invoke(&self, request_json: &str) -> String {
+        match serde_json::from_str::<Value>(request_json) {
+            Ok(v) => self.invoke_value(&v).to_string(),
+            Err(e) => json!({ "ok": false, "v": 1, "error": { "code": "BAD_JSON", "message": format!("请求 JSON 解析失败：{e}") } }).to_string(),
+        }
+    }
+}
+
+
+#[cfg(test)]
+impl CoreEngine {
+    fn get_progress_test(&self, id: &str) -> ProgressRecord {
+        self.get_progress_test_opt(id).unwrap()
+    }
+    fn get_progress_test_opt(&self, id: &str) -> Option<ProgressRecord> {
+        self.with_storage(|st| Ok(st.get_progress(id)?)).unwrap()
+    }
+    fn list_books_test(&self, kind: Option<ContentKind>) -> Vec<BookRecord> {
+        self.with_storage(|st| Ok(st.list_books(kind)?)).unwrap()
+    }
+    fn get_chapter_test(&self, id: &str, ci: u32) -> ChapterRecord {
+        self.with_storage(|st| Ok(st.get_chapter(id, ci, false)?)).unwrap().unwrap()
+    }
+}
+
+fn req_str(args: &Value, key: &str) -> Result<String, EngineError> {
+    args.get(key).and_then(Value::as_str).map(str::to_string)
+        .ok_or_else(|| EngineError::BadRequest(format!("缺少字符串参数 {key}")))
+}
+
+fn req_u32(args: &Value, key: &str) -> Result<u32, EngineError> {
+    let v = args.get(key).and_then(Value::as_u64)
+        .ok_or_else(|| EngineError::BadRequest(format!("缺少非负整数参数 {key}")))?;
+    u32::try_from(v).map_err(|_| EngineError::BadRequest(format!("参数 {key} 超出 u32 范围")))
+}
+
+fn error_envelope(code: &str, message: &str) -> String {
+    json!({ "ok": false, "v": 1, "error": { "code": code, "message": message } }).to_string()
+}
+
+static GLOBAL_ENGINE: OnceLock<Mutex<Option<Arc<CoreEngine>>>> = OnceLock::new();
+
+fn global_slot() -> &'static Mutex<Option<Arc<CoreEngine>>> {
+    GLOBAL_ENGINE.get_or_init(|| Mutex::new(None))
+}
+
+/// Process-global entry used by Android JNI. core.init opens the engine lazily;
+/// every other verb requires core.init to have succeeded first.
+pub fn global_invoke(request_json: &str) -> String {
+    let req: Value = match serde_json::from_str(request_json) {
+        Ok(v) => v,
+        Err(e) => return error_envelope("BAD_JSON", &format!("请求 JSON 解析失败：{e}")),
+    };
+    let verb = req.get("verb").and_then(Value::as_str).unwrap_or("").to_string();
+    if verb == "core.init" {
+        let dir = req.get("args").and_then(|a| a.get("storage_dir")).and_then(Value::as_str);
+        let Some(dir) = dir else {
+            return error_envelope("BAD_ARGUMENT", "core.init 缺少 storage_dir 参数");
+        };
+        let target = abs_path(Path::new(dir));
+        {
+            let mut slot = global_slot().lock().unwrap_or_else(|p| p.into_inner());
+            let need_open = match slot.as_ref() {
+                Some(eng) => eng.root_dir() != target,
+                None => true,
+            };
+            if need_open {
+                match CoreEngine::open(&target) {
+                    Ok(eng) => *slot = Some(eng),
+                    Err(e) => return error_envelope(e.code(), &e.to_string()),
+                }
+            }
+        }
+        let eng = {
+            let slot = global_slot().lock().unwrap_or_else(|p| p.into_inner());
+            slot.clone()
+        };
+        return match eng {
+            Some(e) => e.invoke_value(&req).to_string(),
+            None => error_envelope("INTERNAL", "core.init 状态异常"),
+        };
+    }
+
+    let eng = {
+        let slot = global_slot().lock().unwrap_or_else(|p| p.into_inner());
+        slot.clone()
+    };
+    match eng {
+        Some(e) => e.invoke_value(&req).to_string(),
+        None => error_envelope("NOT_INITIALIZED", "内核尚未初始化，请先调用 core.init"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::TempDirGuard;
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+    use std::io::Write;
+
+    fn build_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let cursor = std::io::Cursor::new(Vec::new());
+        let mut zw = ZipWriter::new(cursor);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        for (name, data) in entries {
+            zw.start_file(*name, opts).unwrap();
+            zw.write_all(data).unwrap();
+        }
+        zw.finish().unwrap().into_inner()
+    }
+
+    fn call_ok(env_json: String) -> Value {
+        let v: Value = serde_json::from_str(&env_json).unwrap();
+        assert_eq!(v.get("ok").and_then(Value::as_bool), Some(true), "expected ok envelope, got {v}");
+        v.get("data").cloned().unwrap()
+    }
+
+    fn call_err(env_json: String) -> (String, String) {
+        let v: Value = serde_json::from_str(&env_json).unwrap();
+        assert_eq!(v.get("ok").and_then(Value::as_bool), Some(false), "expected error envelope, got {v}");
+        let err = v.get("error").unwrap();
+        (
+            err.get("code").and_then(Value::as_str).unwrap_or("").to_string(),
+            err.get("message").and_then(Value::as_str).unwrap_or("").to_string(),
+        )
+    }
+
+    #[test]
+    fn envelope_and_global_init_lifecycle_work() {
+        let tmp = TempDirGuard::new("global-init");
+        let dir = tmp.path().to_string_lossy().into_owned();
+        // Unknown verb before init (or already initialized by another parallel test) still returns structured JSON
+        let h = global_invoke(&json!({"v":1,"verb":"core.init","args":{"storage_dir":dir}}).to_string());
+        let data = call_ok(h);
+        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(1));
+        assert!(Path::new(&tmp.path().join("db").join("library.db")).exists());
+        assert!(Path::new(&tmp.path().join("db").join("cache.db")).exists());
+
+        let bad = global_invoke("not json");
+        assert_eq!(call_err(bad).0, "BAD_JSON");
+        let bad_ver = global_invoke(&json!({"v":99,"verb":"core.health","args":{}}).to_string());
+        assert_eq!(call_err(bad_ver).0, "UNSUPPORTED_VERSION");
+    }
+
+    #[test]
+    fn fifty_fifty_books_and_progress_survive_engine_reopen() {
+        let tmp = TempDirGuard::new("fifty-fifty");
+        let root = tmp.path().to_path_buf();
+        let folder = tmp.path().join("comic-src");
+        fs::create_dir_all(&folder).unwrap();
+        for name in ["p10.png", "p2.png", "p1.png"] {
+            fs::write(folder.join(name), b"page-bytes").unwrap();
+        }
+        let orig_folder_files = fs::read_dir(&folder).unwrap().count();
+
+        let text_id;
+        let comic_id;
+        {
+            let eng = CoreEngine::open(&root).unwrap();
+            let txt = eng.import_local_txt("灯下客.txt", "第一章 起\n雨落下来了，灯还亮着。\n\n第二章 续\n他抬起头看向门外。".as_bytes(), Some("content://txt/1")).unwrap();
+            text_id = txt.id.clone();
+            assert_eq!(txt.kind, ContentKind::Text);
+            assert!(txt.chapter_count >= 2);
+
+            let comic = eng.import_local_comic_folder(&folder).unwrap();
+            comic_id = comic.id.clone();
+            assert_eq!(comic.kind, ContentKind::Image);
+            assert!(comic.asset_dir.is_none(), "folder comic must reference originals, not copy");
+
+            // Text progress
+            call_ok(eng.invoke(&json!({
+                "v":1, "verb":"progress.save",
+                "args": { "book_id": text_id, "chapter_index": 1, "locator": {"unit":"char_offset","char_offset":5}, "updated_at_ms": 1000 }
+            }).to_string()));
+
+            // Comic progress
+            call_ok(eng.invoke(&json!({
+                "v":1, "verb":"progress.save",
+                "args": { "book_id": comic_id, "chapter_index": 0, "locator": {"unit":"page_offset","page_index":2,"page_ratio":0.5}, "updated_at_ms": 2000 }
+            }).to_string()));
+        }
+
+        // Reopen a fresh engine instance over the same directory
+        let eng2 = CoreEngine::open(&root).unwrap();
+        let tp = eng2.get_progress_test(&text_id);
+        assert_eq!(tp.locator, Locator::CharOffset { char_offset: 5 });
+        let cp = eng2.get_progress_test(&comic_id);
+        assert_eq!(cp.locator, Locator::PageOffset { page_index: 2, page_ratio: 0.5 });
+
+        let all_books = eng2.list_books_test(None);
+        assert_eq!(all_books.len(), 2);
+        assert_eq!(eng2.list_books_test(Some(ContentKind::Text)).len(), 1);
+        assert_eq!(eng2.list_books_test(Some(ContentKind::Image)).len(), 1);
+
+        let comic_ch = eng2.get_chapter_test(&comic_id, 0);
+        assert_eq!(comic_ch.pages.len(), 3);
+        assert!(comic_ch.pages[0].ends_with("p1.png"));
+        assert!(comic_ch.pages[1].ends_with("p2.png"));
+        assert!(comic_ch.pages[2].ends_with("p10.png"));
+
+        // Removing folder-imported comic never deletes user's original files
+        assert_eq!(eng2.remove_book(&comic_id).unwrap(), true);
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), orig_folder_files);
+        for name in ["p1.png", "p2.png", "p10.png"] {
+            assert!(folder.join(name).exists());
+        }
+    }
+
+    #[test]
+    fn clear_cache_preserves_extracted_cbz_pages_progress_and_original_zip() {
+        let tmp = TempDirGuard::new("cache-clear-safe");
+        let root = tmp.path().to_path_buf();
+        let zip_bytes = build_zip(&[("3.png", b"page3"), ("1.png", b"page1"), ("2.png", b"page2")]);
+        let zip_path = root.join("原始漫画.cbz");
+        fs::write(&zip_path, &zip_bytes).unwrap();
+
+        let eng = CoreEngine::open(&root).unwrap();
+        let book = eng.import_local_comic_zip(&zip_path).unwrap();
+        let asset_dir = PathBuf::from(book.asset_dir.clone().unwrap());
+        assert!(asset_dir.starts_with(root.join("imported")));
+        let ch = eng.get_chapter_test(&book.id, 0);
+        assert_eq!(ch.page_count, 3);
+        for p in &ch.pages { assert!(Path::new(p).exists()); }
+
+        eng.save_progress_json(&json!({
+            "book_id": book.id, "chapter_index": 0, "locator": {"unit":"page_offset","page_index":1,"page_ratio":0.25}
+        })).unwrap();
+        eng.with_storage(|st| { st.seed_test_cache_rows()?; Ok(()) }).unwrap();
+        let junk_cache_file = root.join("cache").join("thumb.bin");
+        fs::write(&junk_cache_file, b"cache").unwrap();
+
+        call_ok(eng.invoke(&json!({"v":1,"verb":"cache.clear","args":{}}).to_string()));
+        assert!(!junk_cache_file.exists(), "cache files cleaned");
+        assert_eq!(eng.with_storage(|st| Ok(st.count_cache_index_rows()?)).unwrap(), 0);
+
+        // Book, progress, extracted comic assets and original zip all intact
+        assert_eq!(eng.list_books_test(Some(ContentKind::Image)).len(), 1);
+        assert!(eng.get_progress_test_opt(&book.id).is_some());
+        for p in &ch.pages { assert!(Path::new(p).exists()); }
+        assert!(zip_path.exists());
+
+        // Removing book cleans only managed imported dir, never the source CBZ
+        assert!(eng.remove_book(&book.id).unwrap());
+        assert!(!asset_dir.exists(), "managed extracted asset dir removed");
+        assert!(zip_path.exists(), "original CBZ never deleted");
+    }
+
+    #[test]
+    fn failed_reimport_rolls_back_cleanly_and_keeps_old_book_and_progress() {
+        let tmp = TempDirGuard::new("rollback-reimport");
+        let root = tmp.path().to_path_buf();
+        let zip_path = root.join("same-name.cbz");
+        fs::write(&zip_path, build_zip(&[("1.png", b"a1"), ("2.png", b"a2")])).unwrap();
+
+        let eng = CoreEngine::open(&root).unwrap();
+        let first = eng.import_local_comic_zip(&zip_path).unwrap();
+        let first_pages = eng.get_chapter_test(&first.id, 0).pages;
+        eng.save_progress_json(&json!({
+            "book_id": first.id, "chapter_index": 0, "locator": {"unit":"page_offset","page_index":1,"page_ratio":0.8}
+        })).unwrap();
+
+        // Overwrite zip bytes with a malicious archive at the SAME source path (same book_id)
+        fs::write(&zip_path, build_zip(&[("../evil.png", b"evil"), ("1.png", b"new1")])).unwrap();
+        let err = eng.import_local_comic_zip(&zip_path).unwrap_err();
+        assert_eq!(err.code(), "UNSAFE_ENTRY_PATH");
+
+        // Old book, pages, progress untouched; no leftover staging/backup dirs
+        assert_eq!(eng.get_chapter_test(&first.id, 0).pages, first_pages);
+        assert_eq!(eng.get_progress_test(&first.id).locator, Locator::PageOffset { page_index: 1, page_ratio: 0.8 });
+        for p in &first_pages { assert!(Path::new(p).exists()); }
+        let entries: Vec<_> = fs::read_dir(root.join("imported")).unwrap().collect();
+        assert_eq!(entries.len(), 1, "only the published book dir remains, no tmp/bak leftovers");
+        assert!(!tmp.path().join("evil.png").exists());
+
+        // remove_book with forged asset_dir outside imported/ never deletes it
+        let outside_dir = root.join("user-important-photos");
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(outside_dir.join("keep.jpg"), b"keep").unwrap();
+        eng.with_storage(|st| {
+            let mut forged = first.clone();
+            forged.id = "text-like-forged-id".into();
+            forged.source_path = None;
+            forged.asset_dir = Some(outside_dir.to_string_lossy().into_owned());
+            let ch = ChapterRecord { book_id: forged.id.clone(), chapter_index: 0, title: "t".into(), char_count: 0, content_text: String::new(), page_count: 0, pages: vec![] };
+            st.upsert_book_with_chapters(&forged, &[ch])?;
+            Ok(())
+        }).unwrap();
+        eng.remove_book("text-like-forged-id").unwrap();
+        assert!(outside_dir.join("keep.jpg").exists(), "forged asset_dir outside imported/ must never be deleted");
+    }
+
+    #[test]
+    fn publish_guard_drop_without_commit_restores_old_dir_and_cleans_staging() {
+        let tmp = TempDirGuard::new("publish-guard");
+        let root = tmp.path();
+        let final_dir = root.join("published");
+        let staging = root.join("staging");
+        let bak_dir = root.join("backup");
+        fs::create_dir_all(&final_dir).unwrap();
+        fs::write(final_dir.join("old.txt"), b"old-content").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("new.txt"), b"new-content").unwrap();
+
+        fs::rename(&final_dir, &bak_dir).unwrap();
+        fs::rename(&staging, &final_dir).unwrap();
+        {
+            let _guard = PublishGuard { final_dir: final_dir.clone(), backup_dir: Some(bak_dir.clone()), committed: false };
+            // Simulate DB write failure: _guard drops here without commit
+        }
+        assert!(final_dir.join("old.txt").exists(), "old version restored");
+        assert!(!final_dir.join("new.txt").exists(), "uncommitted new files removed");
+        assert!(!staging.exists() && !bak_dir.exists(), "no leftover staging or backup");
+    }
+
+    #[test]
+    fn cross_type_locators_and_out_of_bounds_rejected_over_envelope() {
+        let tmp = TempDirGuard::new("envelope-validation");
+        let eng = CoreEngine::open(tmp.path()).unwrap();
+        let txt = eng.import_local_txt("t.txt", "第一章\n你好世界".as_bytes(), Some("mem://txt1")).unwrap();
+        let ci = 0u32;
+        // Text book receiving page locator
+        let (code, _) = call_err(eng.invoke(&json!({
+            "v":1,"verb":"progress.save",
+            "args":{"book_id":txt.id,"chapter_index":ci,"locator":{"unit":"page_offset","page_index":0,"page_ratio":0.1}}
+        }).to_string()));
+        assert_eq!(code, "LOCATOR_KIND_MISMATCH");
+
+        // Char offset beyond chapter length
+        let (code2, _) = call_err(eng.invoke(&json!({
+            "v":1,"verb":"progress.save",
+            "args":{"book_id":txt.id,"chapter_index":ci,"locator":{"unit":"char_offset","char_offset":99999}}
+        }).to_string()));
+        assert_eq!(code2, "OFFSET_OUT_OF_BOUNDS");
+    }
+}

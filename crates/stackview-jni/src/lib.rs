@@ -1,8 +1,7 @@
 //! Thin JNI surface for the Android Compose shell.
 //!
-//! Only a handful of stable verbs cross this boundary.  Heavy data (page
-//! lists, cached file paths, image bytes) will later travel as DTOs or paths,
-//! never as an object graph owned by Rust.
+//! Only stable verbs cross this boundary. Heavy data travels as small DTOs or
+//! file paths, never as an object graph or per-frame byte buffers over JNI.
 
 use jni::objects::{JByteArray, JObject, JString};
 use jni::sys::jstring;
@@ -33,8 +32,6 @@ pub extern "system" fn Java_app_stackview_reader_core_NativeCore_coreVersion<'lo
     java_string(&env, env!("CARGO_PKG_VERSION"))
 }
 
-/// Parse a user-picked TXT file. Returns TxtImport JSON with `ok: true`, or
-/// `{ok:false,error}`. All parsing happens in Rust; Kotlin only renders the DTO.
 #[unsafe(no_mangle)]
 #[allow(non_snake_case)]
 pub extern "system" fn Java_app_stackview_reader_core_NativeCore_importTxt<'local>(
@@ -59,4 +56,26 @@ pub extern "system" fn Java_app_stackview_reader_core_NativeCore_importTxt<'loca
         serde_json::json!({ "ok": false, "error": message }).to_string()
     });
     java_string(&env, &json)
+}
+
+/// M2 versioned JSON command envelope entry.
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_app_stackview_reader_core_NativeCore_invoke<'local>(
+    mut env: JNIEnv<'local>,
+    _instance: JObject<'local>,
+    request: JString<'local>,
+) -> jstring {
+    let payload = match env.get_string(&request) {
+        Ok(s) => {
+            let req: String = s.into();
+            stackview_core::command::global_invoke(&req)
+        }
+        Err(e) => serde_json::json!({
+            "ok": false,
+            "v": 1,
+            "error": { "code": "BAD_ARGUMENT", "message": format!("JNI 请求字符串读取失败：{e}") }
+        }).to_string(),
+    };
+    java_string(&env, &payload)
 }

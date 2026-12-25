@@ -1,0 +1,563 @@
+//! SQLite persistence: WAL user library DB separated from disposable cache DB.
+//!
+//! library.db holds books, chapters, reading progress, bookmarks and settings.
+//! cache.db holds page-manifest and image cache indexes only.
+//! clear_cache() never touches library.db or imported/ (verified by tests).
+
+use crate::domain::{
+    validate_locator, BookRecord, BookmarkRecord, ChapterMeta, ChapterRecord, ContentKind,
+    DomainError, Locator, ProgressRecord,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const SCHEMA_VERSION: i64 = 1;
+
+#[derive(Debug)]
+pub enum StorageError {
+    Sqlite(rusqlite::Error),
+    Json(serde_json::Error),
+    Io(std::io::Error),
+    Domain(DomainError),
+    SchemaTooNew { found: i64, supported: i64 },
+    BookNotFound(String),
+    ChapterNotFound(String),
+}
+
+impl StorageError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Sqlite(_) => "DB_ERROR",
+            Self::Json(_) => "JSON_ERROR",
+            Self::Io(_) => "IO_ERROR",
+            Self::Domain(e) => e.code(),
+            Self::SchemaTooNew { .. } => "SCHEMA_TOO_NEW",
+            Self::BookNotFound(_) => "BOOK_NOT_FOUND",
+            Self::ChapterNotFound(_) => "CHAPTER_NOT_FOUND",
+        }
+    }
+}
+
+impl fmt::Display for StorageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sqlite(e) => write!(f, "数据库操作失败：{e}"),
+            Self::Json(e) => write!(f, "数据序列化失败：{e}"),
+            Self::Io(e) => write!(f, "文件读写失败：{e}"),
+            Self::Domain(e) => write!(f, "{e}"),
+            Self::SchemaTooNew { found, supported } => {
+                write!(f, "数据库版本 {found} 高于本版本支持的 {supported}，已停止以防破坏数据")
+            }
+            Self::BookNotFound(id) => write!(f, "书架中不存在该作品（{id}）"),
+            Self::ChapterNotFound(msg) => write!(f, "找不到对应章节：{msg}"),
+        }
+    }
+}
+impl std::error::Error for StorageError {}
+impl From<rusqlite::Error> for StorageError { fn from(e: rusqlite::Error) -> Self { Self::Sqlite(e) } }
+impl From<serde_json::Error> for StorageError { fn from(e: serde_json::Error) -> Self { Self::Json(e) } }
+impl From<std::io::Error> for StorageError { fn from(e: std::io::Error) -> Self { Self::Io(e) } }
+impl From<DomainError> for StorageError { fn from(e: DomainError) -> Self { Self::Domain(e) } }
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+pub struct Storage {
+    user: Connection,
+    cache: Connection,
+    root_dir: PathBuf,
+}
+
+impl Storage {
+    pub fn open(root_dir: impl AsRef<Path>) -> Result<Self, StorageError> {
+        let root = root_dir.as_ref().to_path_buf();
+        fs::create_dir_all(root.join("db"))?;
+        fs::create_dir_all(root.join("imported"))?;
+        fs::create_dir_all(root.join("cache"))?;
+        let user = Connection::open(root.join("db").join("library.db"))?;
+        let cache = Connection::open(root.join("db").join("cache.db"))?;
+        let storage = Self { user, cache, root_dir: root };
+        storage.migrate()?;
+        Ok(storage)
+    }
+
+    pub fn root_dir(&self) -> &Path { &self.root_dir }
+    pub fn user_db_path(&self) -> PathBuf { self.root_dir.join("db").join("library.db") }
+    pub fn cache_db_path(&self) -> PathBuf { self.root_dir.join("db").join("cache.db") }
+
+    fn configure(conn: &Connection) -> Result<(), StorageError> {
+        conn.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;",
+        )?;
+        Ok(())
+    }
+
+    fn migrate(&self) -> Result<(), StorageError> {
+        Self::configure(&self.user)?;
+        Self::configure(&self.cache)?;
+
+        let user_version: i64 = self.user.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if user_version > SCHEMA_VERSION {
+            return Err(StorageError::SchemaTooNew { found: user_version, supported: SCHEMA_VERSION });
+        }
+        if user_version < 1 {
+            let tx = self.user.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE books (
+                    id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL CHECK(kind IN ('text', 'image')),
+                    title TEXT NOT NULL,
+                    author TEXT,
+                    source_path TEXT UNIQUE,
+                    asset_dir TEXT,
+                    cover_path TEXT,
+                    chapter_count INTEGER NOT NULL DEFAULT 0,
+                    page_count_total INTEGER,
+                    char_count_total INTEGER,
+                    created_at_ms INTEGER NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    last_read_at_ms INTEGER
+                );
+                CREATE INDEX idx_books_kind ON books(kind);
+                CREATE INDEX idx_books_last_read ON books(last_read_at_ms);
+
+                CREATE TABLE chapters (
+                    book_id TEXT NOT NULL,
+                    chapter_index INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    char_count INTEGER NOT NULL DEFAULT 0,
+                    content_text TEXT NOT NULL DEFAULT '',
+                    page_count INTEGER NOT NULL DEFAULT 0,
+                    pages_json TEXT NOT NULL DEFAULT '[]',
+                    PRIMARY KEY (book_id, chapter_index),
+                    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE reading_progress (
+                    book_id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL CHECK(kind IN ('text', 'image')),
+                    chapter_index INTEGER NOT NULL,
+                    locator_json TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE bookmarks (
+                    id TEXT PRIMARY KEY,
+                    book_id TEXT NOT NULL,
+                    chapter_index INTEGER NOT NULL,
+                    locator_json TEXT NOT NULL,
+                    label TEXT NOT NULL DEFAULT '',
+                    created_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+                );
+                CREATE INDEX idx_bookmarks_book ON bookmarks(book_id, chapter_index);
+
+                CREATE TABLE settings (
+                    key TEXT PRIMARY KEY,
+                    value_json TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL
+                );",
+            )?;
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            tx.commit()?;
+        }
+
+        let cache_version: i64 = self.cache.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if cache_version < 1 {
+            let tx = self.cache.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE page_manifest_cache (
+                    book_id TEXT NOT NULL,
+                    chapter_index INTEGER NOT NULL,
+                    manifest_json TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    PRIMARY KEY (book_id, chapter_index)
+                );
+                CREATE TABLE image_cache_index (
+                    cache_key TEXT PRIMARY KEY,
+                    file_path TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    last_access_ms INTEGER NOT NULL
+                );",
+            )?;
+            tx.pragma_update(None, "user_version", 1)?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    pub fn upsert_book_with_chapters(&self, book: &BookRecord, chapters: &[ChapterRecord]) -> Result<(), StorageError> {
+        if book.kind == ContentKind::Text && chapters.iter().any(|c| c.page_count != 0) {
+            return Err(StorageError::Domain(DomainError::LocatorKindMismatch {
+                expected: ContentKind::Text, got: ContentKind::Image,
+            }));
+        }
+        if book.kind == ContentKind::Image && chapters.iter().any(|c| c.page_count as usize != c.pages.len()) {
+            return Err(StorageError::ChapterNotFound("漫画章节 page_count 与页面清单长度不一致".into()));
+        }
+        let tx = self.user.unchecked_transaction()?;
+        tx.execute(
+            "INSERT INTO books (id, kind, title, author, source_path, asset_dir, cover_path, chapter_count, page_count_total, char_count_total, created_at_ms, updated_at_ms, last_read_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(id) DO UPDATE SET
+               kind=excluded.kind, title=excluded.title, author=excluded.author,
+               source_path=excluded.source_path, asset_dir=excluded.asset_dir, cover_path=excluded.cover_path,
+               chapter_count=excluded.chapter_count, page_count_total=excluded.page_count_total,
+               char_count_total=excluded.char_count_total, updated_at_ms=excluded.updated_at_ms,
+               last_read_at_ms=COALESCE(excluded.last_read_at_ms, books.last_read_at_ms)",
+            params![
+                book.id, book.kind.as_str(), book.title, book.author, book.source_path, book.asset_dir,
+                book.cover_path, book.chapter_count as i64, book.page_count_total.map(|v| v as i64),
+                book.char_count_total.map(|v| v as i64), book.created_at_ms, book.updated_at_ms,
+                book.last_read_at_ms,
+            ],
+        )?;
+        tx.execute("DELETE FROM chapters WHERE book_id = ?1", params![book.id])?;
+        for ch in chapters {
+            let pages_json = serde_json::to_string(&ch.pages)?;
+            tx.execute(
+                "INSERT INTO chapters (book_id, chapter_index, title, char_count, content_text, page_count, pages_json)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                params![ch.book_id, ch.chapter_index as i64, ch.title, ch.char_count as i64, ch.content_text, ch.page_count as i64, pages_json],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn list_books(&self, kind: Option<ContentKind>) -> Result<Vec<BookRecord>, StorageError> {
+        let mut stmt = self.user.prepare(
+            "SELECT id, kind, title, author, source_path, asset_dir, cover_path, chapter_count, page_count_total, char_count_total, created_at_ms, updated_at_ms, last_read_at_ms
+             FROM books WHERE (?1 IS NULL OR kind = ?1)
+             ORDER BY COALESCE(last_read_at_ms, 0) DESC, updated_at_ms DESC, id ASC",
+        )?;
+        let rows = stmt.query_map(params![kind.map(|k| k.as_str())], map_book)?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn get_book(&self, book_id: &str) -> Result<Option<BookRecord>, StorageError> {
+        let row = self.user.query_row(
+            "SELECT id, kind, title, author, source_path, asset_dir, cover_path, chapter_count, page_count_total, char_count_total, created_at_ms, updated_at_ms, last_read_at_ms FROM books WHERE id = ?1",
+            params![book_id],
+            map_book,
+        ).optional()?;
+        Ok(row)
+    }
+
+    pub fn get_chapter(&self, book_id: &str, chapter_index: u32, include_text: bool) -> Result<Option<ChapterRecord>, StorageError> {
+        let row = self.user.query_row(
+            "SELECT book_id, chapter_index, title, char_count, content_text, page_count, pages_json FROM chapters WHERE book_id = ?1 AND chapter_index = ?2",
+            params![book_id, chapter_index as i64],
+            |r| {
+                let pages_json: String = r.get(6)?;
+                let mut text: String = r.get(4)?;
+                if !include_text { text.clear(); }
+                let pages: Vec<String> = serde_json::from_str(&pages_json)
+                    .map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e)))?;
+                Ok(ChapterRecord {
+                    book_id: r.get(0)?,
+                    chapter_index: r.get::<_, i64>(1)? as u32,
+                    title: r.get(2)?,
+                    char_count: r.get::<_, i64>(3)? as u64,
+                    content_text: text,
+                    page_count: r.get::<_, i64>(5)? as u32,
+                    pages,
+                })
+            },
+        ).optional()?;
+        Ok(row)
+    }
+
+    pub fn list_chapter_meta(&self, book_id: &str) -> Result<Vec<ChapterMeta>, StorageError> {
+        let mut stmt = self.user.prepare(
+            "SELECT chapter_index, title, char_count, page_count FROM chapters WHERE book_id = ?1 ORDER BY chapter_index ASC",
+        )?;
+        let rows = stmt.query_map(params![book_id], |r| Ok(ChapterMeta {
+            chapter_index: r.get::<_, i64>(0)? as u32,
+            title: r.get(1)?,
+            char_count: r.get::<_, i64>(2)? as u64,
+            page_count: r.get::<_, i64>(3)? as u32,
+        }))?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn save_progress(&self, rec: &ProgressRecord) -> Result<(), StorageError> {
+        let tx = self.user.unchecked_transaction()?;
+        let book_kind_str: Option<String> = tx.query_row(
+            "SELECT kind FROM books WHERE id = ?1", params![rec.book_id], |r| r.get(0),
+        ).optional()?;
+        let Some(bk) = book_kind_str else { return Err(StorageError::BookNotFound(rec.book_id.clone())); };
+        let book_kind = ContentKind::from_name(&bk)
+            .ok_or_else(|| StorageError::BookNotFound(format!("未知类型 {bk}")))?;
+        if book_kind != rec.kind {
+            return Err(StorageError::Domain(DomainError::LocatorKindMismatch { expected: book_kind, got: rec.kind }));
+        }
+        let bounds: Option<(i64, i64)> = tx.query_row(
+            "SELECT char_count, page_count FROM chapters WHERE book_id = ?1 AND chapter_index = ?2",
+            params![rec.book_id, rec.chapter_index as i64],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional()?;
+        let Some((cc, pc)) = bounds else {
+            return Err(StorageError::ChapterNotFound(format!("{} 第 {} 章", rec.book_id, rec.chapter_index)));
+        };
+        validate_locator(rec.kind, rec.locator, Some((cc.max(0) as u64, pc.max(0) as u32)))?;
+        let locator_json = serde_json::to_string(&rec.locator)?;
+        tx.execute(
+            "INSERT INTO reading_progress (book_id, kind, chapter_index, locator_json, updated_at_ms)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(book_id) DO UPDATE SET kind=excluded.kind, chapter_index=excluded.chapter_index, locator_json=excluded.locator_json, updated_at_ms=excluded.updated_at_ms",
+            params![rec.book_id, rec.kind.as_str(), rec.chapter_index as i64, locator_json, rec.updated_at_ms],
+        )?;
+        tx.execute(
+            "UPDATE books SET last_read_at_ms = ?2 WHERE id = ?1",
+            params![rec.book_id, rec.updated_at_ms],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn get_progress(&self, book_id: &str) -> Result<Option<ProgressRecord>, StorageError> {
+        let row = self.user.query_row(
+            "SELECT book_id, kind, chapter_index, locator_json, updated_at_ms FROM reading_progress WHERE book_id = ?1",
+            params![book_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            },
+        ).optional()?;
+        match row {
+            None => Ok(None),
+            Some((id, ks, ci, ls, ts)) => {
+                let kind = ContentKind::from_name(&ks)
+                    .ok_or_else(|| StorageError::ChapterNotFound(format!("未知进度类型 {ks}")))?;
+                let locator: Locator = serde_json::from_str(&ls)?;
+                Ok(Some(ProgressRecord { book_id: id, kind, chapter_index: ci as u32, locator, updated_at_ms: ts }))
+            }
+        }
+    }
+
+    pub fn save_bookmark(&self, bm: &BookmarkRecord) -> Result<(), StorageError> {
+        let book = self.get_book(&bm.book_id)?.ok_or_else(|| StorageError::BookNotFound(bm.book_id.clone()))?;
+        let bounds = self.get_chapter(&bm.book_id, bm.chapter_index, false)?
+            .map(|c| (c.char_count, c.page_count));
+        validate_locator(book.kind, bm.locator, bounds)?;
+        let loc_json = serde_json::to_string(&bm.locator)?;
+        self.user.execute(
+            "INSERT INTO bookmarks (id, book_id, chapter_index, locator_json, label, created_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(id) DO UPDATE SET chapter_index=excluded.chapter_index, locator_json=excluded.locator_json, label=excluded.label",
+            params![bm.id, bm.book_id, bm.chapter_index as i64, loc_json, bm.label, bm.created_at_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_bookmarks(&self, book_id: &str) -> Result<Vec<BookmarkRecord>, StorageError> {
+        let mut stmt = self.user.prepare(
+            "SELECT id, book_id, chapter_index, locator_json, label, created_at_ms FROM bookmarks WHERE book_id = ?1 ORDER BY created_at_ms DESC, id ASC",
+        )?;
+        let rows = stmt.query_map(params![book_id], |r| {
+            let loc_s: String = r.get(3)?;
+            let loc: Locator = serde_json::from_str(&loc_s)
+                .map_err(|e| rusqlite::Error::FromSqlConversionFailure(3, rusqlite::types::Type::Text, Box::new(e)))?;
+            Ok(BookmarkRecord {
+                id: r.get(0)?, book_id: r.get(1)?, chapter_index: r.get::<_, i64>(2)? as u32,
+                locator: loc, label: r.get(4)?, created_at_ms: r.get(5)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn delete_bookmark(&self, id: &str) -> Result<bool, StorageError> {
+        let n = self.user.execute("DELETE FROM bookmarks WHERE id = ?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &serde_json::Value) -> Result<(), StorageError> {
+        let s = serde_json::to_string(value)?;
+        self.user.execute(
+            "INSERT INTO settings (key, value_json, updated_at_ms) VALUES (?1,?2,?3)
+             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at_ms=excluded.updated_at_ms",
+            params![key, s, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<serde_json::Value>, StorageError> {
+        let s: Option<String> = self.user.query_row(
+            "SELECT value_json FROM settings WHERE key = ?1", params![key], |r| r.get(0),
+        ).optional()?;
+        match s { Some(raw) => Ok(Some(serde_json::from_str(&raw)?)), None => Ok(None) }
+    }
+
+    pub fn remove_book(&self, book_id: &str) -> Result<Option<BookRecord>, StorageError> {
+        let existing = self.get_book(book_id)?;
+        if existing.is_some() {
+            self.user.execute("DELETE FROM books WHERE id = ?1", params![book_id])?;
+        }
+        Ok(existing)
+    }
+
+    /// Clears ONLY disposable cache DB tables. Never touches library.db or imported/.
+    pub fn clear_cache(&self) -> Result<(usize, usize), StorageError> {
+        let a = self.cache.execute("DELETE FROM page_manifest_cache", [])?;
+        let b = self.cache.execute("DELETE FROM image_cache_index", [])?;
+        Ok((a, b))
+    }
+
+    pub fn seed_test_cache_rows(&self) -> Result<(), StorageError> {
+        self.cache.execute(
+            "INSERT OR REPLACE INTO image_cache_index (cache_key, file_path, size_bytes, last_access_ms) VALUES ('k','/tmp/x',10,1)", [],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_cache_index_rows(&self) -> Result<i64, StorageError> {
+        Ok(self.cache.query_row("SELECT count(*) FROM image_cache_index", [], |r| r.get(0))?)
+    }
+
+    pub fn counts(&self) -> Result<serde_json::Value, StorageError> {
+        let total: i64 = self.user.query_row("SELECT count(*) FROM books", [], |r| r.get(0))?;
+        let text: i64 = self.user.query_row("SELECT count(*) FROM books WHERE kind = 'text'", [], |r| r.get(0))?;
+        let image: i64 = self.user.query_row("SELECT count(*) FROM books WHERE kind = 'image'", [], |r| r.get(0))?;
+        let progress: i64 = self.user.query_row("SELECT count(*) FROM reading_progress", [], |r| r.get(0))?;
+        Ok(serde_json::json!({ "books_total": total, "text_books": text, "image_books": image, "progress_rows": progress }))
+    }
+}
+
+fn map_book(r: &Row<'_>) -> rusqlite::Result<BookRecord> {
+    let ks: String = r.get(1)?;
+    let kind = ContentKind::from_name(&ks)
+        .ok_or_else(|| rusqlite::Error::InvalidColumnName(format!("未知作品类型 {ks}")))?;
+    Ok(BookRecord {
+        id: r.get(0)?,
+        kind,
+        title: r.get(2)?,
+        author: r.get(3)?,
+        source_path: r.get(4)?,
+        asset_dir: r.get(5)?,
+        cover_path: r.get(6)?,
+        chapter_count: r.get::<_, i64>(7)? as u32,
+        page_count_total: r.get::<_, Option<i64>>(8)?.map(|v| v as u64),
+        char_count_total: r.get::<_, Option<i64>>(9)?.map(|v| v as u64),
+        created_at_ms: r.get(10)?,
+        updated_at_ms: r.get(11)?,
+        last_read_at_ms: r.get(12)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::TempDirGuard;
+
+    fn sample_text_book(root: &Path) -> (BookRecord, Vec<ChapterRecord>) {
+        let book = BookRecord {
+            id: "text-1".into(), kind: ContentKind::Text, title: "灯下客".into(),
+            author: Some("沈砚".into()), source_path: Some(root.join("a.txt").to_string_lossy().into_owned()),
+            asset_dir: None, cover_path: None, chapter_count: 2,
+            page_count_total: None, char_count_total: Some(18), created_at_ms: 100, updated_at_ms: 100, last_read_at_ms: None,
+        };
+        let chs = vec![
+            ChapterRecord { book_id: "text-1".into(), chapter_index: 0, title: "第一章".into(), char_count: 10, content_text: "0123456789".into(), page_count: 0, pages: vec![] },
+            ChapterRecord { book_id: "text-1".into(), chapter_index: 1, title: "第二章".into(), char_count: 8, content_text: "abcdefgh".into(), page_count: 0, pages: vec![] },
+        ];
+        (book, chs)
+    }
+
+    #[test]
+    fn progress_survives_reopen_and_clear_cache_never_touches_user_data() {
+        let tmp = TempDirGuard::new("storage-reopen");
+        let root = tmp.path().to_path_buf();
+        let (book, chs) = sample_text_book(&root);
+        {
+            let st = Storage::open(&root).unwrap();
+            st.upsert_book_with_chapters(&book, &chs).unwrap();
+            st.save_progress(&ProgressRecord {
+                book_id: "text-1".into(), kind: ContentKind::Text, chapter_index: 1,
+                locator: Locator::CharOffset { char_offset: 5 }, updated_at_ms: 500,
+            }).unwrap();
+            st.set_setting("theme", &serde_json::json!("parchment")).unwrap();
+            st.seed_test_cache_rows().unwrap();
+            assert_eq!(st.count_cache_index_rows().unwrap(), 1);
+            st.clear_cache().unwrap();
+            assert_eq!(st.count_cache_index_rows().unwrap(), 0);
+            assert_eq!(st.get_progress("text-1").unwrap().unwrap().locator, Locator::CharOffset { char_offset: 5 });
+            assert!(st.user_db_path().exists() && st.cache_db_path().exists());
+            assert_ne!(st.user_db_path(), st.cache_db_path());
+        }
+        // Reopen: persistence across process-like reopen
+        let st2 = Storage::open(&root).unwrap();
+        let p = st2.get_progress("text-1").unwrap().unwrap();
+        assert_eq!(p.chapter_index, 1);
+        assert_eq!(p.locator, Locator::CharOffset { char_offset: 5 });
+        assert_eq!(st2.get_book("text-1").unwrap().unwrap().last_read_at_ms, Some(500));
+        assert_eq!(st2.get_setting("theme").unwrap().unwrap(), serde_json::json!("parchment"));
+    }
+
+    #[test]
+    fn save_progress_rejects_wrong_kind_bad_bounds_and_missing_chapter() {
+        let tmp = TempDirGuard::new("storage-bounds");
+        let st = Storage::open(tmp.path()).unwrap();
+        let (book, chs) = sample_text_book(tmp.path());
+        st.upsert_book_with_chapters(&book, &chs).unwrap();
+
+        let bad_unit = ProgressRecord { book_id: "text-1".into(), kind: ContentKind::Text, chapter_index: 0, locator: Locator::PageOffset { page_index: 0, page_ratio: 0.0 }, updated_at_ms: 1 };
+        assert!(st.save_progress(&bad_unit).is_err());
+
+        let bad_kind = ProgressRecord { kind: ContentKind::Image, ..bad_unit.clone() };
+        assert!(st.save_progress(&bad_kind).is_err());
+
+        let overflow = ProgressRecord { book_id: "text-1".into(), kind: ContentKind::Text, chapter_index: 0, locator: Locator::CharOffset { char_offset: 11 }, updated_at_ms: 1 };
+        assert!(st.save_progress(&overflow).is_err());
+
+        let missing_ch = ProgressRecord { chapter_index: 99, ..overflow };
+        assert!(matches!(st.save_progress(&missing_ch), Err(StorageError::ChapterNotFound(_))));
+
+        let missing_book = ProgressRecord { book_id: "ghost".into(), kind: ContentKind::Text, chapter_index: 0, locator: Locator::CharOffset { char_offset: 0 }, updated_at_ms: 1 };
+        assert!(matches!(st.save_progress(&missing_book), Err(StorageError::BookNotFound(_))));
+    }
+
+    #[test]
+    fn remove_book_cascades_chapters_progress_and_bookmarks() {
+        let tmp = TempDirGuard::new("storage-cascade");
+        let st = Storage::open(tmp.path()).unwrap();
+        let (book, chs) = sample_text_book(tmp.path());
+        st.upsert_book_with_chapters(&book, &chs).unwrap();
+        st.save_progress(&ProgressRecord { book_id: "text-1".into(), kind: ContentKind::Text, chapter_index: 0, locator: Locator::CharOffset { char_offset: 2 }, updated_at_ms: 10 }).unwrap();
+        st.save_bookmark(&BookmarkRecord { id: "bm1".into(), book_id: "text-1".into(), chapter_index: 0, locator: Locator::CharOffset { char_offset: 2 }, label: "起".into(), created_at_ms: 11 }).unwrap();
+        assert_eq!(st.list_bookmarks("text-1").unwrap().len(), 1);
+        st.remove_book("text-1").unwrap();
+        assert!(st.get_book("text-1").unwrap().is_none());
+        assert!(st.get_progress("text-1").unwrap().is_none());
+        assert!(st.list_bookmarks("text-1").unwrap().is_empty());
+        assert!(st.list_chapter_meta("text-1").unwrap().is_empty());
+    }
+
+    #[test]
+    fn schema_newer_than_supported_is_refused_safely() {
+        let tmp = TempDirGuard::new("storage-schema");
+        {
+            let st = Storage::open(tmp.path()).unwrap();
+            st.user.pragma_update(None, "user_version", 999).unwrap();
+        }
+        assert!(matches!(Storage::open(tmp.path()), Err(StorageError::SchemaTooNew { found: 999, .. })));
+    }
+}
