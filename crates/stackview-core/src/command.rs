@@ -1464,7 +1464,7 @@ mod tests {
     fn jiuai_channel_live() {
         for ch in ["boy", "girl"] {
             let tmp = TempDirGuard::new("jiuai-channel-live");
-            let eng = CoreEngine::open(&tmp.path().to_path_buf()).unwrap();
+            let eng = CoreEngine::open(tmp.path()).unwrap();
             let out = eng.invoke(
                 &json!({ "v":1, "verb":"platform.jiuai.channel", "args": { "channel": ch } })
                     .to_string(),
