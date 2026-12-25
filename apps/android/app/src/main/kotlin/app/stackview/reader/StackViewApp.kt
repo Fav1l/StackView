@@ -90,6 +90,7 @@ fun StackViewApp() {
 
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
+    var showSources by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // M2.4-e：在线书缓存中遮罩（下载章节内容/页图）
@@ -124,8 +125,16 @@ fun StackViewApp() {
                         ) { }
                     },
                 )
-                2 -> app.stackview.reader.feature.sources.SourceScreen()
-                3 -> app.stackview.reader.feature.settings.MyScreen(repo)
+                2 -> app.stackview.reader.feature.settings.MyScreen(
+                    repo = repo,
+                    onOpenSources = { showSources = true },
+                    onOpenOnline = { platform, itemId, title, cover ->
+                        nav.openOnline(
+                            AppNavigationViewModel.OnlineCacheTarget(platform, itemId, title, cover),
+                            repo,
+                        ) { libraryVm.refresh() }
+                    },
+                )
                 else -> LibraryScreen(
                     viewModel = libraryVm,
                     onOpenBook = { id, kind -> nav.open(OpenReaderTarget(id, kind)) },
@@ -169,6 +178,9 @@ fun StackViewApp() {
         if (open == null) {
             ShellBottomBar(shellTab) { shellTab = it }
         }
+        if (showSources) {
+            app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
+        }
     }
 }
 
@@ -183,7 +195,7 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
             .padding(vertical = 10.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
     ) {
-        listOf("首页", "书架", "源", "我的").forEachIndexed { idx, label ->
+        listOf("首页", "书架", "我的").forEachIndexed { idx, label ->
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.clickable { onPick(idx) }.padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,

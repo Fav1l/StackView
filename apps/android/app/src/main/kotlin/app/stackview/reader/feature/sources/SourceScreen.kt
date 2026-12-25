@@ -33,11 +33,14 @@ private val Line = Color(0xFFE5E1DC)
 
 /** M2.3 壳层「源」：双轨分段 + 静态能力报告。联网执行引擎属 M3，此处如实标注，不伪造在线能力。 */
 @Composable
-fun SourceScreen() {
+fun SourceScreen(onBack: () -> Unit = {}) {
     var track by remember { mutableIntStateOf(0) } // 0=漫画(Image) 1=小说(Text)
     Column(Modifier.fillMaxSize().background(PaperBg)) {
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Text("源", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("←", color = Ink, fontSize = 18.sp, modifier = Modifier.clickable { onBack() }.padding(10.dp))
+            Text("源", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text("平台直连 / 图源 / 书源 三类分离（AGENTS §3.2）", color = Sub, fontSize = 12.sp)
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth()) {
