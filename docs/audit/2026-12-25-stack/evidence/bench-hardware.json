@@ -1,0 +1,283 @@
+{
+  "completed_all_stages": true,
+  "config": {
+    "cache_actual_bytes_budget": 67108864,
+    "cache_budget_mb": 64,
+    "dpi": 144.0,
+    "software_rt": false,
+    "window_dip": [
+      1200,
+      860
+    ]
+  },
+  "errors": [],
+  "fixtures": {
+    "cbz_bytes": 4269087,
+    "cbz_entries": 150,
+    "fixture_gen_ms": 574,
+    "novel_bytes": 575700,
+    "tall_heights_px": [
+      12000,
+      14000,
+      16000,
+      18000,
+      20000
+    ]
+  },
+  "gate_checks": {
+    "all_gate0_stress_pass": true,
+    "bmp_cache_under_64mib": true,
+    "comic_139_pages_pass": true,
+    "no_full_height_gpu_texture_over_4096px": true,
+    "tall_5_decode_scroll_pass": true,
+    "text_139_pages_pass": true,
+    "ui_main_thread_responsive_import_gap_ms": 16.456100000000003
+  },
+  "import": {
+    "cbz_wall_ms": 42,
+    "cbz_worker_ms": 29,
+    "novel_wall_ms": 9,
+    "novel_worker_ms": 4,
+    "tall_folder_wall_ms": 11,
+    "tall_folder_worker_ms": 0,
+    "ui_max_timer_gap_during_imports_ms": 16.456100000000003
+  },
+  "long_comic_139": {
+    "frame_interval_ms": {
+      "count": 149,
+      "max_ms": 16.5687,
+      "mean_ms": 11.034671140939594,
+      "p50_ms": 12.160499999999999,
+      "p95_ms": 16.1993,
+      "p99_ms": 16.2806,
+      "pct_le_16_7ms": 100.0
+    },
+    "pages_cached_in_lru_after_flip": 152,
+    "pages_in_book": 150,
+    "pass": true,
+    "render_frame_ms": {
+      "count": 150,
+      "max_ms": 4.410500000000001,
+      "mean_ms": 1.032159333333333,
+      "p50_ms": 0.2764,
+      "p95_ms": 4.164000000000001,
+      "p99_ms": 4.3233999999999995,
+      "pct_le_16_7ms": 100.0
+    }
+  },
+  "long_text_139": {
+    "pages_paginated": 642,
+    "pages_rendered": 145,
+    "pass": true,
+    "render_frame_ms": {
+      "count": 145,
+      "max_ms": 7.419700000000001,
+      "mean_ms": 5.171839310344827,
+      "p50_ms": 5.1528,
+      "p95_ms": 5.4216999999999995,
+      "p99_ms": 5.7398,
+      "pct_le_16_7ms": 100.0
+    }
+  },
+  "max_tick_gap_ms": 52.1344,
+  "memory": {
+    "budget_80mb_private_met_at_peak": false,
+    "budget_80mb_ws_met_at_peak": false,
+    "cold_subprocess_probes": {
+      "core": {
+        "core_alive": true,
+        "dwrite_alive": true,
+        "elapsed_ms": 569,
+        "fac_alive": true,
+        "mode": "core",
+        "peak_ws_mb": 55.09765625,
+        "private_mb": 56.6640625,
+        "rt_alive": true,
+        "ws_mb": 55.08203125
+      },
+      "d2d_default": {
+        "core_alive": false,
+        "dwrite_alive": true,
+        "elapsed_ms": 511,
+        "fac_alive": true,
+        "mode": "d2d_default",
+        "peak_ws_mb": 54.60546875,
+        "private_mb": 56.8125,
+        "rt_alive": true,
+        "ws_mb": 54.60546875
+      },
+      "d2d_sw": {
+        "core_alive": false,
+        "dwrite_alive": true,
+        "elapsed_ms": 292,
+        "fac_alive": true,
+        "mode": "d2d_sw",
+        "peak_ws_mb": 33.87109375,
+        "private_mb": 7.234375,
+        "rt_alive": true,
+        "ws_mb": 33.87109375
+      },
+      "dwrite": {
+        "core_alive": false,
+        "dwrite_alive": true,
+        "elapsed_ms": 275,
+        "fac_alive": false,
+        "mode": "dwrite",
+        "peak_ws_mb": 23.9375,
+        "private_mb": 1.60546875,
+        "rt_alive": false,
+        "ws_mb": 23.9375
+      },
+      "empty": {
+        "core_alive": false,
+        "dwrite_alive": false,
+        "elapsed_ms": 274,
+        "fac_alive": false,
+        "mode": "empty",
+        "peak_ws_mb": 23.359375,
+        "private_mb": 1.484375,
+        "rt_alive": false,
+        "ws_mb": 23.359375
+      }
+    },
+    "max_bitmap_dimensions_px": [
+      960,
+      2048
+    ],
+    "overall_peak_private_mb": 215.1171875,
+    "overall_peak_ws_mb": 98.65625,
+    "peak_bmp_cache_mb": 63.778076171875,
+    "stages": [
+      {
+        "extra": {
+          "bmp_cache_mb": 0.0
+        },
+        "private_mb": 59.9296875,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "idle_shelf_loaded_before_online_imports",
+        "ws_mb": 63.265625
+      },
+      {
+        "extra": {
+          "chapters": 1,
+          "title": "long_novel_175k"
+        },
+        "private_mb": 62.14453125,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_novel_txt_import",
+        "ws_mb": 65.9296875
+      },
+      {
+        "extra": {
+          "pages": 642
+        },
+        "private_mb": 68.46875,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "novel_paginated_ready",
+        "ws_mb": 71.515625
+      },
+      {
+        "extra": {
+          "rendered_frames": 145
+        },
+        "private_mb": 69.14453125,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_flipping_139plus_text_pages",
+        "ws_mb": 72.453125
+      },
+      {
+        "extra": {
+          "pages_total": 150
+        },
+        "private_mb": 63.8671875,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_150p_cbz_import",
+        "ws_mb": 68.50390625
+      },
+      {
+        "extra": {
+          "chapters": 1,
+          "pages": 150
+        },
+        "private_mb": 84.80078125,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "comic_paged_139plus_ready",
+        "ws_mb": 83.109375
+      },
+      {
+        "extra": {
+          "decode_failed": 0,
+          "decoded_ok_total": 154,
+          "unique_pages_decoded_ok": 152
+        },
+        "private_mb": 152.296875,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_150p_cbz_paged_flip",
+        "ws_mb": 79.1796875
+      },
+      {
+        "extra": {
+          "pages_total": 5
+        },
+        "private_mb": 151.23828125,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_tall_folder_import",
+        "ws_mb": 79.0546875
+      },
+      {
+        "extra": {
+          "strip_total_dip": 73845.328125
+        },
+        "private_mb": 190.51953125,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "tall_strip_ready_at_top",
+        "ws_mb": 98.65625
+      },
+      {
+        "extra": {
+          "tall_max_scroll_y": 73369.328125
+        },
+        "private_mb": 151.19140625,
+        "process_peak_ws_mb": 114.71484375,
+        "stage": "after_scrolling_5_tall_strips",
+        "ws_mb": 81.55859375
+      }
+    ]
+  },
+  "tall_strips_5": {
+    "count": 5,
+    "decode_failures_during_tall_scroll": 0,
+    "decode_failures_total": 0,
+    "distinct_tall_images_scrolled_on_screen": 5,
+    "frame_interval_ms": {
+      "count": 520,
+      "max_ms": 65.5353,
+      "mean_ms": 12.23160576923077,
+      "p50_ms": 15.4177,
+      "p95_ms": 16.5488,
+      "p99_ms": 16.750600000000002,
+      "pct_le_16_7ms": 98.26923076923077
+    },
+    "heights_px": [
+      12000,
+      14000,
+      16000,
+      18000,
+      20000
+    ],
+    "p95_render_le_16_7ms": true,
+    "pass": true,
+    "peak_bmp_cache_mb": 62.890625,
+    "peak_private_mb_during_tall": 215.1171875,
+    "peak_ws_mb_during_tall": 95.4453125,
+    "render_frame_ms": {
+      "count": 520,
+      "max_ms": 2.056,
+      "mean_ms": 0.3192971153846155,
+      "p50_ms": 0.27290000000000003,
+      "p95_ms": 0.5927,
+      "p99_ms": 1.0737999999999999,
+      "pct_le_16_7ms": 100.0
+    }
+  }
+}

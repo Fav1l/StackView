@@ -1,0 +1,271 @@
+{
+  "checks": {
+    "backspace_end_deletes_char": true,
+    "backspace_middle_cursor_exact": true,
+    "chinese_commit_to_native_edit": true,
+    "ime_candidate_follows_caret": true,
+    "ime_candidate_window_pos": true,
+    "ime_composition_window_pos": true,
+    "ime_context_nonnull": true,
+    "ime_position_updates_after_backspace": true,
+    "ime_setcontext_message_and_context_intact": true,
+    "japanese_commit_to_native_edit": true,
+    "keyboard_ctrl_k_focus_search": true,
+    "native_edit_and_ownerdraw_buttons_tabstop": true,
+    "pure_keyboard_space_activates_button": true,
+    "pure_keyboard_tab_focus_traversal": true,
+    "richedit50w_cjk_backspace_ime": true,
+    "selection_replace_and_getsel": true,
+    "system_foreground_not_stolen_by_test": true,
+    "wenkai_custom_collection_nonempty": true,
+    "wenkai_directwrite_glyph_layout": true,
+    "wenkai_gdi_registered": true
+  },
+  "children": [
+    {
+      "class": "Edit",
+      "hwnd": 2493550,
+      "id": 101,
+      "tabstop": true,
+      "text": "栈新说",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 3080624,
+      "id": 201,
+      "tabstop": true,
+      "text": "导入 TXT",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 231867324,
+      "id": 202,
+      "tabstop": true,
+      "text": "导入 CBZ",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 2098652,
+      "id": 203,
+      "tabstop": true,
+      "text": "导入图片夹",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 4130708,
+      "id": 204,
+      "tabstop": true,
+      "text": "全部",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 19466720,
+      "id": 205,
+      "tabstop": true,
+      "text": "小说",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 3148642,
+      "id": 206,
+      "tabstop": true,
+      "text": "漫画",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 5376874,
+      "id": 207,
+      "tabstop": true,
+      "text": "继续读",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 2362262,
+      "id": 208,
+      "tabstop": true,
+      "text": "清缓存",
+      "visible": true
+    },
+    {
+      "class": "Button",
+      "hwnd": 1510300,
+      "id": 220,
+      "tabstop": true,
+      "text": "返回书架",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1575938,
+      "id": 221,
+      "tabstop": true,
+      "text": "上一章",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1248260,
+      "id": 222,
+      "tabstop": true,
+      "text": "下一章",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1707018,
+      "id": 223,
+      "tabstop": true,
+      "text": "目录",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1248268,
+      "id": 224,
+      "tabstop": true,
+      "text": "加书签",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 2034702,
+      "id": 230,
+      "tabstop": true,
+      "text": "上一页",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1248278,
+      "id": 231,
+      "tabstop": true,
+      "text": "下一页",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1248290,
+      "id": 232,
+      "tabstop": true,
+      "text": "夜间",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1182758,
+      "id": 233,
+      "tabstop": true,
+      "text": "字号+",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 2493500,
+      "id": 234,
+      "tabstop": true,
+      "text": "字体:文楷",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1313882,
+      "id": 235,
+      "tabstop": true,
+      "text": "纸色",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 77007038,
+      "id": 240,
+      "tabstop": true,
+      "text": "页漫",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 3935340,
+      "id": 241,
+      "tabstop": true,
+      "text": "条漫",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 2100326,
+      "id": 242,
+      "tabstop": true,
+      "text": "上一页",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1576042,
+      "id": 243,
+      "tabstop": true,
+      "text": "下一页",
+      "visible": false
+    },
+    {
+      "class": "Button",
+      "hwnd": 1313914,
+      "id": 244,
+      "tabstop": true,
+      "text": "适合宽度",
+      "visible": false
+    }
+  ],
+  "details": {
+    "backspace_end_actual_text": "栈漫画说阅",
+    "backspace_middle_actual_sel": [
+      3,
+      3
+    ],
+    "backspace_middle_actual_text": "栈漫画说阅读",
+    "cursor_after_middle_backspace": [
+      3,
+      3
+    ],
+    "ime_active_layout_hex": "0x8040804",
+    "ime_cand_x_start_vs_end": [
+      6,
+      74
+    ],
+    "richedit_text": "栈文",
+    "system_foreground_hwnd_before_and_now": [
+      918942,
+      918942
+    ],
+    "test_hwnd_not_system_foreground": true,
+    "wenkai_collection_names": [
+      "LXGW WenKai Lite",
+      "霞鹜文楷 轻便版",
+      "霞鶩文楷 輕便版",
+      "霞鶩文楷 輕便版",
+      "霞鶩文楷 輕便版"
+    ],
+    "wenkai_family": "LXGW WenKai Lite",
+    "wenkai_layout_width": 160.0,
+    "wm_ime_char_probe": ""
+  },
+  "hwnd": 3804244,
+  "no_activate": true,
+  "ok": true,
+  "pid": 22620,
+  "tab_focused_hwnds": [
+    3080624,
+    231867324,
+    2098652,
+    4130708,
+    19466720,
+    3148642
+  ]
+}

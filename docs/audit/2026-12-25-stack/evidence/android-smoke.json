@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "serial": "127.0.0.1:16384",
+  "checks": {
+    "install": true,
+    "launch": true,
+    "shelf_focus": true,
+    "shelf_png": true,
+    "reader_png": true,
+    "reader_opened": true,
+    "no_fatal_so_far": true,
+    "predictive_back_registered": true,
+    "back_to_shelf": true,
+    "back_to_launcher": true,
+    "no_fatal_exception": true,
+    "so_16kb_aligned": true
+  },
+  "details": {
+    "install": "Success",
+    "cold_start_ms": 644,
+    "focus_shelf": "mCurrentFocus=Window{acd8480 u0 app.stackview.reader/app.stackview.reader.MainActivity}",
+    "shelf_png": "E:/tools/scratch/android-smoke\\smoke-1-shelf.png",
+    "shelf_png_bytes": 194056,
+    "reader_png": "E:/tools/scratch/android-smoke\\smoke-2-reader.png",
+    "restore_log": [
+      "12-25 12:11:24.569 12190 12190 I ComicReader: restored book=image-c6cb ch=0 page=1 ratio=0.0 mode=PAGED"
+    ],
+    "focus_after_back1": "mCurrentFocus=Window{acd8480 u0 app.stackview.reader/app.stackview.reader.MainActivity}",
+    "focus_after_back2": "mCurrentFocus=Window{d43c5e3 u0 app.lawnchair/app.lawnchair.LawnchairLauncher}",
+    "crash_lines": [],
+    "so_align": {
+      "arm64-v8a": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "x86_64": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ]
+    }
+  }
+}

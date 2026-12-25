@@ -12,7 +12,7 @@
 4. **[README.md](README.md)**（当前可运行状态与「未做」清单）及各规范文档中**未被更新轮次/里程碑作废**的部分。
 5. 历史文档与第 1–12 轮补记：只作历史背景；里面记录的用户原话如已收入 §1，以 §1 为准。
 
-- **分工不越界**：理念、红线、工程纪律写在本文件；里程碑计划与验收证据写 `roadmap.md`；架构取舍写 `docs/adr/`；「现在能跑什么、还没做什么」写 `README.md`。不要把进度流水账堆进本文件。
+- **分工不越界**：理念、红线、工程纪律写在本文件；里程碑计划与验收证据写 `roadmap.md`；架构取舍写 `docs/adr/`；「现在能跑什么、还没做什么」写 `README.md`；**怎么改 / 怎么验 / 怎么发 / 怎么复盘 → [docs/process/README.md](docs/process/README.md)**；审计与事故证据 → `docs/audit/<日期>-<主题>/`（只追加，不改写历史）。不要把进度流水账堆进本文件。
 - **不复活旧方案**：文档刻意保留历史。带「已作废 / 已覆盖」字样的段落、旧 `ui.prototype` 代码、历史 renderer 都不是现行做法。
 
 ## 1. 产品理念（用户原话锚点 · 一切方案的最高校准）
@@ -109,7 +109,8 @@
 - **更新正确文件**：里程碑进度/证据改 [roadmap.md](docs/roadmap.md)；当前可见功能与未做清单改 [README.md](README.md)；新架构/路线取舍写新 ADR 或修订现行 ADR；理念与红线变更才改本文件（并在提交信息里写原因——2026-12-25 两次修订理由：① 用户给出首页在线推荐/榜单原话，覆盖旧「首页仅本地书架 / M2 前不做在线源」约束；② 用户提醒 AGENTS.md 只放原则与红线，具体平台选型与实测明细移入 ADR-0004，本文件保持精炼）。
 - **CI 门禁（2026-12-25 用户硬约束）**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `fmt` / `core-linux` / `windows` / `android` / `ci-gate` 是合并门禁——**先有可验证基座，再谈选型或迁移**。本地通过不算，GitHub Actions 的 `ci-gate` 必须为绿；`clippy -D warnings` 不得静默放过；公共 API 改动必须触发 workspace 全量 `cargo check`；窗口/对话框/列表虚拟化改动必须附可重复的运行时冒烟步骤；**禁止只凭读代码判断 COM/WinRT 生命周期正确性**。Android 侧另有三条硬规则：lint 的 `Deprecation` / `NewApi` / `RestrictedApi` 一律按 error 失败；Lazy 列表必须带稳定 `key` + `contentType`；ViewModel 状态必须 `_state.update {}` 原子更新、禁止 `_state.value = _state.value.copy(...)` 读改写。详见 [docs/ci-gate.md](docs/ci-gate.md)。
 - **提交规范**：提交标题用**里程碑编号**：`M2.0：……` 或 `M2.0 <子项>：……`（中文描述），**不再用「第十 N 轮：」当新提交前缀**；历史提交不改写。一个提交聚焦一个可验证子项，说明里写清 50/50 各自推进了什么（纯底座子项注明为双轨共享底座）。
-- **提交前检查**：`git diff --check` 通过；全仓 `.md` 相对链接扫描 0 坏；相关构建与测试实际跑过；`git status` 干净；不提交 `build/`、`target/`、临时截图与第三方原始源清单。
+- **提交前检查**：`git diff --check` 通过；`python tools/check_docs_links.py` 报 0 坏；相关构建与测试实际跑过；`git status` 干净；不提交 `build/`、`target/`、临时截图与第三方原始源清单。
+- **企业级流程（2026-12-25 用户要求）**：日常改代码按 [docs/process/engineering-playbook.md](docs/process/engineering-playbook.md) 走五阶段 D0–D4（发现→决策→实现→验证→交付）与任务卡模板；发布按 [docs/process/release.md](docs/process/release.md)；事故按 [docs/process/incident-and-retro.md](docs/process/incident-and-retro.md) 分级与复盘。**同一人格不得同时当实现者与验证者并给出「通过」**，验证结论必须绑定命令与产物路径。
 
 ## 6. 文件与工程安全纪律（血泪教训，必须执行）
 

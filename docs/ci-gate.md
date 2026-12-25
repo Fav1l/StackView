@@ -11,9 +11,10 @@
 | `core-linux` | ubuntu-latest | `cargo test --workspace --exclude stackview-windows --locked`；`cargo check -p stackview-jni --locked` | 不依赖 Windows UI 的共享内核测试（当前 47 项）与 JNI crate 编译 |
 | `windows` | windows-latest | `cargo check --workspace --all-targets --locked`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；`cargo test -p stackview-core --locked`；`cargo test -p stackview-windows --locked` | 壳与内核全量编译检查、clippy 零告警、Windows 侧 5 项单测 |
 | `android` | ubuntu-latest | JDK 17 + Android SDK → `./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`；失败时上传 lint 报告 | Android 编译、**lint 错误即失败**（`abortOnError` + `Deprecation`/`NewApi`/`RestrictedApi` 升 error）、JVM 单测 |
-| `ci-gate` | ubuntu-latest | 汇总 `needs` 的四个 job | 唯一必需状态检查；任何前置失败则 gate 失败 |
+| `docs` | ubuntu-latest | Python 3.12 → `python tools/check_docs_links.py`；`git show --check --format= HEAD` | 全仓 Markdown 相对链接 0 坏；提交无空白错误与冲突标记 |
+| `ci-gate` | ubuntu-latest | 汇总 `needs` 的五个 job | 唯一必需状态检查；任何前置失败则 gate 失败 |
 
-`fmt` / `core-linux` / `windows` / `android` 四个 job **并行**执行；`windows` 内 shell 与内核全量编译检查不依赖 `core-linux` 的产物；`android` 只依赖 Gradle 与 Android SDK。
+`fmt` / `core-linux` / `windows` / `android` / `docs` 五个 job **并行**执行；`windows` 内 shell 与内核全量编译检查不依赖 `core-linux` 的产物；`android` 只依赖 Gradle 与 Android SDK；`docs` 只依赖 Python 与 git。
 
 ## 合并门禁设置（有远端后立即启用）
 
@@ -46,6 +47,12 @@ cargo test -p stackview-windows --offline
 | Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤64MiB、帧时间 p95 |
 
 当前基线（2026-12-25）：Android 冒烟 12/12 通过；Windows 自测 21/21、强杀恢复 3/3、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
+
+## 文档与流程门禁（同一 `ci-gate` 内）
+
+- **链接**：`tools/check_docs_links.py` 扫描全仓 `.md` 的相对链接（跳过代码块与行内代码），任何一条指向不存在的路径即失败。
+- **空白**：`git show --check` 拦住行尾空白、空格缩进、冲突标记。
+- **文档分工**：理念/红线 → [AGENTS.md](../AGENTS.md)；架构 → `docs/adr/`；里程碑 → [roadmap.md](roadmap.md)；**怎么改/怎么验/怎么发/怎么复盘 → [process/README.md](process/README.md)**；审计与事故证据 → `docs/audit/<日期>-<主题>/`（只追加）。
 
 ## 绑定到失败模式的 AI 验证纪律
 

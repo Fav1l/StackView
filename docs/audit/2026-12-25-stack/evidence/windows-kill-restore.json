@@ -1,0 +1,163 @@
+{
+  "ok": true,
+  "results": [
+    {
+      "mode": "text",
+      "data_dir": "E:\\tools\\scratch\\m22-uia-restore-run5\\restore\\text\\data",
+      "book_id": "text-fd91a473b3a3bd1a",
+      "import_ms": 1,
+      "initial_restored": {
+        "book_id": "text-fd91a473b3a3bd1a",
+        "chapter": 0,
+        "event": "restored",
+        "kind": "text",
+        "mode": "novel",
+        "offset": 0,
+        "ratio": 0.0,
+        "t_ms": 1798166621661,
+        "unit": "char_offset"
+      },
+      "main_hwnd": 15730298,
+      "db_row_before_kill": {
+        "chapter_index": 0,
+        "locator_json": {
+          "unit": "char_offset",
+          "char_offset": 1011
+        }
+      },
+      "killed_with": "Popen.kill (TerminateProcess, no WM_CLOSE)",
+      "pre_kill_last_commit": {
+        "chapter": 0,
+        "locator": {
+          "char_offset": 1011,
+          "unit": "char_offset"
+        }
+      },
+      "post_kill_restored": {
+        "book_id": "text-fd91a473b3a3bd1a",
+        "chapter": 0,
+        "event": "restored",
+        "kind": "text",
+        "mode": "novel",
+        "offset": 1011,
+        "ratio": 0.0,
+        "t_ms": 1798166624032,
+        "unit": "char_offset"
+      },
+      "db_matches_commit": true,
+      "match_chapter": true,
+      "match_offset": true,
+      "match_ratio": true,
+      "match_mode": true,
+      "user_foreground_untouched": true,
+      "ok": true
+    },
+    {
+      "mode": "comic_paged",
+      "data_dir": "E:\\tools\\scratch\\m22-uia-restore-run5\\restore\\comic_paged\\data",
+      "book_id": "image-aeb2c6aa54aa9d45",
+      "import_ms": 0,
+      "initial_restored": {
+        "book_id": "image-aeb2c6aa54aa9d45",
+        "chapter": 0,
+        "event": "restored",
+        "kind": "image",
+        "mode": "paged",
+        "offset": 0,
+        "ratio": 0.0,
+        "t_ms": 1798166625754,
+        "unit": "page_offset"
+      },
+      "main_hwnd": 15861370,
+      "db_row_before_kill": {
+        "chapter_index": 0,
+        "locator_json": {
+          "unit": "page_offset",
+          "page_index": 5,
+          "page_ratio": 0.0
+        }
+      },
+      "killed_with": "Popen.kill (TerminateProcess, no WM_CLOSE)",
+      "pre_kill_last_commit": {
+        "chapter": 0,
+        "locator": {
+          "page_index": 5,
+          "page_ratio": 0.0,
+          "unit": "page_offset"
+        }
+      },
+      "post_kill_restored": {
+        "book_id": "image-aeb2c6aa54aa9d45",
+        "chapter": 0,
+        "event": "restored",
+        "kind": "image",
+        "mode": "paged",
+        "offset": 5,
+        "ratio": 0.0,
+        "t_ms": 1798166628506,
+        "unit": "page_offset"
+      },
+      "db_matches_commit": true,
+      "match_chapter": true,
+      "match_offset": true,
+      "match_ratio": true,
+      "match_mode": true,
+      "user_foreground_untouched": true,
+      "ok": true
+    },
+    {
+      "mode": "comic_strip",
+      "data_dir": "E:\\tools\\scratch\\m22-uia-restore-run5\\restore\\comic_strip\\data",
+      "book_id": "image-66cb8caae68bfbfa",
+      "import_ms": 0,
+      "initial_restored": {
+        "book_id": "image-66cb8caae68bfbfa",
+        "chapter": 0,
+        "event": "restored",
+        "kind": "image",
+        "mode": "paged",
+        "offset": 0,
+        "ratio": 0.0,
+        "t_ms": 1798166630258,
+        "unit": "page_offset"
+      },
+      "main_hwnd": 15992442,
+      "db_row_before_kill": {
+        "chapter_index": 0,
+        "locator_json": {
+          "unit": "page_offset",
+          "page_index": 0,
+          "page_ratio": 0.789821
+        }
+      },
+      "killed_with": "Popen.kill (TerminateProcess, no WM_CLOSE)",
+      "pre_kill_last_commit": {
+        "chapter": 0,
+        "locator": {
+          "page_index": 0,
+          "page_ratio": 0.7898210287094116,
+          "unit": "page_offset"
+        }
+      },
+      "post_kill_restored": {
+        "book_id": "image-66cb8caae68bfbfa",
+        "chapter": 0,
+        "event": "restored",
+        "from_setting": true,
+        "kind": "image",
+        "mode": "strip",
+        "offset": 0,
+        "ratio": 0.7898210287094116,
+        "t_ms": 1798166633852,
+        "unit": "page_offset"
+      },
+      "db_matches_commit": true,
+      "match_chapter": true,
+      "match_offset": true,
+      "match_ratio": true,
+      "match_mode": true,
+      "user_foreground_untouched": true,
+      "ok": true
+    }
+  ]
+}
