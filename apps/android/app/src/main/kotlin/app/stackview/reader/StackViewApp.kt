@@ -120,10 +120,17 @@ fun StackViewApp() {
         }
         val onlineComic = nav.openOnlineComic
         if (onlineComic != null) {
-            // OnlineComicReaderScreen 下轮实现
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF20201E)), contentAlignment = Alignment.Center) {
-                Text("在线漫画阅读器即将上线", color = androidx.compose.ui.graphics.Color(0xFFE0DCD6), fontSize = 14.sp)
-            }
+            app.stackview.reader.feature.discovery.OnlineComicReaderScreen(
+                repo = repo,
+                platform = onlineComic.platform,
+                platformItemId = onlineComic.itemId,
+                bookTitle = onlineComic.title,
+                coverUrl = onlineComic.coverUrl,
+                onBack = {
+                    nav.closeOnlineComic()
+                    libraryVm.refresh()
+                },
+            )
             return
         }
         // M2.4-e：在线书缓存中遮罩（下载章节内容/页图）
