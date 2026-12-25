@@ -771,20 +771,47 @@ impl CoreEngine {
                 Ok(Value::Object(m))
             }
             "platform.jiuai.home" => {
-                let home = crate::platforms::jiuai::mobile_home().map_err(EngineError::Io)?;
-                Ok(json!({
-                    "editor_picks": home.editor_picks,
-                    "rank_items": home.rank_items,
-                    "hot_items": home.hot_items,
-                    "latest_items": home.latest_items,
-                }))
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let out = crate::platforms::jiuai::mobile_home_cached(&self.storage_root, refresh)
+                    .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "jiuai" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
             }
             "platform.jiuai.sort" => {
                 let cat_path = req_str(args, "category_path")?;
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
-                let sec =
-                    crate::platforms::jiuai::sort_page(&cat_path, page).map_err(EngineError::Io)?;
-                Ok(json!({ "section": sec }))
+                let out = crate::platforms::jiuai::sort_page_cached(
+                    &self.storage_root,
+                    &cat_path,
+                    page,
+                    refresh,
+                )
+                .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "jiuai" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
             }
             "platform.jiuai.rank" => {
                 let refresh = args

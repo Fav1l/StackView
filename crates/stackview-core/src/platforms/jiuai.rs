@@ -110,18 +110,69 @@ pub fn book_id_from_href(href: &str) -> String {
 }
 
 /// 分类页（/sort/{cat}-{page}.html）：每页 30 本，结构同 rankpage_list_box。
-pub fn sort_page(category_path: &str, page: u32) -> Result<PlatformSection, String> {
+/// 缓存优先（TTL 24h），refresh 强刷；失败回退旧快照（stale 标注）。
+pub fn sort_page_cached(
+    storage_root: &std::path::Path,
+    category_path: &str,
+    page: u32,
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
     // category_path 如 /sort/1-1.html → 替换页码
     let re_page = regex::Regex::new(r"-\d+\.html$").unwrap();
     let base = re_page.replace(category_path, "-{}.html").to_string();
-    let url = format!("{BASE}{}", base.replace("{}", &page.to_string()));
-    let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
-    let html = String::from_utf8_lossy(&bytes).into_owned();
-    let sec = parse_rank_html(&html, "分类");
-    if sec.items.is_empty() {
-        return Err(format!("分类页解析为空：{url}"));
+    let cache_key = format!("jiuai:sort:{}", base.replace("{}", &page.to_string()));
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, &cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        let items = serde_json::from_slice::<serde_json::Value>(&c.body)
+            .unwrap_or(serde_json::json!([]))
+            .get("items")
+            .cloned()
+            .unwrap_or(serde_json::json!([]));
+        return Ok(serde_json::json!({
+            "section": { "title": "分类", "items": items },
+            "live": false, "cached_at_ms": c.fetched_at_ms, "stale": false, "source": "cache-fresh",
+        }));
     }
-    Ok(sec)
+    let url = format!("{BASE}{}", base.replace("{}", &page.to_string()));
+    let fetch = || -> Result<PlatformSection, String> {
+        let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+        let html = String::from_utf8_lossy(&bytes).into_owned();
+        let sec = parse_rank_html(&html, "分类");
+        if sec.items.is_empty() {
+            return Err(format!("分类页解析为空：{url} len={}", html.len()));
+        }
+        Ok(sec)
+    };
+    match fetch() {
+        Ok(sec) => {
+            let items = serde_json::to_value(&sec.items).unwrap_or(serde_json::json!([]));
+            let _ = super::cache::write_cache(
+                storage_root,
+                &cache_key,
+                &serde_json::to_vec(&serde_json::json!({ "items": items })).unwrap_or_default(),
+            );
+            Ok(
+                serde_json::json!({ "section": { "title": sec.title, "items": items }, "live": true, "stale": false, "source": "online" }),
+            )
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, &cache_key) {
+                let items = serde_json::from_slice::<serde_json::Value>(&c.body)
+                    .unwrap_or(serde_json::json!([]))
+                    .get("items")
+                    .cloned()
+                    .unwrap_or(serde_json::json!([]));
+                return Ok(serde_json::json!({
+                    "section": { "title": "分类", "items": items },
+                    "live": false, "cached_at_ms": c.fetched_at_ms, "stale": true,
+                    "source": "cache-stale", "error": e,
+                }));
+            }
+            Err(e)
+        }
+    }
 }
 
 /// Pure parser (unit-testable with a saved page fixture).
@@ -331,16 +382,81 @@ pub fn parse_mobile_home(html: &str) -> MobileHome {
     }
 }
 
-/// 拉取手机版首页并解析五区。
-pub fn mobile_home() -> Result<MobileHome, String> {
-    let url = format!("{BASE}/");
-    let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
-    let html = String::from_utf8_lossy(&bytes).into_owned();
-    let home = parse_mobile_home(&html);
-    if home.editor_picks.is_empty() && home.rank_items.is_empty() {
-        return Err("手机版首页解析为空".into());
+/// 拉取手机版首页并解析五区（缓存优先 TTL 24h，key jiuai:home:v1）。
+/// refresh 强刷；失败回退旧快照（stale 标注）；解析为空时 dump 调试 HTML 供诊断。
+/// 返回全量五区 JSON（含 topic_tags）。
+pub fn mobile_home_cached(
+    storage_root: &std::path::Path,
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
+    let cache_key = "jiuai:home:v1";
+    let home_json = |h: &MobileHome| {
+        serde_json::json!({
+            "editor_picks": h.editor_picks,
+            "rank_items": h.rank_items,
+            "hot_items": h.hot_items,
+            "latest_items": h.latest_items,
+            "topic_tags": h.topic_tags.iter().map(|(n, p)| serde_json::json!([n, p])).collect::<Vec<_>>(),
+        })
+    };
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        let body =
+            serde_json::from_slice::<serde_json::Value>(&c.body).unwrap_or(serde_json::json!({}));
+        let mut m = body.as_object().cloned().unwrap_or_default();
+        m.insert("live".into(), serde_json::json!(false));
+        m.insert("stale".into(), serde_json::json!(false));
+        m.insert("cached_at_ms".into(), serde_json::json!(c.fetched_at_ms));
+        m.insert("source".into(), serde_json::json!("cache-fresh"));
+        return Ok(serde_json::Value::Object(m));
     }
-    Ok(home)
+    let fetch = || -> Result<serde_json::Value, String> {
+        let url = format!("{BASE}/");
+        let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+        let html = String::from_utf8_lossy(&bytes).into_owned();
+        let home = parse_mobile_home(&html);
+        if home.editor_picks.is_empty() && home.rank_items.is_empty() {
+            let dbg_dir = storage_root.join("cache");
+            let _ = std::fs::create_dir_all(&dbg_dir);
+            let dbg = dbg_dir.join("jiuai-home-debug.html");
+            let _ = std::fs::write(&dbg, html.as_bytes());
+            return Err(format!(
+                "手机版首页解析为空：{url} len={}（已存 {dbg:?}）",
+                html.len()
+            ));
+        }
+        Ok(home_json(&home))
+    };
+    match fetch() {
+        Ok(body) => {
+            let _ = super::cache::write_cache(
+                storage_root,
+                cache_key,
+                &serde_json::to_vec(&body).unwrap_or_default(),
+            );
+            let mut m = body.as_object().cloned().unwrap_or_default();
+            m.insert("live".into(), serde_json::json!(true));
+            m.insert("stale".into(), serde_json::json!(false));
+            m.insert("source".into(), serde_json::json!("online"));
+            Ok(serde_json::Value::Object(m))
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, cache_key) {
+                let body = serde_json::from_slice::<serde_json::Value>(&c.body)
+                    .unwrap_or(serde_json::json!({}));
+                let mut m = body.as_object().cloned().unwrap_or_default();
+                m.insert("live".into(), serde_json::json!(false));
+                m.insert("stale".into(), serde_json::json!(true));
+                m.insert("cached_at_ms".into(), serde_json::json!(c.fetched_at_ms));
+                m.insert("source".into(), serde_json::json!("cache-stale"));
+                m.insert("error".into(), serde_json::json!(e));
+                return Ok(serde_json::Value::Object(m));
+            }
+            Err(e)
+        }
+    }
 }
 /// Pure toc parser: /html/{book_id}/{chapter_id}.html anchors (全目录页 4000+ 章实测).
 pub fn parse_toc_html(html: &str, book_id: &str) -> Vec<NovelChapter> {

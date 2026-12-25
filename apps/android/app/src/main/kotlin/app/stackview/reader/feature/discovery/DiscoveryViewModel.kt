@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
@@ -53,14 +54,48 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
     val state: StateFlow<DiscoveryUiState> = _state.asStateFlow()
 
     private var loadStarted = false
+    /** 轨道设置只恢复一次（settings.get）。 */
+    private var trackRestored = false
 
     fun load(forceRefresh: Boolean = false) {
         if (_state.value.loading) return
         _state.update { it.copy(loading = true, error = if (forceRefresh) it.error else it.error) }
         viewModelScope.launch {
-            val s = _state.value
             try {
-                val jobs = mutableListOf<kotlinx.coroutines.Job>()
+                // 轨道设置持久化恢复（用户指令：轨道设置要持久化）
+                if (!trackRestored) {
+                    trackRestored = true
+                    runCatching {
+                        val o = repo.platformVerb("settings.get", JSONObject().put("key", "discovery.track_mode"))
+                        val name = o.optString("value")
+                        if (name.isNotBlank()) {
+                            TrackMode.values().firstOrNull { it.name == name }?.let { m ->
+                                _state.update { it.copy(trackMode = m) }
+                            }
+                        }
+                    }.onFailure { Log.w("Discovery", "track restore failed: undefined") }
+                }
+                // 启动自动重试一次：首次加载失败（内核 init 竞态/DoH 首探/网络抖动）时不留白，
+                // 用户无需手动点刷新。
+                val attempts = if (forceRefresh) 1 else 2
+                for (attempt in 1..attempts) {
+                    fireJobs(forceRefresh)
+                    val s2 = _state.value
+                    val gotSomething = s2.liziHome.isNotEmpty() || s2.liziRank.isNotEmpty() ||
+                        s2.novelItems.isNotEmpty() || s2.jiuaiPicks.isNotEmpty()
+                    if (gotSomething || attempt == attempts) break
+                    delay(2000)
+                }
+            } finally {
+                _state.update { it.copy(loading = false) }
+            }
+        }
+    }
+
+    private suspend fun fireJobs(forceRefresh: Boolean) {
+        kotlinx.coroutines.coroutineScope {
+            val s = _state.value
+            val jobs = mutableListOf<kotlinx.coroutines.Job>()
                 if (s.liziHome.isEmpty() || forceRefresh) {
                     jobs += launch(Dispatchers.IO) {
                         val o = runCatching { repo.platformVerb("platform.lizi.home", JSONObject().put("refresh", forceRefresh)) }
@@ -143,10 +178,7 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                         }
                     }
                 }
-                jobs.forEach { it.join() }
-            } finally {
-                _state.update { it.copy(loading = false) }
-            }
+            jobs.forEach { it.join() }
         }
     }
 
@@ -198,7 +230,15 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
         }
     }
 
-    fun setTrackMode(mode: TrackMode) { _state.update { it.copy(trackMode = mode) } }
+    fun setTrackMode(mode: TrackMode) {
+        _state.update { it.copy(trackMode = mode) }
+        // 轨道设置持久化（settings 表；fire-and-forget，不打断 UI）
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                repo.platformVerb("settings.set", JSONObject().put("key", "discovery.track_mode").put("value", mode.name))
+            }.onFailure { Log.w("Discovery", "track save failed: undefined") }
+        }
+    }
 
     fun setNovelRank(title: String) {
         _state.update { it.copy(novelRankTitle = title, novelItems = emptyList()) }
