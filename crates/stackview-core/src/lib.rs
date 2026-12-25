@@ -11,6 +11,7 @@ pub mod image_transform;
 pub mod library_model;
 pub mod local_comic;
 pub mod local_import;
+pub mod platforms;
 pub mod sources;
 pub mod storage;
 

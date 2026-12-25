@@ -1,0 +1,95 @@
+{
+  "tested_at": "2026-12-25T15:52:24",
+  "proxy": "disabled (trust_env=False)",
+  "checks": [
+    {
+      "name": "lizi.home",
+      "url": "http://api.manshe.top/app/api/home/data",
+      "ok": true,
+      "status": 200,
+      "ms": 187.5,
+      "bytes": 27646,
+      "code": 201,
+      "sections": [
+        {
+          "title": "�Ȳ�����",
+          "count": 12
+        },
+        {
+          "title": "��ѡ����",
+          "count": 12
+        },
+        {
+          "title": "��ѡ����",
+          "count": 12
+        }
+      ],
+      "sample_fields": {
+        "id": 22613,
+        "name": "�ң�����̥Ů�Ѿ�����",
+        "picY": "/picY/5699a6771ecf810d280fc617c6afaf56.jpg",
+        "nums": 37,
+        "updatedAt": 1795255152,
+        "score": 9.2,
+        "hits": 1476933
+      }
+    },
+    {
+      "name": "lizi.rank",
+      "url": "http://api.manshe.top/app/api/rank/list",
+      "ok": true,
+      "status": 200,
+      "ms": 202.6,
+      "bytes": 72071,
+      "code": 201,
+      "sections": [
+        {
+          "name": "����",
+          "count": 32
+        },
+        {
+          "name": "����",
+          "count": 32
+        },
+        {
+          "name": "����",
+          "count": 32
+        }
+      ]
+    },
+    {
+      "name": "lizi.cover",
+      "url": "http://img.xn--49sp21ev1t.com/picY/5699a6771ecf810d280fc617c6afaf56.jpg",
+      "ok": true,
+      "status": 200,
+      "ms": 66.9,
+      "bytes": 27000,
+      "jpeg_magic": "FFD8FFE0"
+    },
+    {
+      "name": "jiuai.rank",
+      "url": "http://www.92xs.info/allvisit-1.html",
+      "ok": true,
+      "status": 200,
+      "ms": 433.8,
+      "bytes": 33204,
+      "has_rankpage_box": true,
+      "book_id_sample": [
+        "862",
+        "28191",
+        "87318"
+      ],
+      "book_id_count": 30
+    },
+    {
+      "name": "jiuai.cover",
+      "url": "http://www.92xs.info/files/article/image/0/862/862s.jpg",
+      "rule_prefix": "0",
+      "ok": true,
+      "status": 200,
+      "ms": 446.6,
+      "bytes": 11131,
+      "jpeg_magic": "FFD8FFE0"
+    }
+  ]
+}

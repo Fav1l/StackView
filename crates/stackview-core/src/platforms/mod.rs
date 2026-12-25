@@ -1,0 +1,160 @@
+//! Platform direct-connect adapters (M2.4 home discovery).
+//!
+//! Sits beside `sources.rs` (rule-pack parser) and never calls it: platform
+//! adapters are OUR OWN Rust clients talking to platform APIs directly
+//! (AGENTS §3.2 three-way separation).
+//!
+//! Networking rules (ADR-0004 §5):
+//!   * plain HTTP endpoints, explicit no-proxy agent so domestic direct
+//!     connections stay low-latency (trust_env disabled by construction),
+//!   * serialized requests with a global 280ms spacing (worker threads only),
+//!   * 2.5s connect / 8s total timeout with up to 4 attempts on the primary
+//!     lizi gateway before falling back to the official endpoint.
+use std::io::Read;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+pub mod jiuai;
+pub mod lizi;
+
+/// Serialized global pacing: at least 280ms between outbound platform calls.
+static LAST_REQUEST: Mutex<Option<Instant>> = Mutex::new(None);
+
+pub const USER_AGENT_LIZI: &str = "Dart/3.5 (dart:io)";
+pub const CONNECT_TIMEOUT: Duration = Duration::from_millis(2500);
+pub const TOTAL_TIMEOUT: Duration = Duration::from_millis(8000);
+pub const MIN_SPACING_MS: u64 = 280;
+
+/// Normalized discovery item both home tracks render from.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PlatformItem {
+    pub id: String,
+    pub title: String,
+    pub cover_url: String,
+    /// Lizi: 话数. Jiuai: formatted 字数 string. Empty when platform lacks it.
+    pub badge: String,
+    /// Lizi: relative updated text; Jiuai: YYYY-MM-DD.
+    pub updated_text: String,
+    /// Platform-specific extra line (score/hits for lizi, 分类+作者 for jiuai).
+    pub extra: String,
+}
+
+/// A named group of items exactly as the platform structures its home page.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PlatformSection {
+    pub title: String,
+    pub items: Vec<PlatformItem>,
+}
+
+/// Block until the global spacing window allows the next request.
+pub fn pace() {
+    let mut g = LAST_REQUEST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = *g {
+        let elapsed = t.elapsed().as_millis() as u64;
+        if elapsed < MIN_SPACING_MS {
+            std::thread::sleep(Duration::from_millis(MIN_SPACING_MS - elapsed));
+        }
+    }
+    *g = Some(Instant::now());
+}
+
+/// One HTTP GET with no-env-proxy agent and fixed timeouts. Returns body bytes.
+pub fn http_get(url: &str, ua: &str, referer: Option<&str>) -> Result<Vec<u8>, String> {
+    pace();
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(CONNECT_TIMEOUT)
+        .timeout(TOTAL_TIMEOUT)
+        .user_agent(ua)
+        .build();
+    let mut req = agent.get(url);
+    if let Some(r) = referer {
+        req = req.set("Referer", r);
+    }
+    let res = req.call().map_err(|e| format!("{url} -> {e}"))?;
+    let mut buf = Vec::new();
+    res.into_reader()
+        .take(20 * 1024 * 1024)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("{url} read -> {e}"))?;
+    Ok(buf)
+}
+
+/// GET with retries on the primary URL, then one attempt on the fallback.
+pub fn http_get_with_fallback(
+    primary: &str,
+    fallback: &str,
+    ua: &str,
+) -> Result<(Vec<u8>, String), String> {
+    let mut last_err = String::new();
+    for _ in 0..4 {
+        match http_get(primary, ua, None) {
+            Ok(b) => return Ok((b, primary.to_string())),
+            Err(e) => last_err = e,
+        }
+    }
+    match http_get(fallback, ua, None) {
+        Ok(b) => Ok((b, fallback.to_string())),
+        Err(e) => Err(format!("{last_err}; fallback {e}")),
+    }
+}
+
+/// Lizi cover: picY joined onto the domestic image host (ADR-0004 §3.1 实测).
+pub fn lizi_cover_url(pic_y: &str) -> String {
+    if pic_y.is_empty() {
+        return String::new();
+    }
+    if pic_y.starts_with("http") {
+        return pic_y.to_string();
+    }
+    format!("http://img.xn--49sp21ev1t.com{pic_y}")
+}
+
+/// Jiuai cover rule (ADR-0004 §4.3 实测三例核对):
+/// prefix = id[..len-3] when len>3 else "0";
+/// files/article/image/{prefix}/{id}/{id}s.jpg
+pub fn jiuai_cover_url(book_id: &str) -> String {
+    let id = book_id.trim();
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+        return String::new();
+    }
+    let chars: Vec<char> = id.chars().collect();
+    let prefix: String = if chars.len() > 3 {
+        chars[..chars.len() - 3].iter().collect()
+    } else {
+        "0".to_string()
+    };
+    format!("http://www.92xs.info/files/article/image/{prefix}/{id}/{id}s.jpg")
+}
+
+/// Human "x.x万" formatting for lizi hits counters.
+pub fn format_hits_wan(hits: i64) -> String {
+    let w = hits as f64 / 10000.0;
+    format!("{w:.1}万")
+}
+
+/// epoch seconds -> "MM-DD HH:mm" local (UTC+8) short text for lizi updatedAt.
+pub fn lizi_updated_text(epoch_secs: i64) -> String {
+    // Civil-from-days algorithm (Howard Hinnant) to avoid a chrono dependency.
+    let days = epoch_secs.div_euclid(86400);
+    let secs = epoch_secs.rem_euclid(86400);
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    // shift to UTC+8
+    let (days2, secs2) = if secs + 8 * 3600 >= 86400 {
+        (days + 1, secs + 8 * 3600 - 86400)
+    } else {
+        (days, secs + 8 * 3600)
+    };
+    let _ = (days2, secs2);
+    let hh = secs2 / 3600;
+    let mm = (secs2 % 3600) / 60;
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", y, m, d, hh, mm)
+}

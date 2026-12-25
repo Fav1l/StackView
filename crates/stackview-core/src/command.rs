@@ -727,6 +727,28 @@ impl CoreEngine {
                 let value = self.with_storage(|st| Ok(st.get_setting(&key)?))?;
                 Ok(json!({ "value": value }))
             }
+            "platform.lizi.home" => {
+                let secs = crate::platforms::lizi::home().map_err(EngineError::Io)?;
+                Ok(json!({ "platform": "lizi", "sections": secs, "live": true }))
+            }
+            "platform.lizi.rank" => {
+                let secs = crate::platforms::lizi::rank().map_err(EngineError::Io)?;
+                Ok(json!({ "platform": "lizi", "sections": secs, "live": true }))
+            }
+            "platform.jiuai.rank" => {
+                let idx = args.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+                let sections = crate::platforms::jiuai::RANK_SECTIONS;
+                if idx >= sections.len() {
+                    return Err(EngineError::BadRequest(format!(
+                        "榜单序号 {idx} 越界（共 {} 个）",
+                        sections.len()
+                    )));
+                }
+                let sec = crate::platforms::jiuai::rank_page(sections[idx], page)
+                    .map_err(EngineError::Io)?;
+                Ok(json!({ "platform": "jiuai", "sections": [sec], "live": true }))
+            }
             "book_style.get" => {
                 let book_id = req_str(args, "book_id")?;
                 let style = self.with_storage(|st| Ok(st.get_book_style(&book_id)?))?;
