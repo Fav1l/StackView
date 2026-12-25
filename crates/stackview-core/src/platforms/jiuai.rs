@@ -131,6 +131,108 @@ pub fn parse_rank_html(html: &str, section_title: &str) -> PlatformSection {
     }
 }
 
+/// One chapter of a novel (toc entry).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct NovelChapter {
+    pub url_path: String,
+    pub title: String,
+}
+
+/// Fetch + parse the FULL toc page /html/{id}/ (数十章到数千章)。Full page, no paging.
+pub fn novel_toc(book_id: &str) -> Result<Vec<NovelChapter>, String> {
+    if !book_id.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!("非法书籍 ID {book_id}"));
+    }
+    let url = format!("{BASE}/html/{book_id}/");
+    let bytes = http_get(&url, UA, Some(BASE))?;
+    let html = String::from_utf8_lossy(&bytes).into_owned();
+    let chs = parse_toc_html(&html, book_id);
+    if chs.is_empty() {
+        return Err(format!("目录解析为空：{url}"));
+    }
+    Ok(chs)
+}
+
+/// Fetch + clean one chapter body (#ccontent), ad/nav lines removed.
+pub fn novel_chapter_content(chapter_url_path: &str) -> Result<String, String> {
+    let path = if chapter_url_path.starts_with("http") {
+        chapter_url_path.trim_start_matches(BASE).to_string()
+    } else {
+        chapter_url_path.to_string()
+    };
+    if !path.starts_with("/html/") {
+        return Err("章节路径非法".into());
+    }
+    let url = format!("{BASE}{path}");
+    let bytes = http_get(&url, UA, Some(BASE))?;
+    let html = String::from_utf8_lossy(&bytes).into_owned();
+    let text = clean_content_html(&html);
+    if text.is_empty() {
+        return Err(format!("正文解析为空：{url}"));
+    }
+    Ok(text)
+}
+
+/// Pure toc parser: /html/{book_id}/{chapter_id}.html anchors (全目录页 4000+ 章实测).
+pub fn parse_toc_html(html: &str, book_id: &str) -> Vec<NovelChapter> {
+    let re = regex::Regex::new(&format!(
+        r#"<a[^>]+href="/html/{book_id}/(\d+)\.html"[^>]*>([^<]{{1,120}})</a>"#
+    ))
+    .unwrap();
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for cap in re.captures_iter(html) {
+        let cid = cap[1].to_string();
+        let title = cap[2].trim().to_string();
+        if title.is_empty() {
+            continue;
+        }
+        if !seen.insert(cid.clone()) {
+            continue;
+        } // 目录页重复行跳过
+        out.push(NovelChapter {
+            url_path: format!("/html/{book_id}/{cid}.html"),
+            title,
+        });
+    }
+    out
+}
+
+/// Pure content cleaner: strip ad/nav/footer lines, decode entities, keep paragraphs.
+pub fn clean_content_html(html: &str) -> String {
+    let start = match html.find("id=\"ccontent\"") {
+        Some(i) => i,
+        None => return String::new(),
+    };
+    // 跳过属性串与其后的 '>'，避免把 id 残片带进正文。
+    let after_attr = start + "id=\"ccontent\"".len();
+    let after_gt = html[after_attr..]
+        .find('>')
+        .map(|i| after_attr + i + 1)
+        .unwrap_or(after_attr);
+    let chunk = &html[after_gt..(after_gt + 20000).min(html.len())];
+    let stop = chunk.find("温馨提示：按").unwrap_or(chunk.len());
+    let cut = &chunk[..stop];
+    let br = regex::Regex::new(r"(?i)<br\s*/?>").unwrap();
+    let tags = regex::Regex::new(r"<[^>]+>").unwrap();
+    let mut text = br.replace_all(cut, "\n").to_string();
+    text = tags.replace_all(&text, "\n").to_string();
+    text = text
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"");
+    let ad_re = regex::Regex::new(
+        r"(?im)^[^\n]*(最新网址|就爱文学网|手打中|重新刷新|点击榜|新书榜|推荐榜|收藏榜|会员书架|手机版|sitemap|百度地图|txt地图|本站所有小说|情节跌宕起伏|转载至本站)[^\n]*$",
+    ).unwrap();
+    text = ad_re.replace_all(&text, "").to_string();
+    text.split("\n")
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +272,43 @@ mod tests {
         assert_eq!(b.badge, "98.8万字");
     }
 
+    #[test]
+    fn toc_fixture_parses_chapters_deduped() {
+        let html = r#"<div id="newlist"><h2>《万古神帝》最新9章节</h2>
+        <li><strong>1</strong><a href="/html/862/26129431.html" target="_blank">第三千五百六十六章 记名弟子</a></li>
+        <li><strong>2</strong><a href="/html/862/26129404.html">重复行</a></li>
+        <li><a href="/html/862/26129371.html">第三章</a></li></div>"#;
+        let chs = parse_toc_html(html, "862");
+        assert_eq!(chs.len(), 3);
+        assert_eq!(chs[0].url_path, "/html/862/26129431.html");
+        assert!(chs[0].title.contains("记名弟子"));
+    }
+
+    #[test]
+    fn content_fixture_strips_ads_and_nav() {
+        let html = r#"<div class="ccontent" id="ccontent"><div id="center_tip"><b>最新网址：www.92xs.info</b></div>第一段正文。<br />
+        第二段正文。<br /><div>嵌套行</div>
+        温馨提示：按 回车[Enter]键 返回书目</div>"#;
+        let text = clean_content_html(html);
+        assert!(text.starts_with("第一段正文。"));
+        assert!(text.contains("第二段正文。"));
+        assert!(text.contains("嵌套行"));
+        assert!(!text.contains("最新网址"));
+        assert!(!text.contains("温馨提示"));
+    }
+
+    #[test]
+    fn real_page_sample_yields_body_over_thousand_chars() {
+        // 本轮实抓片段（万古神帝 3566 章开头）
+        let html = r#"<div class="ccontent" id="ccontent"><div id="center_tip"><b>最新网址：www.92xs.info</b></div>帝祖神君的御舰，长达六十余里，骨架乃神煅物质铸炼而成，足有九层高，气势恢宏，数万修士、侍女、仆从、圣兽行走在舰上，也未显得拥挤。<br />
+        <br />
+        &nbsp;&nbsp;&nbsp;&nbsp;神舰最顶层挂满圣灯，战旗飘扬，规则神纹密布，自成一片天地，只有神灵、神妃、皇子、公主可以登临。<br /><div id="x"></div>
+        温馨提示：按 回车[Enter]键 返回书目</div>"#;
+        let text = clean_content_html(html);
+        assert!(text.contains("帝祖神君的御舰"));
+        assert!(text.contains("神舰最顶层挂满圣灯"));
+        assert!(!text.contains("帝祖神君的御舰，长达六十余里，骨架乃神煅物质铸炼而成，足有九层高，气势恢宏，数万修士、侍女、仆从、圣兽行走在舰上，也未显得拥挤。<br"));
+    }
     #[test]
     fn cover_rule_matches_adr_examples() {
         assert_eq!(

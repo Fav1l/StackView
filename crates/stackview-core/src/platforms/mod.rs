@@ -98,6 +98,34 @@ pub fn http_get_with_fallback(
     }
 }
 
+/// Lizi request signature: lzsign = md5hex(SECRET ++ path ++ t), t = epoch seconds (lizi-reader 协议).
+pub const LIZI_SECRET: &str = "q2sIObYXCp2uBZgCNBlY93J3z67hK0wS";
+
+pub fn lizi_sign(path: &str, t: i64) -> String {
+    use md5::{Digest, Md5};
+    let mut hasher = Md5::new();
+    hasher.update(format!("{LIZI_SECRET}{path}{t}").as_bytes());
+    let out = hasher.finalize();
+    out.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn epoch_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Strip the $jp$ / $jpcf$ prefix from a lizi pic path (正文图目录推导).
+pub fn lizi_strip_prefix(p: &str) -> String {
+    let s = p.trim();
+    let s = s
+        .strip_prefix("$jpcf$")
+        .or_else(|| s.strip_prefix("$jp$"))
+        .unwrap_or(s);
+    s.to_string()
+}
+
 /// Lizi cover: picY joined onto the domestic image host (ADR-0004 §3.1 实测).
 pub fn lizi_cover_url(pic_y: &str) -> String {
     if pic_y.is_empty() {

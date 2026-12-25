@@ -1,39 +1,42 @@
 //! 栗子（lizi）漫画平台直连适配器：首页栏目 + 排行（ADR-0004 §3.1 实测口径）。
 
 use super::{
-    PlatformItem, PlatformSection, USER_AGENT_LIZI, format_hits_wan, http_get_with_fallback,
-    lizi_cover_url, lizi_updated_text,
+    PlatformItem, PlatformSection, USER_AGENT_LIZI, format_hits_wan, lizi_cover_url,
+    lizi_updated_text,
 };
 use serde_json::Value;
 
-pub const PRIMARY_GATEWAY: &str = "http://api.manshe.top";
-pub const FALLBACK_GATEWAY: &str = "http://cdn.xn--49sp21ev1t.com";
+pub const PRIMARY_GATEWAY: &str = "https://mh.lizimh.net";
+pub const FALLBACK_GATEWAY: &str = "http://api.manshe.top";
+pub const PIC_HOST: &str = "https://media.imgo.buzz";
+pub const IMG_UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+pub const IMAGE_REFERER: &str = "https://mh.lizimh.net/";
 
-fn base_url() -> (&'static str, &'static str) {
-    (PRIMARY_GATEWAY, FALLBACK_GATEWAY)
+fn signed_api(path: &str, query: Option<&str>) -> Result<Value, String> {
+    let t = super::epoch_secs();
+    let sig = super::lizi_sign(path, t);
+    let q = query.unwrap_or("");
+    let sep = if q.is_empty() { "?" } else { "&" };
+    let url = format!("{PRIMARY_GATEWAY}{path}{q}{sep}lzsign={sig}&t={t}");
+    let bytes = super::http_get(&url, USER_AGENT_LIZI, None)?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("lizi api {path}: {e}"))
+}
+
+#[allow(dead_code)]
+fn unsigned_api(host: &str, path: &str) -> Result<Value, String> {
+    let bytes = super::http_get(&format!("{host}{path}"), USER_AGENT_LIZI, None)?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("lizi api {host}{path}: {e}"))
 }
 
 /// Fetch + parse the home feed (热播日漫 / 精选国漫 / 精选韩漫).
 pub fn home() -> Result<Vec<PlatformSection>, String> {
-    let (p, f) = base_url();
-    let (bytes, _used) = http_get_with_fallback(
-        &format!("{p}/app/api/home/data"),
-        &format!("{f}/app/api/home/data"),
-        USER_AGENT_LIZI,
-    )?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("home json: {e}"))?;
+    let v = signed_api("/app/api/home/data", None)?;
     parse_home(&v)
 }
 
-/// Fetch + parse the rank feed (日漫/国漫/韩漫排行, 32 each).
+/// Fetch + parse the rank feed (日漫/国漫/韩漫排行).
 pub fn rank() -> Result<Vec<PlatformSection>, String> {
-    let (p, f) = base_url();
-    let (bytes, _used) = http_get_with_fallback(
-        &format!("{p}/app/api/rank/list"),
-        &format!("{f}/app/api/rank/list"),
-        USER_AGENT_LIZI,
-    )?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("rank json: {e}"))?;
+    let v = signed_api("/app/api/rank/list", Some("?type=1&page=0"))?;
     parse_rank(&v)
 }
 
@@ -138,6 +141,154 @@ pub fn parse_rank(v: &Value) -> Result<Vec<PlatformSection>, String> {
     Ok(out)
 }
 
+/// One chapter as returned by /app/api/v2/detail.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ChapterInfo {
+    pub id: String,
+    pub name: String,
+    /// 封面路径（=正文图目录推导源）。
+    pub cover_path: String,
+}
+
+/// Book detail: metadata + ordered chapters (可读性核心)。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BookDetail {
+    pub id: String,
+    pub title: String,
+    pub cover_url: String,
+    pub author: String,
+    pub description: String,
+    pub chapters: Vec<ChapterInfo>,
+}
+
+/// Fetch + parse book detail with ordered chapters (manshe 免登录镜像 /app/api/detail)。
+pub fn detail(id: &str) -> Result<BookDetail, String> {
+    let bytes = super::http_get(
+        &format!("{FALLBACK_GATEWAY}/app/api/detail/{id}"),
+        USER_AGENT_LIZI,
+        None,
+    )?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("lizi detail: {e}"))?;
+    parse_detail(&v, id)
+}
+
+/// Pure parser: data.data nesting is what the reference reader observes.
+pub fn parse_detail(v: &Value, fallback_id: &str) -> Result<BookDetail, String> {
+    let c = v
+        .pointer("/data/data")
+        .unwrap_or(v.pointer("/data").unwrap_or(v));
+    let id = c
+        .get("id")
+        .map(|x| match x {
+            Value::Number(n) => n.to_string(),
+            Value::String(s) => s.clone(),
+            _ => fallback_id.to_string(),
+        })
+        .unwrap_or_else(|| fallback_id.to_string());
+    let title = c
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or(fallback_id)
+        .to_string();
+    let cover = c
+        .get("picY")
+        .or_else(|| c.get("picX"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mut chapters = Vec::new();
+    if let Some(arr) = c.get("chapters").and_then(Value::as_array) {
+        for ch in arr {
+            let cid = match ch.get("id") {
+                Some(Value::Number(n)) => n.to_string(),
+                Some(Value::String(s)) => s.clone(),
+                _ => continue,
+            };
+            let name = ch
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(&cid)
+                .to_string();
+            let cover_path = ch.get("cover").and_then(Value::as_str).unwrap_or_default();
+            chapters.push(ChapterInfo {
+                id: cid,
+                name,
+                cover_path: cover_path.to_string(),
+            });
+        }
+    }
+    Ok(BookDetail {
+        id,
+        title,
+        cover_url: lizi_cover_url(cover),
+        author: c
+            .get("author")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        description: c
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        chapters,
+    })
+}
+
+/// 正文图目录 = 章节 cover 去前缀后去掉文件名。纯函数。
+pub fn chapter_dir_from_cover(cover_path: &str) -> String {
+    let stripped = super::lizi_strip_prefix(cover_path);
+    match stripped.rfind('/') {
+        Some(i) => stripped[..i].to_string(),
+        None => String::new(),
+    }
+}
+
+/// 章节扩展名从 cover 路径尾缀推导，默认 jpg。
+pub fn chapter_ext_from_cover(cover_path: &str) -> String {
+    let stripped = super::lizi_strip_prefix(cover_path);
+    match stripped.rfind('.') {
+        Some(i) if !stripped[i..].contains('/') => stripped[i + 1..].to_string(),
+        _ => "jpg".to_string(),
+    }
+}
+
+/// 正文图 = /app/api/chapter/v3/<chapterId> 的 data.pics（免登录镜像实测 code:201，62 张），
+/// 路径直拼 media.imgo.buzz（JPEG 实测 206）。$jp$ 前缀按线路规则去掉。
+pub fn chapter_images(chapter_id: &str) -> Result<Vec<String>, String> {
+    let bytes = super::http_get(
+        &format!("{FALLBACK_GATEWAY}/app/api/chapter/v3/{chapter_id}"),
+        USER_AGENT_LIZI,
+        None,
+    )?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("lizi chapter: {e}"))?;
+    let code = v.get("code").and_then(Value::as_i64).unwrap_or(-1);
+    if code == 4001 {
+        return Err("该章节未解锁（平台 4001）".into());
+    }
+    if code != 201 {
+        return Err(format!("章节业务码 {code} != 201"));
+    }
+    let pics = v.pointer("/data/pics").and_then(Value::as_array);
+    let mut out = Vec::new();
+    for p in pics.into_iter().flatten() {
+        if let Some(path) = p.as_str() {
+            let stripped = super::lizi_strip_prefix(path);
+            if stripped.is_empty() {
+                continue;
+            }
+            if stripped.starts_with("http") {
+                out.push(stripped.to_string());
+                continue;
+            }
+            out.push(format!("{PIC_HOST}{stripped}"));
+        }
+    }
+    if out.is_empty() {
+        return Err("章节页图列表为空".into());
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +339,23 @@ mod tests {
         ).unwrap();
         let secs = parse_home(&v).unwrap();
         assert!(!secs[0].items[0].extra.contains("完结"));
+    }
+    #[test]
+    fn detail_fixture_parses_nested_chapters() {
+        let v: Value = serde_json::from_str(
+            r#"{"code":201,"data":{"data":{"id":22613,"name":"测试书","picY":"/picY/x.jpg","author":"作者","content":"简介",
+            "chapters":[{"id":492177,"name":"第1话","cover":"$jp$/3/26824/492177/1.jpg"},{"id":492178,"name":"第2话","cover":"$jp$/3/26824/492178/1.jpg"}]}}}"#
+        ).unwrap();
+        let d = parse_detail(&v, "22613").unwrap();
+        assert_eq!(d.id, "22613");
+        assert_eq!(d.chapters.len(), 2);
+        assert_eq!(d.chapters[0].cover_path, "$jp$/3/26824/492177/1.jpg");
+        assert_eq!(
+            chapter_dir_from_cover("$jp$/3/26824/492177/1.jpg"),
+            "/3/26824/492177"
+        );
+        assert_eq!(chapter_ext_from_cover("$jp$/3/26824/492177/1.jpg"), "jpg");
+        assert_eq!(chapter_dir_from_cover("$jpcf$/3/x/1.webp"), "/3/x");
+        assert_eq!(chapter_ext_from_cover("$jpcf$/3/x/1.webp"), "webp");
     }
 }

@@ -1,0 +1,70 @@
+{
+  "tested_at": "2026-12-25T16:20+08:00",
+  "proxy": "disabled (domestic direct)",
+  "note": "M2.4-b reading-path live_tested：免登录镜像 manshe 全链路（detail→chapters→chapter/v3 pics→media 图 206 JPEG）",
+  "checks": [
+    {
+      "name": "lizi.detail",
+      "url": "http://api.manshe.top/app/api/detail/22613",
+      "ok": true,
+      "code": 201,
+      "chapter_count": 38,
+      "first_chapter": {
+        "id": 223246,
+        "name": "第01话",
+        "cover": "/3/22613/656200/19.jpg",
+        "order": 1
+      }
+    },
+    {
+      "name": "lizi.chapter_v3",
+      "url": "http://api.manshe.top/app/api/chapter/v3/223246",
+      "ok": true,
+      "code": 201,
+      "pics_count": 62,
+      "pics_sample": [
+        "/3/22613/656200/1.jpg",
+        "/3/22613/656200/2.jpg",
+        "/3/22613/656200/3.jpg"
+      ]
+    },
+    {
+      "name": "lizi.chapter_image_media",
+      "url": "https://media.imgo.buzz/3/22613/656200/1.jpg",
+      "ok": true,
+      "status": 206,
+      "ms": 313.8,
+      "jpeg_magic": "FFD8FFE0",
+      "note": "Referer mh.lizimh.net；img.xn--49sp21ev1t.com 对页图返回非 JPEG（不用）"
+    },
+    {
+      "name": "lizi.signed_home_official_https",
+      "url": "https://mh.lizimh.net",
+      "ok": false,
+      "note": "境外 HTTPS 握手超时（国内直连），官方明文域 cdn.xn--49sp21ev1t.com 可用 v2/detail 但无 chapters——镜像路径 /app/api/detail 才有 chapters"
+    },
+    {
+      "name": "jiuai.toc",
+      "url": "http://www.92xs.info/html/862/",
+      "ok": true,
+      "bytes": 573501,
+      "chapters": 4418,
+      "sample": [
+        "第一章 八百年后",
+        "第二章 开启神武印记"
+      ]
+    },
+    {
+      "name": "jiuai.content",
+      "url": "http://www.92xs.info/html/862/26129431.html",
+      "ok": true,
+      "cleaned_chars": 1334,
+      "note": "#ccontent 清洗后正文（手打章节短正文），广告/导航行过滤规则见 jiuai.rs clean_content_html"
+    },
+    {
+      "name": "jiuai.toc_rules_note",
+      "ok": true,
+      "note": "书源 #19 的 .ccss 目录规则对本站已失效；实测以全目录页 /html/{id}/ 的 /html/{bid}/{cid}.html 锚点为准（4418 章去重）"
+    }
+  ]
+}
