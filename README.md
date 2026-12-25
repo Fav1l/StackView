@@ -2,7 +2,7 @@
 
 > 一个 **flash、lite、低占用、好看、好用** 的原生 **漫画 + 小说** 阅读器。Windows 与 Android 双端，本地优先，支持导入开源阅读书源与独立的异次元图源轨。
 
-**当前状态（2026-12-25 凌晨）：原型第十一轮 · 全量移植 PTQFlipper 贝塞尔翻页（Compose：贝塞尔边 + bitmapMesh + 6 shadow path + 光泽）**；此前第八/九轮 iReader 圆柱卷页/实测、第十轮 clean-room 贝塞尔为历史，第七轮 19+19 色盘/羊皮纸/书边开关/五卡翻页/菜单动效仍在。 Android 端已验证（本轮 MuMu 1080×1920 截图；前几轮魅族 17 真机）：M1 封面书架；白底 UI；阅读「纸白 #F6F5F3 + 纸页边缘」/「羊皮纸（自研纸纹）」/米灰/护眼绿/夜墨 5 预设；「更多背景」掌阅 19 字色 + 19 底色；书边效果可开关且全幅贴顶；内联菜单 200/300ms；翻页方式为掌阅同序五卡贴底选择器；跟手拖动、跨章动画仍在；目录/笔记/书签、书签、全文搜索、音量键、状态栏、进度；《仙逆》13.67MB / 2095 章导入曾测。**Windows 仍停在第六轮（本轮 Android 改动未同步）；漫画阅读器仍未完成；书源规则执行、EPUB/DOCX、SQLite 持久化仍未实现；全应用掌阅化 P0 未做。**
+**当前状态（2026-12-25 早晨）：原型第十二轮 · PTQ 跨章同动画（章末/章首不再瞬间切章）+ `AGENTS.md` 归档产品理念与硬约束**；第十一轮为全量移植 PTQFlipper（Compose：贝塞尔边 + bitmapMesh + 6 shadow path + 光泽）；此前第八/九轮 iReader 圆柱卷页/实测、第十轮 clean-room 贝塞尔为历史，第七轮 19+19 色盘/羊皮纸/书边开关/五卡翻页/菜单动效仍在。 Android 端已验证（本轮 MuMu 1080×1920 截图；前几轮魅族 17 真机）：M1 封面书架；白底 UI；阅读「纸白 #F6F5F3 + 纸页边缘」/「羊皮纸（自研纸纹）」/米灰/护眼绿/夜墨 5 预设；「更多背景」掌阅 19 字色 + 19 底色；书边效果可开关且全幅贴顶；内联菜单 200/300ms；翻页方式为掌阅同序五卡贴底选择器；跟手拖动、跨章动画仍在；目录/笔记/书签、书签、全文搜索、音量键、状态栏、进度；《仙逆》13.67MB / 2095 章导入曾测。**Windows 仍停在第六轮（本轮 Android 改动未同步）；漫画阅读器仍未完成；书源规则执行、EPUB/DOCX、SQLite 持久化仍未实现；全应用掌阅化 P0 未做。**
 
 ## 现在能看到的（原型，不是完成品）
 
@@ -45,6 +45,8 @@
 
 ![仿真翻页（横向拖动）：竖折线 + 24px 折痕 + 30% 镜像 ghost + 258px 阴影（实测层参数）](docs/assets/stackview-android-curl-horizontal.png)
 
+![PTQ 仿真翻页跨章中帧（第2章末页卷向第3章，无瞬间跳章）](docs/assets/stackview-android-ptq-boundary-curl.png)
+
 ![《仙逆》13.67MB / 2095 章导入成功（书名/作者解析）](docs/assets/stackview-android-xianni-library.png)
 
 ![历史：早前的 OLED 纯黑夜间（现在快捷预设的夜间是夜墨 #393435；纯黑可在 更多背景 选 #000000）](docs/assets/stackview-android-night.png)
@@ -71,7 +73,8 @@
 - **第八轮（2026-12-24 深夜）· 仿真翻页真逆向**：用户指出 MIT 波浪不是掌阅仿真。`ireader-turn-analyst` 深挖 `libUiControl.so`：mode 1 是 **Canvas.drawBitmapMesh 圆柱卷页**（vtable 0x4963d8；0x10cbd4 逐顶点映射 d′=`R·sin(t/R)` 或 `πR−t`；R=clamp(D/π,W/10,W/5)；折线端点；网格；±1.5R 旋转线性渐变）。`curl-runtime-capture` 在 MuMu 60fps 实录 iReader：横拖是**竖直折线**（x_fold≈touch−56px）、24px 折痕、30% 1:1 水平镜像旧页 ghost、258px 阴影谷底 58%、松手重置再扫完；斜拖是**曲线狗耳**。据此新写 `PageCurlCylinderRenderer`（[PageCurlCylinder.kt]），mode 0 改为：横向=实测竖折层；斜向=圆柱 mesh + 合成 touch path；旧 [PageCurlWave.kt] 保留未用。**仍未知**：动画时钟/时长/阈值、zone→anchor 完整表、阴影颜色 alpha；我们的 420/280ms/18% 还是自定值，不宣称逐像素一致。**logo**：多选后用户选定 **A「破格 OFF-GRID」**（原旧 D）；已换 Android 顶栏/启动图标 + Windows 标。证据：[native deep](docs/research/ireader-pageturn-native-deep.md) · [runtime frames](docs/research/ireader-pageturn-runtime-frames.md) · [logo options](docs/brand/stackview-logo-options.md)。
 - **第九轮（2026-12-24 深夜）· 补数 + logo 定案 A**：`ireader-turn-analyst` 第三轮：zone→anchor 全表、阴影 alpha 数组、`duration=|dx|/W×350ms`。`curl-runtime-capture` 第二轮：**tap 250ms**（两段、末段近线性）、finish 66.7ms 线性+50ms 尾迹、**正常拖无固定阈值**（400ms 拖至 50px 也 complete；仅 50ms 极快 D≤200 取消）。代码落地：mode0 tap 420→250ms、finish 260→133ms 线性、mode0 complete 不再用 0.18、阴影色=主题 bg RGB+实测 alpha 剖面。**用户选 logo A「破格 OFF-GRID」**：Android `StackViewMark` 改回 old D mark-d 几何、launcher 深底变体、Windows draw_brand_mark 同步 A 并重拍 3 图、Android 书架截图重拍。仍存矛盾：zone→anchor 表代入 P1/P2 与实测竖线不闭环（几何按实测，不按表）；动画 tick 未定位。
 - **第十轮（2026-12-25 凌晨）· 改用贝塞尔**：用户说「改用贝塞尔吧」，并让看开源项目。mode 0 从 iReader 圆柱 renderer 改为 **clean-room 贝塞尔纸角卷页** `PageCurlBezierRenderer`（`PageCurlBezier.kt`）：`M→c1/c2→s1/s2→e1/e2→v1/v2` 的 cut/reveal/back 三条 quadratic Bezier 路径、Householder 镜像背面、越界重投影；cut 轮廓柔边+折线阴影（1.5dp/16dp）。已实测 1600ms 横拖 1200ms 中帧看到 cut 区翻到下一页；圆柱 renderer 留档未用。开源核对：**PTQFlipper (MIT) = Compose + 贝塞尔边采样 + drawBitmapMesh**（默认 distortionInterval 25、bezierEdgeDownSampling 50、6 条 shadow path）；详见 [开源核对](docs/research/pageturn-open-source-review.md)。[贝塞尔中帧](docs/assets/stackview-android-curl-bezier.png)
-- **第十一轮（2026-12-25 凌晨）· 全部移植 PTQFlipper**：按用户「全部移植」，把 MIT 的 FantasticPornTaiQiang/PTQFlipper 5 个 Kotlin 源文件（96KB）整库复制入 app（包 `ptq.mpga.ptqbookpageview.widget`；`docs/licenses/PTQFlipper-MIT.txt`）。只改一处 API 签名 `dispatchDraw(Canvas?)→Canvas` 配新版 Compose。`PagedChapterReader` 的 `pageMode==0` 提前分流到 `PtqMode0Reader`：`PTQBookPageView(state=PTQBookPageViewState(pageCount=pages.size,currentPage=pageIndex), config=PTQBookPageViewConfig(pageColor=tone.bg,distortionInterval=20,bezierEdgeDownSampling=50))`；`contents{PageContent(...);refresh()}`；`onTurnPageRequest` 同步 anchor/跨章；tapBehavior 保留原 tap 区；dragBehavior 按官方示例；volume/progress 照旧。原 PageCurlBezierRenderer / PageCurlCylinder 留档不再走 UI。
+- **第十一轮（2026-12-25 凌晨）· 全部移植 PTQFlipper**：按用户「全部移植」，把 MIT 的 FantasticPornTaiQiang/PTQFlipper 5 个 Kotlin 源文件（96KB）整库复制入 app（包 `ptq.mpga.ptqbookpageview.widget`；`docs/licenses/PTQFlipper-MIT.txt`）。只改一处 API 签名 `dispatchDraw(Canvas?)→Canvas` 配新版 Compose。`PagedChapterReader` 的 `pageMode==0` 提前分流到 `PtqMode0Reader`：`PTQBookPageView(state=PTQBookPageViewState(pageCount=pages.size,currentPage=pageIndex) /* pageCount 第十二轮改为含邻章虚拟页 */, config=PTQBookPageViewConfig(pageColor=tone.bg,distortionInterval=20,bezierEdgeDownSampling=50))`；`contents{PageContent(...);refresh()}`；`onTurnPageRequest` 同步 anchor/跨章；tapBehavior 保留原 tap 区；dragBehavior 按官方示例；volume/progress 照旧。原 PageCurlBezierRenderer / PageCurlCylinder 留档不再走 UI。
+- **第十二轮（2026-12-25 早晨）· 跨章同动画 + 理念归档**：① 修复用户反馈「每章最后一页没有效果，很割裂」——原先 `PtqMode0Reader` 只给本章 `pages`，章末 PTQ 直接回 `success=false`，代码立即 `onChapter` 切章无动画。现改为虚拟页表 `ptqPages = [上一章末页?] + pages + [下一章首页?]`（`boundaryOffset`），`currentPage = pageIndex + boundaryOffset`；邻章边界页用同一 `paginateChapter` 计算，保证与切章后的真实页一致。`onTurnPageRequest` / 音量键 `turn` 落到边界页后才 `onChapter(下一章, null)` 或 `onChapter(上一章, 1f)`，动画结束后 `key(book.id, chapterIndex, jumpNonce)` 无缝换成真实章页。② tap 保持原触区口径：中心 34–66% 开合菜单，左右 34%/66% 翻页，最远 `clamp(10%宽, 44dp, 72dp)` 切章——**正好在章首/章末页时边缘切章返回 false/true 交给 PTQ 播卷页**，非章界保持原先直接切章手感。③ MuMu 实测：第2章末页横滑→第3章 11 个 distinct 帧（含完整卷纸过渡），反向第3章→第2章亦有完整卷页；章末右边缘点击（x=1020）8 个 distinct 帧落到第3章首页，无崩溃（[跨章中帧](docs/assets/stackview-android-ptq-boundary-curl.png)）。④ 新增根目录 [AGENTS.md](AGENTS.md)：归档用户产品理念（不赶工期、不怕复杂、创新优先、每个细节自己设计，附原话与出处链接）+ 硬红线 + 已定案清单，README 已挂入口。
 - **字体**：Android 原型内置 [霞鹜文楷 轻便版 Lite](docs/licenses/LXGWWenKai-Lite.md) Regular（OFL 1.1，13.95MB，debug APK 18.4→27.05MB）；因用户点名喜欢而先内置，如需更轻可改可选下载。
 - **保留**：Rust 共享内核 + Windows 原生 Win32/Direct2D/DirectWrite + Android Kotlin/Compose；纸/墨/朱的视觉底座（纸白现在为掌阅同款 #F6F5F3）；设计系统色彩与无障碍基础。
 - **漫画线不归档**：旧 M1 漫画 UI 的封面语言已回归为全应用书架；**真实漫画阅读器（图源加载）仍未完成，列回主线、不假称完成**。漫画时代的功能规范/体验宪章仍保留历史标记，其封面/Cover 设计语言按新规范适用。
@@ -139,6 +142,8 @@ tools/                  开发/取证脚本（source_probe、截图、图标生�
 ```
 
 ## 产品硬约束（继续生效）
+
+> AI agent / 自动化协作者必读：[AGENTS.md](AGENTS.md)——归档了用户的产品理念（不赶工期、尽量创新、每个细节自己设计）、硬红线与已定案清单。
 
 1. **双内容（漫画 + 小说）**：书架共用 M1 封面语言；小说走文字分页，漫画走图源/图像轨（真实阅读器尚未完成，列回主线）。源失败不清书架、不丢进度。
 2. **书源 / 图源分轨**：开源阅读 BookSource 是小说文本轨；异次元图源是漫画轨（Image），单独管理，不混入小说搜索/书源导入；不把 848 条图源默认启用。

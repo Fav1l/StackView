@@ -2570,26 +2570,43 @@ private fun PtqMode0Reader(
     volumeActive: Boolean,
     bookPageTotal: Int,
     bookPageBefore: Int,
+    prevLastPage: ReaderPage?,
+    nextFirstPage: ReaderPage?,
     onPageAnchor: (Int) -> Unit,
     onChapter: (Int, Float?) -> Unit,
     onToggleChrome: () -> Unit,
     onProgress: (Int, Float, String) -> Unit,
 ) {
     val density = LocalDensity.current
-    val pageCount = pages.size.coerceAtLeast(1)
-    val state = remember(chapterIndex) {
-        mutableStateOf(PTQBookPageViewState(pageCount = pageCount, currentPage = pageIndex.coerceIn(0, pageCount - 1)))
+    // 章界也走 PTQ 翻页：给页面表前后各接一张邻章页（上一章末页 / 下一章首页）。
+    // 否则到 pageCount-1 时 PTQ 直接回 success=false，只能瞬间切章（用户说的“最后一页没有效果”）。
+    val boundaryOffset = if (prevLastPage != null) 1 else 0
+    val ptqPages = remember(pages, prevLastPage, nextFirstPage) {
+        buildList {
+            if (prevLastPage != null) add(prevLastPage)
+            addAll(pages)
+            if (nextFirstPage != null) add(nextFirstPage)
+        }
     }
-    LaunchedEffect(pageIndex, chapterIndex) {
-        if (state.value.currentPage != pageIndex) state.value = state.value.copy(currentPage = pageIndex)
+    val pageCount = ptqPages.size.coerceAtLeast(1)
+    val state = remember(chapterIndex, pageCount) {
+        mutableStateOf(PTQBookPageViewState(pageCount = pageCount, currentPage = (pageIndex + boundaryOffset).coerceIn(0, pageCount - 1)))
+    }
+    LaunchedEffect(pageIndex, chapterIndex, pageCount) {
+        val expected = (pageIndex + boundaryOffset).coerceIn(0, pageCount - 1)
+        if (state.value.currentPage != expected) state.value = state.value.copy(currentPage = expected)
     }
     val config = remember(tone.bg) { PTQBookPageViewConfig(pageColor = tone.bg, distortionInterval = 20, bezierEdgeDownSampling = 50) }
     val turn: (Boolean) -> Unit = { next ->
-        val target = pageIndex + if (next) 1 else -1
+        val current = state.value.currentPage ?: (pageIndex + boundaryOffset)
+        val target = current + if (next) 1 else -1
         when {
-            target in pages.indices -> { state.value = state.value.copy(currentPage = target); onPageAnchor(target) }
-            next && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
-            !next && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+            !next && target == boundaryOffset - 1 && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+            next && target == boundaryOffset + pages.size && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
+            target in ptqPages.indices -> {
+                state.value = state.value.copy(currentPage = target)
+                onPageAnchor((target - boundaryOffset).coerceIn(0, pages.lastIndex))
+            }
         }
     }
     val currentTurn = rememberUpdatedState(turn)
@@ -2611,19 +2628,37 @@ private fun PtqMode0Reader(
         onTurnPageRequest { currentPage, isNextOrPrevious, _ ->
             val target = if (isNextOrPrevious) currentPage + 1 else currentPage - 1
             when {
-                target in pages.indices -> { state.value = state.value.copy(currentPage = target); onPageAnchor(target) }
-                isNextOrPrevious && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
-                !isNextOrPrevious && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+                isNextOrPrevious && target == boundaryOffset + pages.size && chapterIndex + 1 < chapterCount -> onChapter(chapterIndex + 1, null)
+                !isNextOrPrevious && target == boundaryOffset - 1 && chapterIndex > 0 -> onChapter(chapterIndex - 1, 1f)
+                target in ptqPages.indices -> {
+                    state.value = state.value.copy(currentPage = target)
+                    onPageAnchor((target - boundaryOffset).coerceIn(0, pages.lastIndex))
+                }
             }
         }
         tapBehavior { leftUp, rightDown, touchPoint ->
             val width = (rightDown.x - leftUp.x).coerceAtLeast(1f)
             val edge = (width * 0.10f).coerceIn(with(density) { 44.dp.toPx() }, with(density) { 72.dp.toPx() })
+            val x = touchPoint.x - leftUp.x
+            val virtualPage = state.value.currentPage ?: (pageIndex + boundaryOffset)
+            val logicalPage = (virtualPage - boundaryOffset).coerceIn(0, (pages.size - 1).coerceAtLeast(0))
             when {
-                touchPoint.x <= edge -> { if (chapterIndex > 0) onChapter(chapterIndex - 1, null); null }
-                touchPoint.x >= width - edge -> { if (chapterIndex + 1 < chapterCount) onChapter(chapterIndex + 1, null); null }
-                touchPoint.x < width * 0.34f -> false
-                touchPoint.x > width * 0.66f -> true
+                // 远端触区仍是“切章”。只有当前正好在章界时让 PTQ 翻到邻章页，
+                // 从而章界也有贝塞尔动画；非章界保持原先的直接切章手感。
+                x <= edge -> {
+                    if (chapterIndex > 0) {
+                        if (logicalPage == 0) false
+                        else { onChapter(chapterIndex - 1, null); null }
+                    } else null
+                }
+                x >= width - edge -> {
+                    if (chapterIndex + 1 < chapterCount) {
+                        if (logicalPage >= pages.size - 1) true
+                        else { onChapter(chapterIndex + 1, null); null }
+                    } else null
+                }
+                x < width * 0.34f -> false
+                x > width * 0.66f -> true
                 else -> { onToggleChrome(); null }
             }
         }
@@ -2636,7 +2671,7 @@ private fun PtqMode0Reader(
             Pair(!isFingerAtRight, isNext)
         }
         contents { currentPage, refresh ->
-            val page = pages.getOrNull(currentPage.coerceIn(0, pages.lastIndex))
+            val page = ptqPages.getOrNull(currentPage.coerceIn(0, ptqPages.lastIndex))
             PageContent(page, style, tone, Modifier.fillMaxSize())
             refresh()
         }
@@ -2694,11 +2729,20 @@ private fun PagedChapterReader(
             else pages.indexOfLast { it.startOffset <= anchor }.coerceIn(0, pages.lastIndex)
 
         if (style.pageMode == 0) {
+            // Adjacent chapter pages for the PTQ boundary turn. Same pagination call as the real
+            // chapter so the boundary bitmap is pixel-identical to the chapter it becomes.
+            val prevLastPage = remember(chapterIndex, style, pageWidthPx, pageHeightPx, density) {
+                if (chapterIndex > 0) paginateChapter(chapters[chapterIndex - 1], chapterIndex, chapters.size, style, tone, pageWidthPx, pageHeightPx, measurer, density).lastOrNull() else null
+            }
+            val nextFirstPage = remember(chapterIndex, style, pageWidthPx, pageHeightPx, density) {
+                if (chapterIndex + 1 < chapters.size) paginateChapter(chapters[chapterIndex + 1], chapterIndex + 2, chapters.size, style, tone, pageWidthPx, pageHeightPx, measurer, density).firstOrNull() else null
+            }
             PtqMode0Reader(
                 pages = pages, pageIndex = pageIndex,
                 chapterIndex = chapterIndex, chapterCount = chapters.size,
                 style = style, tone = tone, volumeActive = volumeActive,
                 bookPageTotal = bookPageTotal, bookPageBefore = bookPageBefore,
+                prevLastPage = prevLastPage, nextFirstPage = nextFirstPage,
                 onPageAnchor = { anchor = pages.getOrNull(it)?.startOffset ?: anchor },
                 onChapter = onChapter, onToggleChrome = onToggleChrome, onProgress = onProgress,
             )

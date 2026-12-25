@@ -114,3 +114,5 @@
 
 
 - **第十一轮（2026-12-25 凌晨）**：全部移植 PTQFlipper（MIT）——5 文件整库入 app，mode0 走 PtqMode0Reader，含 6 shadow path/bitmapMesh/状态机。
+
+- **第十二轮（2026-12-25 早晨）**：PTQ mode0 章界同动画——`PtqMode0Reader` 引入虚拟邻章页表（上一章末页 / 本章 / 下一章首页），末页前翻与首页后翻先走 PTQ 卷页再切章，音量键与章界边缘点击一致；MuMu 录屏验证前向 11 个 distinct 帧、边缘点击 8 个 distinct 帧。新增根目录 `AGENTS.md` 归档用户产品理念与硬约束。

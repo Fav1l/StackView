@@ -1,5 +1,7 @@
 # 栈View / StackView · 小说阅读体验宪章 v1.0
 
+> **2026-12-25 早晨 第十二轮：PTQ 跨章同动画** — `PtqMode0Reader` 给 PTQ 虚拟页表前后接邻章页（`prevLastPage` / `nextFirstPage` + `boundaryOffset`），章末翻下一章、章首翻上一章均先播 PTQ 卷页再在回调里 `onChapter`；边缘点击切章在章首/章末页也交给 PTQ 动画，非章界保留直接切章。另新增根目录 [AGENTS.md](../../AGENTS.md) 归档产品理念与硬约束。第十一轮 `pageCount=pages.size` 直跳章界说法作废。
+
 > **2026-12-25 凌晨 第十一轮：全部移植 PTQFlipper** — 5 个 MIT 源文件整库入库；`PagedChapterReader` mode0 走 `PtqMode0Reader`（PTQBookPageView state/config/contents/onTurnPageRequest/tapBehavior/dragBehavior）。第十轮 clean-room 贝塞尔为历史。
 
 > **2026-12-25 凌晨 第十轮：改用贝塞尔** — 用户指示 mode0 从 iReader 圆柱改成 clean-room `PageCurlBezierRenderer`（`PageCurlBezier.kt`）；第 8–9 轮的 cylinders/实测数字为历史，见 README 第十轮与 [开源核对](../research/pageturn-open-source-review.md)。
