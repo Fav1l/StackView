@@ -1,6 +1,16 @@
 package app.stackview.reader
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,6 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.core.model.ShelfKind
@@ -47,12 +61,20 @@ fun StackViewApp() {
         nav.close()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
+    var shellTab by remember { mutableStateOf(0) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f)) {
         if (open == null) {
-            LibraryScreen(
-                viewModel = libraryVm,
-                onOpenBook = { id, kind -> nav.open(OpenReaderTarget(id, kind)) },
-            )
+            when (shellTab) {
+                1 -> app.stackview.reader.feature.sources.SourceScreen()
+                2 -> app.stackview.reader.feature.settings.MyScreen(repo)
+                else -> LibraryScreen(
+                    viewModel = libraryVm,
+                    onOpenBook = { id, kind -> nav.open(OpenReaderTarget(id, kind)) },
+                )
+            }
         } else {
             key(open.bookId, open.kind) {
                 when (open.kind) {
@@ -85,6 +107,44 @@ fun StackViewApp() {
                         )
                     }
                 }
+            }
+        }
+        }
+        if (open == null) {
+            ShellBottomBar(shellTab) { shellTab = it }
+        }
+    }
+}
+
+/** M2.3 底栏：书架 / 源 / 我的（自绘文字 + 朱点指示，贴壳层语言）。 */
+@Composable
+private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(androidx.compose.ui.graphics.Color(0xFFFCFBF9))
+            .navigationBarsPadding()
+            .padding(vertical = 10.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+    ) {
+        listOf("书架", "源", "我的").forEachIndexed { idx, label ->
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.clickable { onPick(idx) }.padding(horizontal = 24.dp, vertical = 4.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    label,
+                    color = if (current == idx) androidx.compose.ui.graphics.Color(0xFFC84B2C) else androidx.compose.ui.graphics.Color(0xFF7A7773),
+                    fontSize = 13.sp,
+                    fontWeight = if (current == idx) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .width(20.dp)
+                        .height(2.dp)
+                        .background(if (current == idx) androidx.compose.ui.graphics.Color(0xFFC84B2C) else androidx.compose.ui.graphics.Color.Transparent),
+                )
             }
         }
     }

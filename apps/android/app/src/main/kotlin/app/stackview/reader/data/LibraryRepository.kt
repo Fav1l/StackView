@@ -177,6 +177,21 @@ class LibraryRepository(context: Context) {
     }
 
 
+
+    // ---------------- Shell P0 (M2.3): 我的页真实能力 ----------------
+
+    /** Kernel health snapshot (schema version + per-kind book counts). */
+    suspend fun coreHealth(): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching { bridge("core.health", JSONObject()) }.getOrNull()
+    }
+
+    /** Clear the可再生 cache region only; user library / progress / imported assets untouched. */
+    suspend fun clearCacheOnly(): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        runCatching {
+            val o = bridge("cache.clear", JSONObject())
+            Pair(o.optInt("cleared_manifest_rows", 0), o.optInt("cleared_image_index_rows", 0))
+        }.getOrNull()
+    }
     // ---------------- Per-book style override (M2.3, kernel book_style verbs) ----------------
 
     /** Book-level style override; null when the book uses the global default. */
