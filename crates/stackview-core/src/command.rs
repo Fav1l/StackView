@@ -779,6 +779,13 @@ impl CoreEngine {
                     "latest_items": home.latest_items,
                 }))
             }
+            "platform.jiuai.sort" => {
+                let cat_path = req_str(args, "category_path")?;
+                let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+                let sec =
+                    crate::platforms::jiuai::sort_page(&cat_path, page).map_err(EngineError::Io)?;
+                Ok(json!({ "section": sec }))
+            }
             "platform.jiuai.rank" => {
                 let refresh = args
                     .get("refresh")

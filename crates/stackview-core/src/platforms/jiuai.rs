@@ -109,6 +109,21 @@ pub fn book_id_from_href(href: &str) -> String {
     t.trim_end_matches(".html").trim().to_string()
 }
 
+/// 分类页（/sort/{cat}-{page}.html）：每页 30 本，结构同 rankpage_list_box。
+pub fn sort_page(category_path: &str, page: u32) -> Result<PlatformSection, String> {
+    // category_path 如 /sort/1-1.html → 替换页码
+    let re_page = regex::Regex::new(r"-\d+\.html$").unwrap();
+    let base = re_page.replace(category_path, "-{}.html").to_string();
+    let url = format!("{BASE}{}", base.replace("{}", &page.to_string()));
+    let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+    let html = String::from_utf8_lossy(&bytes).into_owned();
+    let sec = parse_rank_html(&html, "分类");
+    if sec.items.is_empty() {
+        return Err(format!("分类页解析为空：{url}"));
+    }
+    Ok(sec)
+}
+
 /// Pure parser (unit-testable with a saved page fixture).
 pub fn parse_rank_html(html: &str, section_title: &str) -> PlatformSection {
     let mut items = Vec::new();
@@ -236,6 +251,8 @@ pub struct MobileHome {
     pub rank_items: Vec<PlatformItem>,
     pub hot_items: Vec<PlatformItem>,
     pub latest_items: Vec<PlatformItem>,
+    /// 热门专题区：分类导航（名称 + /sort/{id}-{page}.html 路径模板）。
+    pub topic_tags: Vec<(String, String)>,
 }
 /// 手机版首页五区结构（编辑推荐/小说排行榜/热门小说/热门专题/最新小说）。
 /// 返回 (editor_picks, rank_items, hot_items, latest_items)，专题 banner 暂不解析。
@@ -297,11 +314,20 @@ pub fn parse_mobile_home(html: &str) -> MobileHome {
         }
         out
     };
+    // 热门专题：/sort/{id}-{page}.html 分类导航（图片 alt = 分类名）
+    let topic_re =
+        regex::Regex::new(r#"<a href="(/sort/\d+-\d+\.html)">\s*<img[^>]+alt="([^"]{1,20})""#)
+            .unwrap();
+    let mut topic_tags = Vec::new();
+    for cap in topic_re.captures_iter(html) {
+        topic_tags.push((cap[2].trim().to_string(), cap[1].to_string()));
+    }
     MobileHome {
         editor_picks: grab("编辑推荐", 12),
         rank_items: grab("小说排行榜", 20),
         hot_items: grab("热门小说", 12),
         latest_items: grab("最新小说", 12),
+        topic_tags,
     }
 }
 

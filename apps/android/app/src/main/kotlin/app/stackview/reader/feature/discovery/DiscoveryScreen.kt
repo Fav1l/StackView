@@ -270,10 +270,48 @@ private fun ComicOnlyContent(state: DiscoveryUiState, onOpenComic: (String, Stri
 @Composable
 private fun NovelOnlyContent(state: DiscoveryUiState, vm: DiscoveryViewModel, onOpenNovel: (String, String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
+        // 编辑推荐横滑卡
+        if (state.jiuaiPicks.isNotEmpty()) {
+            item { SectionTitle("编辑推荐") }
+            item {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.jiuaiPicks, key = { "pick-" + it.itemId }) { item ->
+                        ComicCard(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                    }
+                }
+            }
+        }
         item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
         items(state.novelItems, key = { it.itemId }) { item ->
             NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) }, modifier = Modifier.padding(horizontal = 12.dp))
             Spacer(Modifier.height(8.dp))
+        }
+        // 热门小说
+        if (state.jiuaiHot.isNotEmpty()) {
+            item { SectionTitle("热门小说") }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    state.jiuaiHot.take(8).forEach { item ->
+                        NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
+        // 最新小说
+        if (state.jiuaiLatest.isNotEmpty()) {
+            item { SectionTitle("最新小说") }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    state.jiuaiLatest.take(8).forEach { item ->
+                        NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
