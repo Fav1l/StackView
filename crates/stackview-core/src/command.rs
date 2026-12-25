@@ -728,14 +728,46 @@ impl CoreEngine {
                 Ok(json!({ "value": value }))
             }
             "platform.lizi.home" => {
-                let secs = crate::platforms::lizi::home().map_err(EngineError::Io)?;
-                Ok(json!({ "platform": "lizi", "sections": secs, "live": true }))
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let out = crate::platforms::lizi::home(&self.storage_root, refresh)
+                    .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "lizi" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
             }
             "platform.lizi.rank" => {
-                let secs = crate::platforms::lizi::rank().map_err(EngineError::Io)?;
-                Ok(json!({ "platform": "lizi", "sections": secs, "live": true }))
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let out = crate::platforms::lizi::rank(&self.storage_root, refresh)
+                    .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "lizi" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
             }
             "platform.jiuai.rank" => {
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let idx = args.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
                 let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
                 let sections = crate::platforms::jiuai::RANK_SECTIONS;
@@ -745,9 +777,23 @@ impl CoreEngine {
                         sections.len()
                     )));
                 }
-                let sec = crate::platforms::jiuai::rank_page(sections[idx], page)
-                    .map_err(EngineError::Io)?;
-                Ok(json!({ "platform": "jiuai", "sections": [sec], "live": true }))
+                let out = crate::platforms::jiuai::rank_page_cached(
+                    &self.storage_root,
+                    sections[idx],
+                    page,
+                    refresh,
+                )
+                .map_err(EngineError::Io)?;
+                let mut m = json!({ "platform": "jiuai" })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                if let Some(o) = out.as_object() {
+                    for (k, v) in o {
+                        m.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(Value::Object(m))
             }
             "online.record_open" => {
                 let online_id = req_str(args, "online_id")?;

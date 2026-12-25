@@ -14,6 +14,7 @@ use std::io::Read;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub mod cache;
 pub mod jiuai;
 pub mod lizi;
 

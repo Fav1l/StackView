@@ -24,19 +24,67 @@ pub const RANK_SECTIONS: &[(&str, &str)] = &[
 ];
 
 /// Fetch + parse one rank page (page starts at 1). Returns the named section.
-pub fn rank_page(
+/// 榜单页：缓存优先（TTL 24h），refresh 强刷；失败回退旧快照（stale 标注）。
+pub fn rank_page_cached(
+    storage_root: &std::path::Path,
     section: (&'static str, &'static str),
     page: u32,
-) -> Result<PlatformSection, String> {
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
     let path = section.1.replace("{}", &page.to_string());
-    let url = format!("{BASE}{path}");
-    let bytes = http_get(&url, UA, Some(BASE))?;
-    let html = String::from_utf8_lossy(&bytes).into_owned();
-    let sec = parse_rank_html(&html, section.0);
-    if sec.items.is_empty() {
-        return Err(format!("榜单解析为空：{url}"));
+    let cache_key = format!("jiuai:rank:{}", path);
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, &cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        let items = serde_json::from_slice::<serde_json::Value>(&c.body)
+            .unwrap_or(serde_json::json!([]))
+            .get("items")
+            .cloned()
+            .unwrap_or(serde_json::json!([]));
+        return Ok(serde_json::json!({
+            "section": { "title": section.0, "items": items },
+            "live": false, "cached_at_ms": c.fetched_at_ms, "stale": false, "source": "cache-fresh",
+        }));
     }
-    Ok(sec)
+    let url = format!("{BASE}{path}");
+    let fetch = || -> Result<PlatformSection, String> {
+        let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+        let html = String::from_utf8_lossy(&bytes).into_owned();
+        let sec = parse_rank_html(&html, section.0);
+        if sec.items.is_empty() {
+            return Err(format!("榜单解析为空：{url}"));
+        }
+        Ok(sec)
+    };
+    match fetch() {
+        Ok(sec) => {
+            let items = serde_json::to_value(&sec.items).unwrap_or(serde_json::json!([]));
+            let _ = super::cache::write_cache(
+                storage_root,
+                &cache_key,
+                &serde_json::to_vec(&serde_json::json!({ "items": items })).unwrap_or_default(),
+            );
+            Ok(
+                serde_json::json!({ "section": { "title": sec.title, "items": items }, "live": true, "stale": false, "source": "online" }),
+            )
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, &cache_key) {
+                let items = serde_json::from_slice::<serde_json::Value>(&c.body)
+                    .unwrap_or(serde_json::json!([]))
+                    .get("items")
+                    .cloned()
+                    .unwrap_or(serde_json::json!([]));
+                Ok(serde_json::json!({
+                    "section": { "title": section.0, "items": items },
+                    "live": false, "cached_at_ms": c.fetched_at_ms, "stale": true, "source": "cache-stale", "error": e,
+                }))
+            } else {
+                Err(e)
+            }
+        }
+    }
 }
 
 /// Format 字数 raw number (e.g. 19089580) as 1909.0万字 (ADR 样例口径).

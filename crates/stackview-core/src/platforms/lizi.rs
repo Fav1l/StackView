@@ -12,6 +12,7 @@ pub const PIC_HOST: &str = "https://media.imgo.buzz";
 pub const IMG_UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 pub const IMAGE_REFERER: &str = "https://mh.lizimh.net/";
 
+#[allow(dead_code)]
 fn signed_api(path: &str, query: Option<&str>) -> Result<Value, String> {
     let t = super::epoch_secs();
     let sig = super::lizi_sign(path, t);
@@ -29,15 +30,122 @@ fn unsigned_api(host: &str, path: &str) -> Result<Value, String> {
 }
 
 /// Fetch + parse the home feed (热播日漫 / 精选国漫 / 精选韩漫).
-pub fn home() -> Result<Vec<PlatformSection>, String> {
-    let v = signed_api("/app/api/home/data", None)?;
-    parse_home(&v)
+/// 首页：缓存优先（TTL 24h 内不拉新），refresh=true 强刷；拉取失败回退旧快照（stale 标注）。
+pub fn home(
+    storage_root: &std::path::Path,
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
+    let cache_key = "lizi:home";
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        return Ok(serde_json::json!({
+            "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
+                .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+            "live": false,
+            "cached_at_ms": c.fetched_at_ms,
+            "stale": false,
+            "source": "cache-fresh",
+        }));
+    }
+    // 线路自筛（manshe 镜像 vs 官方明文域），拉取失败回退缓存快照。
+    let bases = ["http://api.manshe.top", "http://cdn.xn--49sp21ev1t.com"];
+    let chosen = super::cache::select_route(&bases, "/app/api/home/data", USER_AGENT_LIZI);
+    let fetch = || -> Result<Value, String> {
+        let bytes = super::cache::http_get_doh(
+            &format!("{chosen}/app/api/home/data"),
+            USER_AGENT_LIZI,
+            None,
+        )?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("home json: {e}"))
+    };
+    match fetch() {
+        Ok(v) => {
+            let secs = parse_home(&v)?;
+            let out = serde_json::json!({ "sections": secs, "live": true, "stale": false, "source": "online" });
+            let _ = super::cache::write_cache(
+                storage_root,
+                cache_key,
+                &serde_json::to_vec(&out.get("sections")).unwrap_or_default(),
+            );
+            Ok(out)
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, cache_key) {
+                Ok(serde_json::json!({
+                    "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
+                        .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                    "live": false,
+                    "cached_at_ms": c.fetched_at_ms,
+                    "stale": true,
+                    "source": "cache-stale",
+                    "error": e,
+                }))
+            } else {
+                Err(e)
+            }
+        }
+    }
 }
 
 /// Fetch + parse the rank feed (日漫/国漫/韩漫排行).
-pub fn rank() -> Result<Vec<PlatformSection>, String> {
-    let v = signed_api("/app/api/rank/list", Some("?type=1&page=0"))?;
-    parse_rank(&v)
+/// 排行：缓存优先（TTL 24h），refresh 强刷；失败回退旧快照（stale 标注）。
+pub fn rank(
+    storage_root: &std::path::Path,
+    force_refresh: bool,
+) -> Result<serde_json::Value, String> {
+    let cache_key = "lizi:rank";
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, super::cache::HOME_TTL_MS)
+    {
+        return Ok(serde_json::json!({
+            "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
+                .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+            "live": false,
+            "cached_at_ms": c.fetched_at_ms,
+            "stale": false,
+            "source": "cache-fresh",
+        }));
+    }
+    let bases = ["http://api.manshe.top", "http://cdn.xn--49sp21ev1t.com"];
+    let chosen = super::cache::select_route(&bases, "/app/api/rank/list", USER_AGENT_LIZI);
+    let fetch = || -> Result<Value, String> {
+        let bytes = super::cache::http_get_doh(
+            &format!("{chosen}/app/api/rank/list?type=1&page=0"),
+            USER_AGENT_LIZI,
+            None,
+        )?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("rank json: {e}"))
+    };
+    match fetch() {
+        Ok(v) => {
+            let secs = parse_rank(&v)?;
+            let out = serde_json::json!({ "sections": secs, "live": true, "stale": false, "source": "online" });
+            let _ = super::cache::write_cache(
+                storage_root,
+                cache_key,
+                &serde_json::to_vec(&out.get("sections")).unwrap_or_default(),
+            );
+            Ok(out)
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, cache_key) {
+                Ok(serde_json::json!({
+                    "sections": serde_json::from_slice::<serde_json::Value>(&c.body)
+                        .unwrap_or(serde_json::json!([])).get("sections").cloned().unwrap_or(serde_json::json!([])),
+                    "live": false,
+                    "cached_at_ms": c.fetched_at_ms,
+                    "stale": true,
+                    "source": "cache-stale",
+                    "error": e,
+                }))
+            } else {
+                Err(e)
+            }
+        }
+    }
 }
 
 /// Lizi success code is 201 (实测), not 200.
