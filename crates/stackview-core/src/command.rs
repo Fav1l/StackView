@@ -1378,6 +1378,65 @@ mod tests {
     }
 
     #[test]
+    #[ignore] // 真实网络：cargo test -p stackview-core jiuai_mobile_home_live -- --ignored --nocapture
+    fn jiuai_mobile_home_live() {
+        let tmp = TempDirGuard::new("jiuai-mobile-home-live");
+        let root = tmp.path().to_path_buf();
+        let eng = CoreEngine::open(&root).unwrap();
+        let out =
+            eng.invoke(&json!({ "v":1, "verb":"platform.jiuai.home", "args": {} }).to_string());
+        let data = call_ok(out);
+        let picks = data
+            .get("editor_picks")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let rank = data
+            .get("rank_items")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let hot = data
+            .get("hot_items")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let latest = data
+            .get("latest_items")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let topics = data
+            .get("topic_tags")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        let first = |key: &str| -> String {
+            data.get(key)
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .and_then(|i| i.get("title").and_then(Value::as_str))
+                .unwrap_or("?")
+                .to_string()
+        };
+        let swipers = data
+            .get("swipers")
+            .and_then(Value::as_array)
+            .map(|a| a.len())
+            .unwrap_or(0);
+        println!(
+            "LIVE home picks={picks} rank={rank} hot={hot} latest={latest} topics={topics} swipers={swipers} source={}",
+            data.get("source").and_then(Value::as_str).unwrap_or("?")
+        );
+        println!(
+            "LIVE 首条: 编辑推荐={} | 热门小说={} | 最新小说={}",
+            first("editor_picks"),
+            first("hot_items"),
+            first("latest_items")
+        );
+        assert!(picks > 0 && rank > 0, "五区解析为空");
+    }
+    #[test]
     fn online_history_round_trip_filter_and_cascade() {
         let tmp = TempDirGuard::new("online-history");
         let root = tmp.path().to_path_buf();

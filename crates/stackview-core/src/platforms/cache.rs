@@ -10,7 +10,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const HOME_TTL_MS: u64 = 24 * 60 * 60 * 1000; // 用户指令：24h 内不刷新（内部规则）
-pub const DOH_ENDPOINT: &str = "https://dns.alidns.com/resolve?name={domain}&type=A";
+// 2026-12-25 修复：ureq default-features=false 无 TLS，https DoH 端点秒败 → doh_resolve 恒为 None，
+// 回退链路从未生效。改用阿里公共 DNS 的纯 http 端点（IP 直连，连 DoH 服务器自身的解析都省掉）。
+pub const DOH_ENDPOINT: &str = "http://223.5.5.5/resolve?name={domain}&type=A";
 pub const DOH_TTL_MS: u64 = 10 * 60 * 1000;
 
 fn cache_dir(storage_root: &Path) -> PathBuf {

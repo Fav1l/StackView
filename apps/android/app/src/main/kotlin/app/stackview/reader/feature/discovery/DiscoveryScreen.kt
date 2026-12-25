@@ -156,6 +156,85 @@ private fun TrackSwitchCapsule(current: TrackMode, onPick: (TrackMode) -> Unit) 
 
 // ---------------- 双轨同屏：漫画栏目横滑 + 小说榜单 ----------------
 
+/** 就爱 banner 轮播（wap 首页 swiper-slide）。 */
+@Composable
+private fun JiuaiBannerRow(items: List<DiscoveryItem>) {
+    if (items.isEmpty()) return
+    LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(items, key = { "sw-" + it.itemId }) { item ->
+            Box(
+                Modifier
+                    .width(240.dp)
+                    .height(96.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFE9E5DF))
+                    .clickable { },
+            ) {
+                if (item.coverUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = item.coverUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Text(
+                    item.title,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 热门专题分类 chips（点击进入分类浏览）。 */
+@Composable
+private fun JiuaiTopicChips(
+    topics: List<Pair<String, String>>,
+    current: String?,
+    onPick: (String, String) -> Unit,
+    onClear: () -> Unit,
+) {
+    if (topics.isEmpty() && current == null) return
+    LazyRow(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (current != null) {
+            item {
+                Text(
+                    "‹ 全部榜单",
+                    color = Accent,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFFF6EAE5))
+                        .clickable { onClear() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        items(topics, key = { "topic-" + it.second }) { (label, path) ->
+            val active = current == label
+            Text(
+                label,
+                color = if (active) Accent else Sub,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) Color(0xFFF6EAE5) else CardBg)
+                    .clickable { onPick(path, label) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun DualTrackContent(
     state: DiscoveryUiState,
@@ -195,8 +274,11 @@ private fun DualTrackContent(
             }
         }
         item { SectionHeader("小说 · 就爱文学", "编辑推荐 / 热门 / 最新 + 榜单") }
+        // banner 轮播 + 热门专题分类
+        item { JiuaiBannerRow(state.jiuaiSwipers) }
+        item { JiuaiTopicChips(state.jiuaiTopics, state.jiuaiSortTitle, onPick = { path, label -> vm.loadSort(path, label) }, onClear = { vm.clearSort() }) }
         // 编辑推荐横滑卡
-        if (state.jiuaiPicks.isNotEmpty()) {
+        if (state.jiuaiPicks.isNotEmpty() && state.jiuaiSortTitle == null) {
             item { SectionTitle("编辑推荐") }
             item {
                 LazyRow(
@@ -209,8 +291,8 @@ private fun DualTrackContent(
                 }
             }
         }
-        // 热门小说网格
-        if (state.jiuaiHot.isNotEmpty()) {
+        // 热门小说网格（分类浏览时不重复渲染）
+        if (state.jiuaiHot.isNotEmpty() && state.jiuaiSortTitle == null) {
             item { SectionTitle("热门小说") }
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -221,7 +303,9 @@ private fun DualTrackContent(
                 }
             }
         }
-        item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
+        if (state.jiuaiSortTitle == null) {
+            item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
+        }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 state.novelItems.take(10).forEach { item ->
@@ -270,8 +354,10 @@ private fun ComicOnlyContent(state: DiscoveryUiState, onOpenComic: (String, Stri
 @Composable
 private fun NovelOnlyContent(state: DiscoveryUiState, vm: DiscoveryViewModel, onOpenNovel: (String, String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
+        item { JiuaiBannerRow(state.jiuaiSwipers) }
+        item { JiuaiTopicChips(state.jiuaiTopics, state.jiuaiSortTitle, onPick = { path, label -> vm.loadSort(path, label) }, onClear = { vm.clearSort() }) }
         // 编辑推荐横滑卡
-        if (state.jiuaiPicks.isNotEmpty()) {
+        if (state.jiuaiPicks.isNotEmpty() && state.jiuaiSortTitle == null) {
             item { SectionTitle("编辑推荐") }
             item {
                 LazyRow(
@@ -284,7 +370,9 @@ private fun NovelOnlyContent(state: DiscoveryUiState, vm: DiscoveryViewModel, on
                 }
             }
         }
-        item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
+        if (state.jiuaiSortTitle == null) {
+            item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
+        }
         items(state.novelItems, key = { it.itemId }) { item ->
             NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) }, modifier = Modifier.padding(horizontal = 12.dp))
             Spacer(Modifier.height(8.dp))
@@ -357,7 +445,10 @@ private fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(item.title, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(item.badge + " · " + item.updatedText, color = Sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val sub = listOf(item.badge, item.updatedText).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (sub.isNotEmpty()) {
+            Text(sub, color = Sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

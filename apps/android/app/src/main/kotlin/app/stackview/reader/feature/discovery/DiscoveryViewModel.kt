@@ -37,6 +37,12 @@ data class DiscoveryUiState(
     val liziRank: List<DiscoverySection> = emptyList(),
     val novelRankTitle: String = "总排行榜",
     val novelItems: List<DiscoveryItem> = emptyList(),
+    /** banner 轮播（swiper-slide，wap 首页顶部）。 */
+    val jiuaiSwipers: List<DiscoveryItem> = emptyList(),
+    /** 热门专题分类（名称 → /sort/{cat}-{page}.html 路径）。 */
+    val jiuaiTopics: List<Pair<String, String>> = emptyList(),
+    /** 当前分类浏览态（null=榜单模式）；title 用于返回 chip。 */
+    val jiuaiSortTitle: String? = null,
     val jiuaiPicks: List<DiscoveryItem> = emptyList(),
     val jiuaiHot: List<DiscoveryItem> = emptyList(),
     val jiuaiLatest: List<DiscoveryItem> = emptyList(),
@@ -134,8 +140,32 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                                     }
                                 }
                             }
+                            fun parseSwipers(): List<DiscoveryItem> {
+                                val arr = o.optJSONArray("swipers") ?: return emptyList()
+                                return buildList {
+                                    for (i in 0 until arr.length()) {
+                                        val it2 = arr.optJSONObject(i) ?: continue
+                                        add(DiscoveryItem(
+                                            itemId = it2.optString("id"),
+                                            title = it2.optString("title"),
+                                            coverUrl = it2.optString("cover_url"),
+                                            badge = "", updatedText = "", extra = "",
+                                        ))
+                                    }
+                                }
+                            }
+                            val topics = o.optJSONArray("topic_tags")?.let { arr ->
+                                buildList {
+                                    for (i in 0 until arr.length()) {
+                                        val pair = arr.optJSONArray(i) ?: continue
+                                        if (pair.length() >= 2) add(pair.optString(0) to pair.optString(1))
+                                    }
+                                }
+                            } ?: emptyList()
                             _state.update {
                                 it.copy(
+                                    jiuaiSwipers = parseSwipers(),
+                                    jiuaiTopics = topics,
                                     jiuaiPicks = parseArr("editor_picks"),
                                     jiuaiHot = parseArr("hot_items"),
                                     jiuaiLatest = parseArr("latest_items"),
@@ -220,6 +250,7 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                 if (list.isNotEmpty()) add(DiscoverySection(sec.optString("title"), list))
             }
         }
+        Log.i("Discovery", "applySections isRank=" + isRank + " parsed=" + out.size + " titles=" + out.joinToString { it.title })
         _state.update {
             it.copy(
                 stale = o.optBoolean("stale", false),
@@ -228,6 +259,42 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                 liziRank = if (isRank) out else it.liziRank,
             )
         }
+    }
+
+    /** 热门专题分类浏览：拉 /sort/{cat}-{page}.html 第一页替换榜单区，返回 chip 显示分类名。 */
+    fun loadSort(path: String, label: String) {
+        _state.update { it.copy(jiuaiSortTitle = label, novelItems = emptyList(), novelRankTitle = "分类 · " + label) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val o = runCatching { repo.platformVerb("platform.jiuai.sort", JSONObject().put("category_path", path)) }
+                .onFailure { Log.e("Discovery", "jiuai.sort failed", it) }
+                .getOrNull() ?: return@launch
+            val sec = o.optJSONObject("section")
+            val items = sec?.optJSONArray("items")
+            val list = buildList {
+                for (i in 0 until (items?.length() ?: 0)) {
+                    val it2 = items!!.optJSONObject(i) ?: continue
+                    add(DiscoveryItem(
+                        itemId = it2.optString("id"),
+                        title = it2.optString("title"),
+                        coverUrl = it2.optString("cover_url"),
+                        badge = it2.optString("badge"),
+                        updatedText = it2.optString("updated_text"),
+                        extra = it2.optString("extra"),
+                    ))
+                }
+            }
+            _state.update { cur ->
+                // 过期响应不得覆盖新状态：分类已被切换则丢弃
+                if (cur.jiuaiSortTitle != label) return@update cur
+                cur.copy(novelItems = list)
+            }
+        }
+    }
+
+    /** 退出分类浏览，恢复榜单模式。 */
+    fun clearSort() {
+        _state.update { it.copy(jiuaiSortTitle = null, novelItems = emptyList(), novelRankTitle = "总排行榜") }
+        load(forceRefresh = false)
     }
 
     fun setTrackMode(mode: TrackMode) {
