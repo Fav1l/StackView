@@ -8,8 +8,8 @@
 
 - **已完成**：**M0**（技术骨架）；**M1 探索使命收口**（Logo A「破格 OFF-GRID」、霞鹜文楷、纸白/19+19/五预设/羊皮纸/书边、内联菜单 200/300ms、五卡翻页选择器、小说 PTQ 全量仿真与跨章同动画）。
 - **明确非终态**：`PrototypeApp.kt`（`ui.prototype`，170 KB 单文件、`remember` 内存真源）、`paint::PrototypeState`（Windows 硬编码假数据）是 **M1 探索脚手架，不是最终架构**，自即日起**冻结新功能与新增状态**，按 M2 计划迁移退役。
-- **已完成子项**：**M2.0**（内核契约、SQLite 持久化与本地漫画导入底座，2026-12-25 二元退出标准全过，证据见下节）。
-- **正在进行**：**M2.1（Android 目标分包与小说/漫画双阅读器接真内核）**——漫画阅读器与数据层已落地实测，小说 UI 迁移与书架主入口接入进行中，**M2.1 Gate 尚未整体通过**。M2 通过前**不做在线书源执行**（联网闭环归 M3）。
+- **已完成子项**：**M2.0**（内核与 DB/导入底座）、**M2.1**（Android 分包与小说/漫画双阅读器、DB 书架，主入口已切到 `StackViewApp`）——均于 2026-12-25 二元退出标准全过，证据见下节。
+- **下一子项**：**M2.2（Windows 原生双阅读器与 Gate 0 清账，小说 50% / 漫画 50%）**。M2 通过前**不做在线书源执行**（联网闭环归 M3）。
 
 ## M0–M4 总路线（漫画 50% / 小说 50%）
 
@@ -37,36 +37,40 @@
 1. **Rust 测试**：`cargo test -p stackview-core` → **45 passed / 0 failed**（原 26 项无回归 + 新增 19 项），编译零警告。覆盖：字符偏移/页比例边界与跨类型 Locator 拒绝、关库重开进度仍在、清缓存不动用户库与书签、外键级联删除、高版本 schema 安全拒绝、Zip Slip（`../`、绝对路径、盘符）拦截且 staging 清空、路径安全检查先于隐藏文件过滤、自然排序（`2 < 02 < 10`、中文数字）、压缩比/体积策略与真实字节封顶拷贝防 header 造假、多目录 CBZ 分章、文件夹导入只读、重导入失败保留旧书/进度/页文件且无 tmp/bak 残留、伪造 `asset_dir` 不越界删目录、`PublishGuard` 未提交 Drop 恢复旧版本。（注：本机 minimal 工具链未装 clippy 组件，未运行 clippy，不冒充跑过。）
 2. **交叉编译与 Windows 回归**：`cargo ndk -t arm64-v8a -t x86_64` 成功，两 ABI `libstackview_core.so` 已更新（含内置 SQLite）；`cargo check -p stackview-windows` 通过（M2.2 才改 Windows UI）。`gradlew :app:assembleDebug` 通过。
 3. **MuMu 真机/模拟器环境实测**（`127.0.0.1:16384`，Android 15，未触碰真机）：
-### M2.1 · Android 分包重构与双阅读器接真内核（小说 50% / 漫画 50%）——🚧 进行中（漫画阅读器与数据层已落地实测，小说 UI 与书架接入未完，Gate 未过）
+### M2.1 · Android 分包重构与双阅读器接真内核（小说 50% / 漫画 50%）——✅ 已完成并过 Gate（2026-12-25）
 
-- **小说 50%（数据层已就绪，UI 迁移待做）**：
-  - [x] `LibraryRepository.saveTextProgress` / `getProgress` 接入 `char_offset`；纯函数 `feature/reader/text/TextAnchor`（`pageIndexForCharOffset` / `charOffsetForPage`）及 JVM 重排测试（同一句在两种分页布局下偏移锚定正确）。
-  - [ ] `feature/reader/text` 完整阅读器：把 `PtqMode0Reader`（含跨章虚拟邻页表）、`PageContent`、菜单/19+19 色盘/五预设/五卡翻页/羊皮纸/书边迁入正式包；分页锚定改 `char_offset`（替换百分比反推页码）；清理函数内 mode0 不可达死分支（独立历史 renderer 文件按纪律留档不删）。
-- **漫画 50%（核心阅读器已落地并设备实测）**：
-  - [x] 真实漫画阅读器 `feature/reader/comic`（ComicReaderViewModel + ComicReaderScreen）：
-    - **页漫模式**：全书扁平页序 `FlatPageIndex` + `HorizontalPager`，跨章就是相邻页，滑动连续、零组件重建；左右边缘点击翻页、中心开合菜单、双击放大 2.2x（缩放时锁定翻页并支持拖拽平移）。
-    - **条漫模式**：稳定 key 的 `LazyColumn` + 自研「章缝」分隔卡（细线 + 朱色方点 + 本话完/下一话预告），跨章连续纵向滚动；左右侧点击按一屏平滑翻屏。
-    - **长条图分片渲染**：`ComicImageLoader`（按字节计重 LRU 64 MiB，ARGB_8888 保色彩，并发解码限流 Semaphore=2），超过 4096 源像素的长图走 2048px 窗口切片（JPEG/PNG 用 `BitmapRegionDecoder`，WebP 等 API≥28 用 `ImageDecoder.setCrop`），杜绝整图超 GPU 纹理上限。
-    - **模式切换锚点接续**：页漫 ↔ 条漫切换按当前 `(chapter, page, ratio)` 精确保留阅读位置（不跳页）；菜单模式、夜墨底色持久化到 Rust `settings` 表；自绘线条图标与 200ms 滑块胶囊菜单。
-  - [x] `LibraryRepository`（`data/`）：书架/章节/进度/书签/设置统一走 `NativeCore.invoke`（JSON 信封 + `CoreBridge` IO 协程调度）；SAF 流式导入（TXT、CBZ、`DocumentsContract` 目录遍历，64KB 缓冲不落内存大包，导入临时文件自动清理）。
-  - [x] 内核配套增量（M2.1 前置）：`library.list` 一次返回 `progress` 映射（消除书架 N+1）；`import.comicZip` 支持 SAF `source_key` 与真实文件名标题；新增 `import.stagedFiles`（平台流式落盘后由 Rust 校验/自然排序分章/原子发布/写库，共用 `publish_staged_to_book` RAII 回滚）。
-- **书架/导入壳（下一轮完成）**：`feature.library` 书架 UI 与 `MainActivity` 主入口切换到 Repository（当前主入口仍为旧原型，新漫画阅读器通过非导出 `FeatureHostActivity` 挂载验证；仅 `app/src/debug` 覆盖为 ADB 可启动，主 manifest 与 release 保持 `exported=false`）。
-- **M2.1 Gate（当前未整体过，逐项状态如实记录）**：
-  1. 杀进程原位恢复：漫画页漫与条漫长图均已实测通过（证据见下）；**小说 `char_offset` 杀进程恢复待小说 UI 接入后验**。
-  2. 跨章中帧：漫画页漫跨章滑动与条漫章缝连续滚动中帧已通过；**小说 PTQ 跨章在新分包代码上回归待做**。
-  3. 导入不卡 UI 与长条图：≥200 页 CBZ（实测 220 页）已通过；**1MB+ TXT 导入测试与 UI 内导入交互测试待做**。
+- **小说 50%**：
+  - [x] 正式小说阅读器 `feature/reader/text`（`TextReaderScreen` / `TextReaderViewModel`）：
+    - `paginateChapterText` 让每行 `start` 直接记录它在数据库 `content_text` 中的真实字符下标（去掉缩进前缀与眉题偏移干扰），进度唯一真源为 `anchorCharOffset`；字号/间距/边距改动重分页后按 `TextAnchor.pageIndexForCharOffset` 回原句所在页，**不跳章首、不用百分比反推**。
+    - 翻页模式：mode 0 为全量移植 **PTQFlipper**（`PtqPageTurn.kt`，保留 6 shadow path / mesh / 状态机与**虚拟邻章页表跨章同动画**、边缘点击在章界走 PTQ 动画），mode 1–4（左右覆盖 / 上下滑动 / 无动效 / 平移）走新的 `NonPtqPageTurn`（同样用邻章虚拟页做跨章过渡）。
+    - M1 视觉与交互资产完整迁入：霞鹜文楷/宋/黑、纸白/羊皮纸/米灰/护眼绿/夜墨五预设、19+19 独立色盘与自动配字色、纸页边缘（全幅贴边）、内联菜单 200ms 进出 / 300ms 内切、五卡贴底翻页选择器、亮度/系统亮度、护眼悬浮滤镜（设置持久化）、音量键（独立 `VolumeKeyTurnGate`）。
+    - 进度、阅读样式（`BookStyle` JSON）、护眼参数、书签全部写入 Rust `library.db`（样式即时生效 + 200ms 防抖写库 + 退出非阻塞刷写）。注意：当前阅读样式为**全局持久化**，「按书独立覆盖」列入 M2.3。
+- **漫画 50%**：
+  - [x] 正式漫画阅读器 `feature/reader/comic`：页漫全书扁平页序 `HorizontalPager`（跨章相邻页滑动，零组件重建）+ 双击缩放/拖拽；条漫连续 `LazyColumn` + 自研朱点章缝卡 + 左右侧整屏翻屏；14,000px 长图 2048px 窗口 `BitmapRegionDecoder` / `ImageDecoder` 切片 + 64 MiB 字节 LRU（ARGB_8888 保色彩）；页漫 ↔ 条漫切换锚点精确保留；模式与夜墨底色持久化。进正式主书架后实测通过。
+- **书架与数据层**：
+  - [x] `data/LibraryRepository` 统一走 `NativeCore.invoke`（IO 协程 + `CoreBridge` 初始化保护）；SAF 流式导入 TXT / CBZ / `DocumentsContract` 目录树（64KB 缓冲、持久 URI 读权限、临时文件清理、原文件只读）。内核新增 `import.stagedFiles`（平台流式落盘后由 Rust 校验/自然排序分章/原子发布/写库，共用 RAII `PublishGuard` 回滚）、`library.list` 一次带 `progress` 映射、CBZ 导入支持 SAF `source_key` 与真实标题。
+  - [x] `feature/library` 书架（`LibraryScreen` / `LibraryViewModel`）：Logo A 品牌头、50/50 计数（小说 N · 漫画 M）、自研「页签滑轨」筛选（全部/小说/漫画 + 朱色出格小方点滑块）、跨类型「继续读」大卡直达对应阅读器与锚点、两列封面网格（漫画真封面缩略图顶对齐、小说色块封面）、TXT / CBZ / 图片文件夹三入口后台导入（非阻塞进度横幅）、原创空书架设计（**零 `books.first()` 崩溃**，实测 `pm clear` 冷启动通过）、移除 5 秒可撤销零确认弹窗。
+  - [x] **主入口已提前脱离原型**：`MainActivity` 已切换到新的 `StackViewApp`（位于 `app.stackview.reader`），**MainActivity 与 `feature.*` 对 `ui.prototype` 零 import**；系统键拦截改走 `core.input.VolumeKeyTurnGate`。旧 `PrototypeApp.kt` 已无任何调用方（仅留档待 M2.3 移出主源码路径；旧独立历史 renderer 按纪律留档不删）。书内导航「目录 / 书签」两 tab 由 DB 驱动（**不含空壳笔记 tab**），支持添加/跳转/删除书签。
 
-**M2.1 已完成部分实测证据（2026-12-25，MuMu `127.0.0.1:16384`）**：
+- **M2.1 Gate（三项全部实测通过，2026-12-25，MuMu `127.0.0.1:16384`，均在正式主入口 `MainActivity → StackViewApp` 上验证）**：
+  1. **杀进程原位恢复**：✅
+     - 小说：在 `novel-small` 第2章翻到 `anchorChar=136` 后 `am force-stop`（无退出回调）→ 启动器重开 → 点「继续读」：logcat `restored ch=1 charOffset=136 fontSp=22 pageMode=0` 与可见页 `visible ch=1 page=1 anchorChar=136 fontSp=22` 完全一致；拉取 DB 校验 `locator_json = {"unit":"char_offset","char_offset":136}`。
+     - 改字号同一句锚定：在 `anchorChar=693` 处连点 4 次 `A+`（18sp → 22sp，本章页数 16 → 24 页），`anchorChar` 保持 **693** 不变、首字符落在含 693 的页区间内（截图确认原锚点字符在屏）；样式 `fontSize=22` 与 `pageMode=1`（切模式后）在杀进程后从 DB `settings` 表原样恢复。
+     - 漫画：页漫 `sample-folder` 翻到 `page_index=1` 后 `force-stop` → 主书架重开，日志 `restored ... ch=0 page=1 mode=PAGED`，截图 MD5 与杀前完全相同；条漫 `tall-strip` 滚到 `page_ratio=0.34714285` 后 `force-stop` → 主书架重开，`restored ... ratio=0.34714285 mode=STRIP`（条漫模式偏好一并恢复）、`offsetPx=4860`，截图与杀前正文区平均像素差 **0.0**。
+  2. **跨章中帧无割裂**：✅
+     - 小说 PTQ 跨章（第1章末页 → 第2章首页）：录屏抓到明确**贝塞尔卷页中帧**（弯曲纸边、纸背阴影与第2章正文露出，α≈0.77 投影帧，见 [PTQ 跨章中帧](assets/m2-1-ptq-crosschapter-mid.png)），落点 `ch=1 page=0`；非 PTQ 左右覆盖跨章同样平滑进入下一章首页。
+     - 漫画页漫跨章：`第1话 第4页` → `第2话 第1页` 录屏 **37 个 distinct 帧**（[中帧](assets/m2-1-comic-crosschapter-mid.png)）；条漫章缝滚动 **40 个 distinct 帧**，自研章缝卡片自然衔接（[章缝图](assets/m2-1-comic-seam.png)）。
+  3. **导入不卡 UI 与长条图**：✅
+     - 真实 UI SAF 导入 **1.33MB / 80 章 TXT**（`novel-1mb.txt`）：IO 线程耗时 **39ms**，主线程 16ms 心跳 `mainTicks16ms=1`（主循环有帧跳动，零冻结）。
+     - 真实 UI SAF 导入 **220 页 CBZ**：IO 线程耗时 **38ms**，`mainTicks16ms=1`；书架漫画卡显示真封面缩略图。
+     - 真实 `ACTION_OPEN_DOCUMENT_TREE` 目录树导入（Documents/sample-folder 12 张 `1..12.jpg` 未补零命名）：**121ms**，`mainTicks16ms=6`（期间主线程跳 6 帧）；用户原文件夹 **12 张原图完好**；阅读页第1页 `folder-page-01`、第2页 `folder-page-02` 证明自然排序 `2 < 10`；导入后回书架显示「读至第 1 话 · 第 2 页」。
+     - 14,000px（≥12,000px）长条图：窗口切片渲染标尺 `y=5000` 像素级对齐（[切片图](assets/m2-1-comic-tall-slice.png)），ARGB_8888 滚动态 PSS **125–144MB**，无任何 GPU `too large` 纹理报错、OOM 或 FATAL。
 
-- **测试**：Rust `cargo test -p stackview-core` **46/46** 通过（新增 stagedFiles 自然分章/移动发布/`library.list` progress 映射/非法暂存名拒绝用例）；Android JVM `:app:testDebugUnitTest` **5/5** 通过（TextAnchor 2 + FlatPageIndex/StripLayout 3）；`assembleDebug` 通过。
-- **CBZ 导入速度（IO 线程）**：3 话 12 页 CBZ **27ms**；220 页 CBZ（2.18MB）**33ms**（小于一帧 16ms，主线程无阻塞窗口）。导入后 `imported/<book_id>/` 落盘页文件齐全；重导入同 `source_key` 保留原阅读进度。
-- **页漫跨章连续与强杀恢复**：第1话第4页横滑→第2话第1页录屏 **37 个 distinct 帧**，中帧两页并排滑动（[中帧](assets/m2-1-comic-crosschapter-mid.png)）。随后 `am force-stop`（无退出回调）后仅凭 `book_id` 重开：logcat `restored ... ch=1 page=0 ratio=0.0 mode=PAGED`，截图与杀前 **sha256 完全相同**（像素级回到原页）。
-- **模式切换锚点接续**：条漫停在「第3话 · 2/4 页」位置点击「页漫」胶囊，页漫精确落在 `第3话 第2页`，菜单保持 `第 3 / 3 话 · 2 / 4 页`，数据库写入 `chapter_index=2, page_index=1`（独立 sqlite3 查询确认）。菜单视觉见 [漫画菜单](assets/m2-1-comic-chrome.png)。
-- **条漫章缝连续**：章缝卡片自然衔接 `01话 · 完 / 向下继续 · 02话` 与 `第2话 第1页`（[章缝图](assets/m2-1-comic-seam.png)）；14,000px 长条跨章滚动录屏 **40 个 distinct 帧**，无跳变。
-- **长条图（14,000px > 12,000px Gate）切片与内存**：滚到 `y=5000–6500px` 标尺像素级对齐（[长条切片图](assets/m2-1-comic-tall-slice.png)）；ARGB_8888 质量下滚动态 PSS 约 **125.5–143.6MB**（含系统字体/Compose 基线，之前 RGB_565 稳定回落 PSS 约 100MB），无任何 `Bitmap too large` GPU 纹理报错、OOM 或 FATAL。`force-stop` 前 DB 存 `page_ratio=0.34807143`，杀后恢复 `offsetPx=4873`，恢复截图与杀前正文区（y≥80）平均像素差 **0.0**。
+**回归与跨表完整性**：Rust `cargo test -p stackview-core` **46/46** 通过；Android JVM `testDebugUnitTest` **5/5** 通过；`assembleDebug` 通过。新增可复用校验脚本 [tools/verify_m21_db.py](../tools/verify_m21_db.py) 对实机 `library.db` 校验（`user_version=1`、`integrity_check=ok`、外键 `foreign_key_check` 0 违规、`progress` 与 `book.kind` 及章节边界一致、无孤儿章节）结果 `{"ok": true, "errors": []}`（当前实机书架 2 本小说 + 3 本漫画同架，[50/50 主书架图](assets/m2-1-shelf-5050.png)，[正式小说阅读页](assets/m2-1-text-formal-reader.png)）。
 
-![漫画页漫跨章中帧](assets/m2-1-comic-crosschapter-mid.png)
-![漫画条漫章缝](assets/m2-1-comic-seam.png)
+![50/50 主书架](assets/m2-1-shelf-5050.png)
+![正式小说阅读器](assets/m2-1-text-formal-reader.png)
+
 ### M2.2 · Windows 原生双阅读器与 Gate 0 清账（小说 50% / 漫画 50%）
 
 - **小说 50%**：Windows 直链 `CoreEngine`；原生文件对话框 + 拖放导入 TXT；DirectWrite 正文排版（文楷内嵌合规、1.8 行距/0.4em 段距/2 字缩进）与 `char_offset` 恢复。

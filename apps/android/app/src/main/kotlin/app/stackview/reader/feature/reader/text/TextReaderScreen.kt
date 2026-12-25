@@ -1,0 +1,500 @@
+package app.stackview.reader.feature.reader.text
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stackview.reader.feature.reader.common.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/**
+ * Formal novel reader screen (50% Text track) in feature.reader.text.
+ * Business truth (position charOffset, style, eyeCare, bookmarks) lives in ViewModel + Rust DB;
+ * remember is used only for menu/sheet visibility.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TextReaderScreen(
+    viewModel: TextReaderViewModel,
+    onBack: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+
+    var chromeVisible by remember { mutableStateOf(false) }
+    var chromePanel by remember { mutableStateOf(0) }
+    var subpage by remember { mutableStateOf<String?>(null) }
+    var showPageModes by remember { mutableStateOf(false) }
+    var showToc by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
+    var tocTab by remember { mutableIntStateOf(0) }
+    var scrub by remember { mutableStateOf<Float?>(null) }
+
+    LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(state.loading, state.style.immersive) {
+        if (!state.loading) chromeVisible = !state.style.immersive
+    }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.flushNow() }
+    }
+
+    val tone = readerToneFor(state.style)
+    val isDarkTone = tone.bg.luminance() < 0.5f
+    val anyOverlay = chromeVisible || subpage != null || showPageModes || showToc || showMore
+
+    BackHandler(enabled = subpage != null || showPageModes || showToc || showMore) {
+        subpage = null; showPageModes = false; showToc = false; showMore = false
+    }
+    BackHandler(enabled = subpage == null && !showPageModes && !showToc && !showMore && chromeVisible) {
+        chromeVisible = false; chromePanel = 0
+    }
+
+    DisposableEffect(isDarkTone, state.style.showSystemStatusBar, state.style.immersive, state.loading) {
+        val window = (context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !isDarkTone
+            controller.isAppearanceLightNavigationBars = !isDarkTone
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (!state.loading && state.style.immersive) controller.hide(WindowInsetsCompat.Type.navigationBars())
+            else controller.show(WindowInsetsCompat.Type.navigationBars())
+            if (state.style.showSystemStatusBar) controller.show(WindowInsetsCompat.Type.statusBars())
+            else controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+        onDispose {
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.isAppearanceLightStatusBars = true
+                controller.isAppearanceLightNavigationBars = true
+            }
+        }
+    }
+
+    // Eye-care warm filter via SYSTEM_ALERT_WINDOW when enabled and granted.
+    val eyeCarePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(context)) viewModel.updateEyeCare(state.eyeCare.copy(enabled = true))
+    }
+    val toggleEyeCare: (Boolean) -> Unit = { want ->
+        if (!want) viewModel.updateEyeCare(state.eyeCare.copy(enabled = false))
+        else if (Settings.canDrawOverlays(context)) viewModel.updateEyeCare(state.eyeCare.copy(enabled = true))
+        else {
+            Toast.makeText(context, "请授予「显示在其他应用上层」权限以启用护眼滤镜", Toast.LENGTH_SHORT).show()
+            runCatching {
+                eyeCarePermLauncher.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+            }
+        }
+    }
+    EyeCareOverlayEffect(state.eyeCare)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(tone.bg).clipToBounds()) {
+        if (state.loading) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center).size(28.dp), color = tone.accent, strokeWidth = 2.5.dp)
+            return@BoxWithConstraints
+        }
+        if (state.error != null) {
+            Column(modifier = Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(state.error ?: "打开失败", color = tone.fg, fontSize = 16.sp)
+                Spacer(Modifier.height(16.dp))
+                Text("返回书架", color = tone.accentText, fontSize = 14.sp, modifier = Modifier.clickable { onBack() }.padding(10.dp))
+            }
+            return@BoxWithConstraints
+        }
+
+        val chapters = state.chapters
+        val chapterIndex = state.chapterIndex
+        val style = state.style
+        val body = state.bodies[chapterIndex].orEmpty()
+
+        val horizontalPadPx = with(density) { style.marginHorizontalDp.dp.roundToPx() }
+        val topPadPx = with(density) { style.marginTopDp.dp.roundToPx() }
+        val bottomPadPx = with(density) { style.marginBottomDp.dp.roundToPx() }
+        val pageWidthPx = (constraints.maxWidth - horizontalPadPx * 2).coerceAtLeast(1)
+        val pageHeightPx = (constraints.maxHeight - topPadPx - bottomPadPx).coerceAtLeast(1)
+
+        val pages = remember(chapterIndex, body, chapters.size, style, tone, pageWidthPx, pageHeightPx) {
+            paginateChapterText(
+                chapterTitle = chapters.getOrNull(chapterIndex)?.title ?: "",
+                bodyText = body,
+                chapterNumber = chapterIndex + 1,
+                totalChapters = chapters.size,
+                style = style, tone = tone,
+                widthPx = pageWidthPx, heightPx = pageHeightPx,
+                measurer = measurer, density = density,
+            )
+        }
+        val starts = remember(pages) { pages.map { it.startOffset }.toIntArray() }
+        val pageIndex = pageIndexForOffset(pages, state.anchorCharOffset)
+        LaunchedEffect(state.chapterIndex, pageIndex, pages.size, state.style.fontSize, body.length) {
+            val chOff = pages.getOrNull(pageIndex)?.startOffset ?: 0
+            android.util.Log.i(
+                "TextReader",
+                "visible ch=" + state.chapterIndex + " page=" + pageIndex + "/" + pages.size +
+                    " anchorChar=" + state.anchorCharOffset + " pageStartChar=" + chOff + " fontSp=" + state.style.fontSize,
+            )
+        }
+
+        // Neighbor chapter pages for continuous cross-chapter animation.
+        val prevLastPage = remember(chapterIndex, state.bodies, style, tone, pageWidthPx, pageHeightPx) {
+            val pIdx = chapterIndex - 1
+            val pBody = state.bodies[pIdx]
+            if (pIdx >= 0 && pBody != null) {
+                paginateChapterText(chapters[pIdx].title, pBody, pIdx + 1, chapters.size, style, tone, pageWidthPx, pageHeightPx, measurer, density).lastOrNull()
+            } else null
+        }
+        val nextFirstPage = remember(chapterIndex, state.bodies, style, tone, pageWidthPx, pageHeightPx) {
+            val nIdx = chapterIndex + 1
+            val nBody = state.bodies[nIdx]
+            if (nIdx < chapters.size && nBody != null) {
+                paginateChapterText(chapters[nIdx].title, nBody, nIdx + 1, chapters.size, style, tone, pageWidthPx, pageHeightPx, measurer, density).firstOrNull()
+            } else null
+        }
+
+        // Whole-book page numbering for <=40 chapter books in page-number mode (matches M1).
+        var bookPageMap by remember(state.bookId, style.fontSize, style.lineHeight, style.marginTopDp, style.marginBottomDp, pageWidthPx, pageHeightPx) {
+            mutableStateOf<Map<Int, Int>?>(null)
+        }
+        LaunchedEffect(state.bookId, style.fontSize, style.lineHeight, style.paragraphSpacing, style.indent, style.marginTopDp, style.marginBottomDp, pageWidthPx, pageHeightPx) {
+            if (style.progressFormat == 1 && style.progressScope == 0 && chapters.size <= 40) {
+                val chapterTexts = withContext(Dispatchers.IO) {
+                    (0 until chapters.size).associateWith { idx ->
+                        state.bodies[idx] ?: viewModel.getBodyForPageCount(idx)
+                    }
+                }
+                val map = HashMap<Int, Int>()
+                for (i in 0 until chapters.size) {
+                    map[i] = paginateChapterText(chapters[i].title, chapterTexts[i].orEmpty(), i + 1, chapters.size, style, tone, pageWidthPx, pageHeightPx, measurer, density).size.coerceAtLeast(1)
+                }
+                bookPageMap = map
+            } else bookPageMap = null
+        }
+        val chapterFraction = ((pageIndex + 1).toFloat() / pages.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val bookBefore = bookPageMap?.entries?.filter { it.key < chapterIndex }?.sumOf { it.value } ?: 0
+        val bookTotal = bookPageMap?.values?.sum() ?: 0
+        val progressLabel = buildProgressLabel(style, chapterIndex, chapters.size, chapterFraction, pageIndex, pages.size, bookBefore, bookTotal)
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            key(chapterIndex) {
+                if (style.pageMode == 0) {
+                    PtqMode0Reader(
+                        pages = pages, pageIndex = pageIndex,
+                        chapterIndex = chapterIndex, chapterCount = chapters.size,
+                        style = style, tone = tone,
+                        volumeActive = !anyOverlay,
+                        bookPageTotal = bookTotal, bookPageBefore = bookBefore,
+                        prevLastPage = prevLastPage, nextFirstPage = nextFirstPage,
+                        onPageAnchor = { idx -> viewModel.setPageAnchor(pages.getOrNull(idx)?.startOffset ?: state.anchorCharOffset) },
+                        onChapter = { target, fraction -> viewModel.crossChapterFromTurn(target, fraction) },
+                        onToggleChrome = { chromeVisible = !chromeVisible; if (!chromeVisible) chromePanel = 0 },
+                        onProgress = { _, _, _ -> },
+                    )
+                } else {
+                    NonPtqPageTurn(
+                        pages = pages, pageIndex = pageIndex,
+                        chapterIndex = chapterIndex, chapterCount = chapters.size,
+                        style = style, tone = tone,
+                        volumeActive = !anyOverlay,
+                        prevLastPage = prevLastPage, nextFirstPage = nextFirstPage,
+                        onPageAnchor = { idx -> viewModel.setPageAnchor(pages.getOrNull(idx)?.startOffset ?: state.anchorCharOffset) },
+                        onChapter = { target, fraction -> viewModel.crossChapterFromTurn(target, fraction) },
+                        onToggleChrome = { chromeVisible = !chromeVisible; if (!chromeVisible) chromePanel = 0 },
+                    )
+                }
+            }
+
+            val safeTopInsetPx = WindowInsets.safeDrawing.getTop(density).toFloat()
+            val safeBottomInsetPx = WindowInsets.safeDrawing.getBottom(density).toFloat()
+            if (style.showPageEdges && subpage == null && !showPageModes) {
+                ReaderPaperEdges(
+                    Modifier.fillMaxSize(),
+                    extendTop = if (!chromeVisible) safeTopInsetPx else 0f,
+                    extendBottom = if (!chromeVisible) safeBottomInsetPx else 0f,
+                )
+            }
+
+            val effectiveBrightness = if (style.followSystemBrightness) 1f else style.brightness
+            if (effectiveBrightness < 0.995f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (1f - effectiveBrightness).coerceIn(0f, 0.6f))))
+            }
+
+            if (style.showProgress && progressLabel.isNotEmpty() && !chromeVisible && subpage == null) {
+                Box(
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 4.dp, start = 24.dp, end = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(progressLabel, color = tone.tertiary, fontSize = 10.5.sp) }
+            }
+
+            // Top chrome bar (icon-only back + more, 200ms slide/fade).
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(200, easing = LinearOutSlowInEasing)) + slideInVertically(tween(200, easing = LinearOutSlowInEasing)) { -it },
+                exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it },
+                modifier = Modifier.align(Alignment.TopCenter),
+            ) {
+                Column(Modifier.fillMaxWidth().background(tone.bg)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp).statusBarsPadding(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { onBack() }, contentAlignment = Alignment.Center) {
+                            Text("‹", color = tone.fg, fontSize = 30.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(state.title, color = tone.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { showMore = true }, contentAlignment = Alignment.Center) {
+                            Text("⋮", color = tone.fg, fontSize = 24.sp)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+                }
+            }
+
+            // Bottom inline menu (200ms in/out, 300ms inner panel switch).
+            AnimatedVisibility(
+                visible = chromeVisible,
+                enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it },
+                exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                Column(Modifier.fillMaxWidth().background(tone.bg)) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+                    AnimatedContent(
+                        targetState = chromePanel,
+                        transitionSpec = {
+                            fadeIn(tween(300, easing = FastOutSlowInEasing), initialAlpha = 0.3f) togetherWith
+                                fadeOut(tween(300, easing = FastOutSlowInEasing))
+                        },
+                        label = "featureTextChromePanel",
+                        modifier = Modifier.animateContentSize(tween(300, easing = FastOutSlowInEasing)),
+                    ) { panel ->
+                        when (panel) {
+                            1 -> BrightnessPanel(
+                                style = style, tone = tone, eyeCare = state.eyeCare,
+                                onStyle = { viewModel.updateStyle(it) },
+                                onToggleEyeCare = toggleEyeCare,
+                                onOpenEyeCare = { subpage = "eyeCare" },
+                            )
+                            2 -> QuickSettingsPanel(
+                                style = style, tone = tone, onStyle = { viewModel.updateStyle(it) },
+                                onMoreSpacing = { subpage = "spacing" },
+                                onMoreBackgrounds = { subpage = "moreBg" },
+                                onPageModes = { showPageModes = true },
+                                onMoreSettings = { subpage = "moreSettings" },
+                            )
+                            else -> CenterMenuPanel(
+                                style = style, tone = tone, chapterIndex = chapterIndex, chapterCount = chapters.size,
+                                progressLabel = progressLabel,
+                                overallNow = ((chapterIndex + chapterFraction) / chapters.size.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                scrub = scrub, onScrub = { scrub = it },
+                                onPrevChapter = { if (chapterIndex > 0) viewModel.navigateTo(chapterIndex - 1, toEnd = false) },
+                                onNextChapter = { if (chapterIndex + 1 < chapters.size) viewModel.navigateTo(chapterIndex + 1) },
+                                onJumpOverall = { viewModel.jumpOverall(it) },
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        MenuAction(ReaderGlyph.Menu, "目录", tone) { viewModel.refreshBookmarks(); tocTab = 0; showToc = true }
+                        MenuAction(ReaderGlyph.Sun, "亮度", tone, active = chromePanel == 1) { chromePanel = if (chromePanel == 1) 0 else 1 }
+                        MenuAction(ReaderGlyph.Moon, "夜间", tone, active = style.tone == 4 && style.customBg == 0L && style.customFg == 0L) {
+                            viewModel.updateStyle(style.copy(tone = if (style.tone == 4 && style.customBg == 0L) 0 else 4, customBg = 0L, customFg = 0L))
+                        }
+                        MenuAction(ReaderGlyph.Gear, "设置", tone, active = chromePanel == 2) { chromePanel = if (chromePanel == 2) 0 else 2 }
+                    }
+                    Spacer(Modifier.height(4.dp).navigationBarsPadding())
+                }
+            }
+
+            // Subpages & overlays
+            when (subpage) {
+                "spacing" -> SpacingPage(style = style, tone = tone, onStyle = { viewModel.updateStyle(it) }, onBack = { subpage = null })
+                "moreBg" -> MoreBackgroundsPage(style = style, tone = tone, onStyle = { viewModel.updateStyle(it) }, onBack = { subpage = null })
+                "moreSettings" -> MoreSettingsPage(style = style, tone = tone, onStyle = { viewModel.updateStyle(it) }, onBack = { subpage = null })
+                "eyeCare" -> EyeCarePage(tone = tone, eyeCare = state.eyeCare, onChange = { viewModel.updateEyeCare(it) }, onToggleEnable = toggleEyeCare, onBack = { subpage = null })
+            }
+            if (showPageModes) {
+                PageModeSheet(style = style, tone = tone, onStyle = { viewModel.updateStyle(it) }, onDismiss = { showPageModes = false })
+            }
+            if (showToc) {
+                TocBookmarksSheet(
+                    title = state.title, chapters = chapters, currentChapter = chapterIndex,
+                    bookmarks = state.bookmarks, initialTab = tocTab, tone = tone,
+                    onDismiss = { showToc = false },
+                    onPickChapter = { idx -> showToc = false; viewModel.navigateTo(idx) },
+                    onPickBookmark = { bm ->
+                        showToc = false
+                        val off = (bm.locator as? app.stackview.reader.core.model.ProgressLocator.CharOffset)?.offset ?: 0
+                        viewModel.navigateTo(bm.chapterIndex, charOffset = off)
+                    },
+                    onDeleteBookmark = { id -> viewModel.removeBookmark(id) },
+                )
+            }
+            if (showMore) {
+                ModalBottomSheet(
+                    onDismissRequest = { showMore = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = tone.bg, contentColor = tone.fg,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                        Text("更多操作", color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "添加书签（当前这一句）",
+                            color = tone.fg, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                                showMore = false
+                                val b = state.bodies[chapterIndex].orEmpty()
+                                val at = state.anchorCharOffset.coerceIn(0, b.length)
+                                val snippet = b.substring(at, (at + 28).coerceAtMost(b.length)).replace('\n', ' ').trim().ifEmpty { chapters.getOrNull(chapterIndex)?.title.orEmpty() }
+                                viewModel.addBookmark(state.anchorCharOffset, snippet)
+                                Toast.makeText(context, "已添加书签", Toast.LENGTH_SHORT).show()
+                            }.padding(vertical = 12.dp, horizontal = 8.dp),
+                        )
+                        Text(
+                            "目录与书签",
+                            color = tone.fg, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                                showMore = false; viewModel.refreshBookmarks(); tocTab = 1; showToc = true
+                            }.padding(vertical = 12.dp, horizontal = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun pageIndexForOffset(pages: List<ReaderPage>, charOffset: Int): Int {
+    if (pages.isEmpty()) return 0
+    return TextAnchor.pageIndexForCharOffset(pages.map { it.startOffset }.toIntArray(), charOffset).coerceIn(0, pages.lastIndex)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TocBookmarksSheet(
+    title: String,
+    chapters: List<app.stackview.reader.core.model.ChapterSummary>,
+    currentChapter: Int,
+    bookmarks: List<app.stackview.reader.data.BookmarkItem>,
+    initialTab: Int,
+    tone: ReadingTone,
+    onDismiss: () -> Unit,
+    onPickChapter: (Int) -> Unit,
+    onPickBookmark: (app.stackview.reader.data.BookmarkItem) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+) {
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentChapter - 2).coerceAtLeast(0))
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tone.bg, contentColor = tone.fg,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text(title, color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("共 " + chapters.size + " 章", color = tone.tertiary, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("目录", "书签 (" + bookmarks.size + ")").forEachIndexed { idx, label ->
+                    val active = tab == idx
+                    Column(
+                        modifier = Modifier.weight(1f).clickable { tab = idx }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(label, color = if (active) tone.fg else tone.secondary, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, fontSize = 14.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.width(28.dp).height(2.dp).background(if (active) tone.accent else Color.Transparent))
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
+            if (tab == 0) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    items(chapters.size) { idx ->
+                        val ch = chapters[idx]
+                        val active = idx == currentChapter
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) tone.selected else Color.Transparent)
+                                .clickable { onPickChapter(idx) }
+                                .padding(horizontal = 10.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.width(3.dp).height(16.dp).background(if (active) tone.accent else Color.Transparent))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                (idx + 1).toString() + ". " + ch.title,
+                                color = if (active) tone.accentText else tone.fg,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            } else {
+                if (bookmarks.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                        Text("还没有书签。点右上角 ⋮ → 添加书签 收藏当前这一句。", color = tone.tertiary, fontSize = 13.sp)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                        items(bookmarks.size) { idx ->
+                            val bm = bookmarks[idx]
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onPickBookmark(bm) }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(chapters.getOrNull(bm.chapterIndex)?.title ?: ("第 " + (bm.chapterIndex + 1) + " 章"), color = tone.fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(bm.label, color = tone.secondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text("删除", color = tone.accentText, fontSize = 12.sp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

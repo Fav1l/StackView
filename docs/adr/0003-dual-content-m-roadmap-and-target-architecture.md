@@ -176,7 +176,9 @@ apps/windows/src/
   2. `arm64-v8a` 与 `x86_64` 的 `libstackview_core.so` 重新交叉编译并装入 APK。
   3. MuMu 实测：新 JNI `invoke` 真机跑通 `core.init` / 写入测试书与两种 Locator 进度 / 读回一致，设备私有目录实际生成 `library.db` 与 `cache.db`，无崩溃。
 
-#### M2.1 · Android 目标架构分包 + 双阅读器接真内核（小说 50% / 漫画 50%）
+#### M2.1 · Android 目标架构分包 + 双阅读器接真内核（小说 50% / 漫画 50%）——✅ 已完成（2026-12-25 实测过 Gate）
+
+> 状态：三项退出标准全部在正式主入口（`MainActivity → StackViewApp`）实测通过，证据见 [roadmap.md](../roadmap.md) M2.1 节。`MainActivity` 与 `feature.*` 已提前做到对 `ui.prototype` 零 import（M2.3 的脚手架主路径解耦已提前达成；`PrototypeApp.kt` 文件退役移出主源码路径与「书架 / 源 / 我的」全局三 tab 仍在 M2.3）。当前小说样式为全局持久化，按书覆盖留 M2.3。
 - **小说 50%**：书架/进度/书签/设置切到 Repository + `NativeCore.invoke` + `StateFlow`（`Dispatchers.IO`）；把 `PtqMode0Reader`（含章界虚拟页表）、`PageContent`、菜单/色盘/五卡翻页/羊皮纸/书边迁入 `feature.reader.*`；进度从「百分比反推页码」改为真 `char_offset` 锚点恢复；清理 mode0 不可达死分支（旧独立 renderer 文件按纪律留档不删）。
 - **漫画 50%**：新建 `feature/reader/comic` 真实阅读器——页漫模式（翻页动画 + 章界邻页预置连续过渡）与条漫模式（连续纵向滚动 + 章缝连续拼接 + `BitmapRegionDecoder` 分块防纹理超限）；双指缩放（页漫）或适合宽度；章末/章首连续、中心菜单、页进度 `PageOffset` 恢复；内存 LRU ≤64 MiB。
 - **共同壳层**：`feature/library` 书架由 DB 驱动、空书架无 `first()` 崩溃、支持 TXT 与 CBZ/图片目录 SAF 导入（后台执行不卡 UI）、双内容类型筛选（自行设计原创样式）、继续读直达对应阅读器对应锚点。

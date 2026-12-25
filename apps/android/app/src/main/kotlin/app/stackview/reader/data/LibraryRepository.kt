@@ -118,6 +118,46 @@ class LibraryRepository(context: Context) {
         if (v == null || v == JSONObject.NULL) null else v.toString()
     }
 
+    suspend fun listBookmarks(bookId: String): List<BookmarkItem> = withContext(Dispatchers.IO) {
+        val arr = bridge("bookmark.list", JSONObject().put("book_id", bookId)).optJSONArray("bookmarks") ?: JSONArray()
+        val out = ArrayList<BookmarkItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(BookmarkItem(
+                id = o.getString("id"),
+                chapterIndex = o.getInt("chapter_index"),
+                locator = ProgressLocator.fromJson(o.getJSONObject("locator")),
+                label = o.optString("label", ""),
+                createdAtMs = o.optLong("created_at_ms", 0L),
+            ))
+        }
+        out
+    }
+
+    suspend fun addBookmark(bookId: String, chapterIndex: Int, locator: ProgressLocator, label: String): BookmarkItem = withContext(Dispatchers.IO) {
+        val o = bridge("bookmark.save", JSONObject()
+            .put("book_id", bookId)
+            .put("chapter_index", chapterIndex)
+            .put("locator", locator.toJson())
+            .put("label", label)
+        ).getJSONObject("bookmark")
+        BookmarkItem(
+            id = o.getString("id"),
+            chapterIndex = o.getInt("chapter_index"),
+            locator = ProgressLocator.fromJson(o.getJSONObject("locator")),
+            label = o.optString("label", label),
+            createdAtMs = o.optLong("created_at_ms", System.currentTimeMillis()),
+        )
+    }
+
+    suspend fun deleteBookmark(id: String): Boolean = withContext(Dispatchers.IO) {
+        bridge("bookmark.delete", JSONObject().put("id", id)).optBoolean("deleted", false)
+    }
+
+    fun flushSetting(key: String, value: String) {
+        flushScope.launch { runCatching { setSettingString(key, value) } }
+    }
+
     suspend fun setSettingString(key: String, value: String) = withContext(Dispatchers.IO) {
         bridge("settings.set", JSONObject().put("key", key).put("value", value))
         Unit
@@ -270,3 +310,11 @@ class LibraryRepository(context: Context) {
         }
     }
 }
+
+data class BookmarkItem(
+    val id: String,
+    val chapterIndex: Int,
+    val locator: ProgressLocator,
+    val label: String,
+    val createdAtMs: Long,
+)

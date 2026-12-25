@@ -1,0 +1,248 @@
+package app.stackview.reader.feature.reader.text
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import app.stackview.reader.core.model.ChapterSummary
+import app.stackview.reader.core.model.ProgressLocator
+import app.stackview.reader.data.BookmarkItem
+import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.feature.reader.common.BookStyle
+import app.stackview.reader.feature.reader.common.EyeCareSettings
+import app.stackview.reader.feature.reader.common.bookStyleFromJson
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class TextReaderUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val bookId: String = "",
+    val title: String = "",
+    val chapters: List<ChapterSummary> = emptyList(),
+    val chapterIndex: Int = 0,
+    /** Single source of truth position: Unicode char offset in stored content_text. */
+    val anchorCharOffset: Int = 0,
+    val style: BookStyle = BookStyle(),
+    val bodies: Map<Int, String> = emptyMap(),
+    val eyeCare: EyeCareSettings = EyeCareSettings(),
+    val bookmarks: List<BookmarkItem> = emptyList(),
+)
+
+class TextReaderViewModel(
+    private val repo: LibraryRepository,
+    val bookId: String,
+) : ViewModel() {
+    private val _state = MutableStateFlow(TextReaderUiState(bookId = bookId))
+    val state: StateFlow<TextReaderUiState> = _state.asStateFlow()
+
+    private var loadStarted = false
+    private var styleSaveJob: Job? = null
+    private var eyeCareSaveJob: Job? = null
+    private val prefetchJobs = mutableMapOf<Int, Job>()
+
+    companion object {
+        private const val STYLE_KEY = "text_reader_style_v1"
+        private const val EYE_CARE_KEY = "eye_care_settings_v1"
+    }
+
+    fun load() {
+        if (loadStarted) return
+        loadStarted = true
+        viewModelScope.launch {
+            runCatching {
+                val book = repo.getBook(bookId) ?: throw IllegalStateException("书籍不在书架中（可能已被移除）")
+                val chapters = repo.listChapters(bookId)
+                if (chapters.isEmpty()) throw IllegalStateException("本书没有可读章节")
+                val style = bookStyleFromJson(repo.getSettingString(STYLE_KEY))
+                val ecRaw = repo.getSettingString(EYE_CARE_KEY)
+                val eyeCare = if (ecRaw != null) parseEyeCare(ecRaw) else EyeCareSettings()
+
+                val progress = repo.getProgress(bookId)
+                val (initCh, initOffset) = when (val loc = progress?.locator) {
+                    is ProgressLocator.CharOffset -> Pair(
+                        progress.chapterIndex.coerceIn(0, chapters.lastIndex),
+                        loc.offset.coerceIn(0, chapters.getOrNull(progress.chapterIndex)?.charCount?.toInt() ?: loc.offset),
+                    )
+                    else -> Pair(0, 0)
+                }
+                val bodies = fetchBodies(listOf(initCh - 1, initCh, initCh + 1).filter { it in chapters.indices })
+                _state.value = TextReaderUiState(
+                    loading = false,
+                    bookId = bookId,
+                    title = book.title,
+                    chapters = chapters,
+                    chapterIndex = initCh,
+                    anchorCharOffset = initOffset,
+                    style = style,
+                    bodies = bodies,
+                    eyeCare = eyeCare,
+                    bookmarks = repo.listBookmarks(bookId),
+                )
+                Log.i("TextReader", "restored ch=" + initCh + " charOffset=" + initOffset + " fontSp=" + style.fontSize + " pageMode=" + style.pageMode)
+            }.onFailure { e ->
+                Log.e("TextReader", "load failed: " + e.message, e)
+                _state.value = _state.value.copy(loading = false, error = e.message ?: "打开书籍失败")
+            }
+        }
+    }
+
+    private suspend fun fetchBodies(indices: List<Int>): Map<Int, String> = coroutineScope {
+        val deferred: List<Pair<Int, Deferred<String>>> = indices.distinct().map { idx ->
+            idx to async(Dispatchers.IO) {
+                runCatching { repo.getChapter(bookId, idx, includeText = true)?.text.orEmpty() }.getOrDefault("")
+            }
+        }
+        deferred.associate { (idx, d) -> idx to d.await() }
+    }
+
+    private fun prefetchAround(center: Int) {
+        val chapters = _state.value.chapters
+        for (idx in listOf(center - 1, center, center + 1)) {
+            if (idx !in chapters.indices) continue
+            if (_state.value.bodies.containsKey(idx) || prefetchJobs.containsKey(idx)) continue
+            prefetchJobs[idx] = viewModelScope.launch {
+                val text = runCatching { repo.getChapter(bookId, idx, includeText = true)?.text.orEmpty() }.getOrDefault("")
+                _state.value = _state.value.copy(bodies = (_state.value.bodies + (idx to text)).filterKeys { kotlin.math.abs(it - center) <= 3 })
+                prefetchJobs.remove(idx)
+            }
+        }
+    }
+
+    suspend fun getBodyForPageCount(index: Int): String {
+        return repo.getChapter(bookId, index, includeText = true)?.text.orEmpty()
+    }
+
+    fun setPageAnchor(charOffset: Int) {
+        val s = _state.value
+        if (s.loading || charOffset == s.anchorCharOffset) return
+        _state.value = s.copy(anchorCharOffset = charOffset)
+        viewModelScope.launch { runCatching { repo.saveTextProgress(bookId, s.chapterIndex, charOffset) } }
+    }
+
+    /** Called after an animated cross-chapter turn finishes (PTQ or NonPTQ). */
+    fun crossChapterFromTurn(target: Int, fraction: Float?) {
+        val s = _state.value
+        if (target !in s.chapters.indices || target == s.chapterIndex) return
+        val toEnd = fraction != null && fraction >= 0.99f
+        val offset = if (toEnd) (s.chapters[target].charCount - 1).coerceAtLeast(0).toInt() else 0
+        _state.value = s.copy(chapterIndex = target, anchorCharOffset = offset)
+        viewModelScope.launch {
+            if (!_state.value.bodies.containsKey(target)) {
+                val text = runCatching { repo.getChapter(bookId, target, true)?.text.orEmpty() }.getOrDefault("")
+                _state.value = _state.value.copy(bodies = _state.value.bodies + (target to text))
+            }
+            runCatching { repo.saveTextProgress(bookId, target, offset) }
+            prefetchAround(target)
+        }
+    }
+
+    /** Direct navigation (menu prev/next, TOC pick, bookmark, overall slider). */
+    fun navigateTo(chapterIndex: Int, charOffset: Int? = null, fraction: Float? = null, toEnd: Boolean = false) {
+        val s = _state.value
+        if (chapterIndex !in s.chapters.indices) return
+        val ch = s.chapters[chapterIndex]
+        val maxOffset = ch.charCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val offset = when {
+            charOffset != null -> charOffset.coerceIn(0, maxOffset)
+            fraction != null -> (fraction.coerceIn(0f, 1f) * maxOffset).toInt()
+            toEnd -> (maxOffset - 1).coerceAtLeast(0)
+            else -> 0
+        }
+        _state.value = s.copy(chapterIndex = chapterIndex, anchorCharOffset = offset, bodies = s.bodies.filterKeys { kotlin.math.abs(it - chapterIndex) <= 3 })
+        viewModelScope.launch {
+            if (!_state.value.bodies.containsKey(chapterIndex)) {
+                val text = runCatching { repo.getChapter(bookId, chapterIndex, true)?.text.orEmpty() }.getOrDefault("")
+                _state.value = _state.value.copy(bodies = _state.value.bodies + (chapterIndex to text))
+            }
+            runCatching { repo.saveTextProgress(bookId, chapterIndex, offset) }
+            prefetchAround(chapterIndex)
+        }
+    }
+
+    fun jumpOverall(value: Float) {
+        val count = _state.value.chapters.size
+        if (count == 0) return
+        val position = value.coerceIn(0f, 0.9999f) * count
+        val target = position.toInt().coerceIn(0, count - 1)
+        navigateTo(target, fraction = position - target)
+    }
+
+    fun updateStyle(style: BookStyle) {
+        _state.value = _state.value.copy(style = style)
+        styleSaveJob?.cancel()
+        styleSaveJob = viewModelScope.launch {
+            delay(200)
+            runCatching { repo.setSettingString(STYLE_KEY, style.toJsonString()) }
+        }
+    }
+
+    fun updateEyeCare(ec: EyeCareSettings) {
+        _state.value = _state.value.copy(eyeCare = ec)
+        eyeCareSaveJob?.cancel()
+        eyeCareSaveJob = viewModelScope.launch {
+            delay(150)
+            runCatching { repo.setSettingString(EYE_CARE_KEY, serializeEyeCare(ec)) }
+        }
+    }
+
+    fun addBookmark(charOffset: Int, label: String, chapterIdx: Int = _state.value.chapterIndex) {
+        viewModelScope.launch {
+            runCatching { repo.addBookmark(bookId, chapterIdx, ProgressLocator.CharOffset(charOffset), label) }
+                .onSuccess { bm ->
+                    _state.value = _state.value.copy(bookmarks = listOf(bm) + _state.value.bookmarks)
+                }
+        }
+    }
+
+    fun removeBookmark(id: String) {
+        viewModelScope.launch {
+            runCatching { repo.deleteBookmark(id) }
+            _state.value = _state.value.copy(bookmarks = _state.value.bookmarks.filterNot { it.id == id })
+        }
+    }
+
+    fun refreshBookmarks() {
+        viewModelScope.launch { _state.value = _state.value.copy(bookmarks = repo.listBookmarks(bookId)) }
+    }
+
+    fun flushNow() {
+        val s = _state.value
+        if (s.chapters.isEmpty()) return
+        repo.flushTextProgress(bookId, s.chapterIndex, s.anchorCharOffset)
+        repo.flushSetting(STYLE_KEY, s.style.toJsonString())
+        repo.flushSetting(EYE_CARE_KEY, serializeEyeCare(s.eyeCare))
+    }
+
+    private fun serializeEyeCare(ec: EyeCareSettings): String =
+        org.json.JSONObject()
+            .put("enabled", ec.enabled)
+            .put("temperatureK", ec.temperatureK)
+            .put("blueFilterPct", ec.blueFilterPct)
+            .put("backlightDimPct", ec.backlightDimPct)
+            .toString()
+
+    private fun parseEyeCare(raw: String): EyeCareSettings = runCatching {
+        val o = org.json.JSONObject(raw)
+        EyeCareSettings(
+            enabled = o.optBoolean("enabled", false),
+            temperatureK = o.optInt("temperatureK", 1500).coerceIn(1000, 6000),
+            blueFilterPct = o.optInt("blueFilterPct", 25).coerceIn(0, 80),
+            backlightDimPct = o.optInt("backlightDimPct", 5).coerceIn(0, 40),
+        )
+    }.getOrDefault(EyeCareSettings())
+
+    class Factory(private val repo: LibraryRepository, private val bookId: String) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = TextReaderViewModel(repo, bookId) as T
+    }
+}

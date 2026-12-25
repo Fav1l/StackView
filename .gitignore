@@ -34,3 +34,7 @@ docs/samples/yiciyuan-74.decoded.json
 # Operating system files
 Thumbs.db
 .DS_Store
+
+# Python cache
+__pycache__/
+*.pyc
