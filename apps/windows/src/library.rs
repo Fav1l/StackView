@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, IDWriteTextFormat,
 };
-use windows::core::PCWSTR;
 
 use crate::bitmaps::BmpCache;
 use crate::ui_draw::*;
@@ -125,15 +124,8 @@ pub struct UiFonts {
 impl UiFonts {
     pub fn new(
         dwrite: &windows::Win32::Graphics::DirectWrite::IDWriteFactory,
-        wenkai_col: &windows::Win32::Graphics::DirectWrite::IDWriteFontCollection,
-        wenkai_name: &str,
     ) -> windows::core::Result<Self> {
         let yahei = windows::core::w!("Microsoft YaHei UI");
-        let wenkai_pc: Vec<u16> = wenkai_name
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        let wc = Some(wenkai_col);
         Ok(Self {
             brand: make_text_format(
                 dwrite,
@@ -207,10 +199,11 @@ impl UiFonts {
                 false,
                 false,
             )?,
+            // UI chrome stays on the system font; the optional WenKai pack is reader-only.
             cover_glyph: make_text_format(
                 dwrite,
-                PCWSTR(wenkai_pc.as_ptr()),
-                wc,
+                windows::core::w!("Microsoft YaHei UI"),
+                None,
                 40.0,
                 DWRITE_FONT_WEIGHT_NORMAL,
                 true,

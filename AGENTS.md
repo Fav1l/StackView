@@ -91,7 +91,7 @@
 ## 4. 用户已定案（非经用户本人改口，不得回退）
 
 - **Logo = A「破格 OFF-GRID」**（旧 D 几何：`StackViewMark`、Android 启动图标、Windows `draw_brand_mark`）。偏转/出格/叠扇/缺口/叠圆均为历史候选。见 [logo options](docs/brand/stackview-logo-options.md)。
-- **默认正文字体 = 内置霞鹜文楷 Lite Regular**（用户点名偏好，OFL 合规嵌入），保留文楷/宋/黑切换；不宣称文楷「更科学/更护眼」。见 [LXGWWenKai-Lite.md](docs/licenses/LXGWWenKai-Lite.md)。
+- **默认正文字体 = 用户系统字体（2026-12-25 用户改口，覆盖旧偏好）**：直接按字体族名引用系统字体，不提取、不内置；霞鹜文楷 Lite（OFL 1.1 嵌入不变）降为**可选字体**（阅读器字体切换第 0 项，按需加载）。不宣称文楷「更科学/更护眼」。见 [LXGWWenKai-Lite.md](docs/licenses/LXGWWenKai-Lite.md)。
 - **阅读视觉语言（M1 已验证资产，迁入目标架构保留）**：纸白 `#F6F5F3` / `#3A3938` 与四边纸页质感（`showPageEdges` 默认开、全幅贴边）、App 白底 `#F7F7F7`、快捷五预设（纸白 / 羊皮纸自研纸纹 / 米灰 / 护眼绿 / 夜墨）、19 字色 + 19 背景色独立色盘、内联菜单（中心开合、顶栏 icon-only、自绘 `ReaderGlyphs` 线稿图标、200ms 进出 / 300ms 内切面板）。**旧暖纸 `#F4F0E7` 默认底不得回归。**
 - **翻页方式主列表 = 掌阅同序五选**（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移），底部五卡选择器（选中 1.0 / 未选 0.4）；额外 3 种不回到主选择器。
 - **小说仿真翻页 mode 0 = 全量移植 PTQFlipper**（5 文件原包 `ptq.mpga.ptqbookpageview.widget`；仅适配 `dispatchDraw(Canvas)` 签名；保留 6 shadow path、mesh、状态机）。且**小说跨章必须走同一翻页动画**（虚拟邻章页表 `ptqPages` + `boundaryOffset`），章末/章首边缘点击切章在章界处同样交给 PTQ 动画，不得瞬间直跳（现位于 `PtqMode0Reader`，M2.1 迁移进 `feature/reader/text` 时此行为一并带走）。

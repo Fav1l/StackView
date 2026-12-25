@@ -9,7 +9,8 @@ import java.util.Locale
 import kotlin.math.abs
 
 data class BookStyle(
-    val fontFamily: Int = 0,
+    // 2026-12-25 user decision: default = system font; WenKai stays optional (index 0).
+    val fontFamily: Int = 2,
     val fontSize: Int = 18,
     val lineHeight: Float = 1.8f,
     val paragraphSpacing: Float = 0.4f,

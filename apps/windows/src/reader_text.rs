@@ -56,7 +56,8 @@ impl Default for TextStyleCfg {
             font_size: 18.0,
             line_mult: 1.8,
             indent: true,
-            family_idx: 0,
+            // 2026-12-25 user decision: default = system font; WenKai is optional (index 0).
+            family_idx: 2,
             night: false,
             paper_idx: 0,
         }
@@ -138,7 +139,7 @@ pub fn build_paginated_chapter(
     total_ch: usize,
     style: &TextStyleCfg,
     wenkai_family: &str,
-    wenkai_collection: &IDWriteFontCollection,
+    wenkai_collection: Option<&IDWriteFontCollection>,
     max_w_dip: f32,
     body_h_dip: f32,
 ) -> Result<PaginatedChapter, String> {
@@ -186,7 +187,7 @@ pub fn build_paginated_chapter(
             .collect();
         let (family_w, col_param): (Vec<u16>, Option<&IDWriteFontCollection>) =
             match style.family_idx {
-                0 => (wenkai_name_w, Some(wenkai_collection)),
+                0 => (wenkai_name_w, wenkai_collection),
                 1 => (
                     "SimSun".encode_utf16().chain(std::iter::once(0)).collect(),
                     None,

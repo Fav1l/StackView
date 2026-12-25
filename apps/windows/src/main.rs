@@ -315,6 +315,8 @@ pub struct App {
     pub cover_keys: HashMap<String, String>,
     pub cover_bounds_requested: HashSet<String>,
     pub pending_images: HashSet<String>,
+    /// In-flight window-slice decodes (each carries a ~7MB pixel buffer).
+    pub pending_window_decodes: usize,
     pub text_reader: Option<TextReader>,
     pub comic_reader: Option<ComicReader>,
     pub text_style: TextStyleCfg,
@@ -360,18 +362,29 @@ fn family_wide(name: &str) -> Vec<u16> {
     name.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+/// family_idx 0 = optional WenKai pack (lazily materialized); 1/2 are system fonts.
+pub fn tr_family_is_wenkai(family_idx: u8) -> bool {
+    family_idx == 0
+}
+
 pub fn build_text_title_fonts(
     dwrite: &IDWriteFactory,
     style: &TextStyleCfg,
     wenkai_name: &str,
-    wenkai_col: &IDWriteFontCollection,
+    wenkai_col: Option<&IDWriteFontCollection>,
 ) -> windows::core::Result<(IDWriteTextFormat, IDWriteTextFormat)> {
     unsafe {
         let fw = family_wide(wenkai_name);
+        // family 0 (optional WenKai) falls back to the system font when the pack
+        // has not been materialized (load failure) — text must never fail to draw.
         let (fam_pc, col): (PCWSTR, Option<&IDWriteFontCollection>) = match style.family_idx {
-            0 => (PCWSTR(fw.as_ptr()), Some(wenkai_col)),
+            0 => (PCWSTR(fw.as_ptr()), wenkai_col),
             1 => (w!("SimSun"), None),
             _ => (w!("Microsoft YaHei"), None),
+        };
+        let (fam_pc, col) = match style.family_idx {
+            0 if col.is_none() => (w!("Microsoft YaHei"), None),
+            _ => (fam_pc, col),
         };
         let t = make_text_format(
             dwrite,
@@ -403,14 +416,13 @@ impl App {
         wenkan: fonts::WenKaiFontPack,
         dpi: f32,
     ) -> windows::core::Result<Self> {
-        let ui_fonts =
-            library::UiFonts::new(&dwrite, &wenkan.wenkai_collection, &wenkan.family_name)?;
+        let ui_fonts = library::UiFonts::new(&dwrite)?;
         let text_style = TextStyleCfg::default();
         let (text_title_font, text_eyebrow_font) = build_text_title_fonts(
             &dwrite,
             &text_style,
             &wenkan.family_name,
-            &wenkan.wenkai_collection,
+            wenkan.wenkai_collection.as_ref(),
         )?;
         let ui_gdi_font = controls::create_ui_font(dpi as u32, 13);
         let cache_budget = (opts.cache_mb as usize).saturating_mul(1024 * 1024);
@@ -431,6 +443,7 @@ impl App {
             cover_keys: HashMap::new(),
             cover_bounds_requested: HashSet::new(),
             pending_images: HashSet::new(),
+            pending_window_decodes: 0,
             text_reader: None,
             comic_reader: None,
             text_style,
@@ -482,11 +495,17 @@ impl App {
     }
 
     pub fn refresh_text_fonts(&mut self) {
+        // Optional WenKai: only materialize the 13.3MB pack when the user selects it.
+        if self.text_style.family_idx == 0
+            && let Err(e) = self.wenkan.ensure_loaded(&self.dwrite)
+        {
+            self.trace("wenkai_load_fail", serde_json::json!({"err": e}));
+        }
         if let Ok((t, e)) = build_text_title_fonts(
             &self.dwrite,
             &self.text_style,
             &self.wenkan.family_name,
-            &self.wenkan.wenkai_collection,
+            self.wenkan.wenkai_collection.as_ref(),
         ) {
             self.text_title_font = t;
             self.text_eyebrow_font = e;
@@ -531,6 +550,7 @@ impl App {
         self.target = Some(target);
         self.cache.clear();
         self.pending_images.clear();
+        self.pending_window_decodes = 0;
         Ok(())
     }
 
@@ -1368,6 +1388,9 @@ impl App {
                 }
                 UiEvent::ImageDecodeFailed { key, path, error } => {
                     self.pending_images.remove(&key);
+                    if key.starts_with("win:") {
+                        self.pending_window_decodes = self.pending_window_decodes.saturating_sub(1);
+                    }
                     self.decode_failed_count += 1;
                     self.trace(
                         "image_decode_failed",
@@ -1392,6 +1415,9 @@ impl App {
                         }
                     }
                     self.pending_images.remove(&key);
+                    if key.starts_with("win:") {
+                        self.pending_window_decodes = self.pending_window_decodes.saturating_sub(1);
+                    }
                     self.decode_ok_count += 1;
                     self.decoded_keys_seen.insert(key.clone());
                     if let Some(rt) = &self.target {
@@ -1861,8 +1887,14 @@ impl App {
         let mut req_chs: Vec<u32> = Vec::new();
         {
             let dwrite = &self.dwrite;
+            // Optional WenKai: materialize the pack only when the user selected it.
+            if tr_family_is_wenkai(self.text_style.family_idx)
+                && let Err(e) = self.wenkan.ensure_loaded(&self.dwrite)
+            {
+                self.trace("wenkai_load_fail", serde_json::json!({"err": e}));
+            }
             let wenkai_name = &self.wenkan.family_name;
-            let wenkai_col = &self.wenkan.wenkai_collection;
+            let wenkai_col = self.wenkan.wenkai_collection.as_ref();
             let Some(tr) = self.text_reader.as_mut() else {
                 return;
             };
@@ -2844,6 +2876,11 @@ impl App {
                                         ((vis_bot / win_dip).ceil() as u32 + 1).min(num_win);
                                     let w_start = first_visible.saturating_sub(1);
                                     let w_end = (last_visible + 1).min(num_win);
+                                    // Gate W0-3 (deep-dive): each in-flight window decode carries a ~7MB
+                                    // pixel buffer; unbounded prefetch across 3 worker threads spiked WS by
+                                    // ~25-30MB exactly at tall-strip scroll. Visible windows always decode;
+                                    // prefetch windows are throttled by a small in-flight budget.
+                                    const PREFETCH_DECODE_BUDGET: usize = 2;
                                     for wi in w_start..w_end {
                                         let src_top = wi * win_src_h;
                                         let sh = (sh_px - src_top).min(win_src_h);
@@ -2859,7 +2896,13 @@ impl App {
                                         } else {
                                             dbg_misses += 1;
                                             p.rect(strip_x, wy, strip_w, wh, 0xF1EFE9, 1.0);
-                                            if self.pending_images.insert(key.clone()) {
+                                            let visible = wi >= first_visible && wi < last_visible;
+                                            let budget_ok = visible
+                                                || self.pending_window_decodes
+                                                    < PREFETCH_DECODE_BUDGET;
+                                            if budget_ok && self.pending_images.insert(key.clone())
+                                            {
+                                                self.pending_window_decodes += 1;
                                                 jobs.push(DecodeJob::Window {
                                                     job_gen,
                                                     key,

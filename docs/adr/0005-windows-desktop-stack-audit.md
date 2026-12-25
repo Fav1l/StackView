@@ -248,7 +248,11 @@
    - **待做**：为自绘内容实现 `WM_GETOBJECT(UiaRootObjectId)` → `UiaReturnRawElementProvider` + `IRawElementProviderSimple/Fragment`，至少覆盖书架卡片、阅读页面、自绘页签三类；验收 = `uia_probe.exe <hwnd>` 能在自绘区域读到带 Name / ControlType / 正确 BoundingRectangle 的节点，且原生控件行为不回归。脚本落 `tools/` 可重复执行。
 2. **W0-2 条漫切片（2026-12-25 已过）**：根因是可见窗口计算用屏幕坐标 `sy` 反推页内偏移（`scroll_y - sy`），把滚动量计入两次，选中的窗口全部落在视口之外；改为 `vis_top = scroll_y - top`，并增加「屏幕外窗口不绘制、不计 hit」守卫。
    验收 = `tools/verify_win_strip_pixels.py` **同时**断言 trace（`strip_draw_dbg` hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度占比、纸面色占比、占位色不占优），失败即阻；已覆盖 12000px / 9000px / 1200px 三档（长图窗口切片 + 非切片页混排）。
-3. **W0-3 内存（2026-12-25 实测，待用户裁定红线）**：`--cache-mb` 参数化（默认 24MiB，clamp 16–256）后扫了预算曲线：48/32/24/16 MiB 对应 bench 总峰值 WS **97.8 / 96.5 / 96.0 / 101.8 MB**——位图缓存不是峰值主因，压预算到 16MiB 反而因重解码升高；峰值出现在条漫滚动阶段，来自解码管线 + 框架基线（空闲书架 WS ≈63MB，其中字体/文楷集合与 D2D 基础设施占大头）。默认 24MiB 下全部门禁通过（`all_gate0_stress_pass`，位图缓存峰值 24.0 ≤ 预算，条漫 p95 4.2ms 不回退），但**总峰值 WS ≈96MB 仍超 80MB 红线，且缓存预算已排除为主因 → 按 ADR 预案请求用户裁定：接受实测数据修订红线，或批准结构性重构（如字体子集化/延迟加载、解码缓冲池上限、私有堆细分账）**。证据：`E:/tools/scratch/stack-audit/w0-3-cache-budget-curve.json` + 4 组 bench-results。
+3. **W0-3 内存（2026-12-25 用户裁定：先深挖优化，达标才算过；两轮已做完）**：
+   - **第一轮（缓存预算曲线）**：`--cache-mb` 参数化（默认 24MiB，clamp 16–256）。预算 48/32/24/16 MiB → bench 总峰值 WS **97.8 / 96.5 / 96.0 / 101.8 MB**：位图缓存不是峰值主因（16MiB 反而因重解码升高）。证据：`E:/tools/scratch/stack-audit/w0-3-cache-budget-curve.json`。
+   - **第二轮（字体默认 + 解码预算）**：① 用户改口「默认 = 系统字体、文楷可选」已落地双端（Windows 文楷 pack 改为**懒加载**——启动只落盘，用户选到文楷才建 DWrite collection + GDI 注册；Android 默认 `fontFamily=2` 系统黑体）；② 条漫窗口切片解码加**预取预算**（可见窗口始终解码，预取窗口在飞数 ≤2，每个在飞解码约 7MB 像素缓冲）。实测：系统字体默认峰值 102.9MB（≠ 降低，DWrite 对系统字体与内嵌字体的 WS 记账不同）、预取预算 0（纯可见窗口）94.8MB / 预算 2 → 97.8MB（+3MB 换滚动预渲染，保留）。
+   - **结构性结论（本轮深挖后）**：空闲 63MB 里**空探针（仅 DWrite+D2D 初始化）23.3MB、NVIDIA 用户态驱动（nvgpucomp64 110MB / nvwgf2umx 89MB 映射， touched 页入 WS）与 D2D/DWrite 基础设施占大头**；软件渲染（`--software-rt`）空闲降到 56.6MB 但峰值反升到 **150.9MB**（整幅表面进系统内存），不可取。可见窗口切片解码本身（2–3 窗 × ~7MB）是条漫阶段峰值的硬下限。**即：在 ADR-0005 锁定的 Win32+D2D 硬件渲染栈内，本机（NVIDIA、150% DPI、bench 全量压力）峰值地板 ≈95MB，80MB 红线结构性不可达**；两轮优化已按用户裁定完成，红线修订请用户拍板（维持唯一待裁定点）。
+   - 期间顺手修复：`verify_win_restore.py` 前台采样窗口收窄到重启动前后（原 30s+ 全用例窗口被桌面焦点漂移误报，条漫用例连续误挂）。
 
 任一项在 M2.2 内未过，则不进入下一子项；若判定结构性不可达，按 5.5 回退顺序重评。
 

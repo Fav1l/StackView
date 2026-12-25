@@ -157,11 +157,26 @@ fn run_self_test(app: &mut App, hwnd: HWND) -> (bool, serde_json::Value) {
     let mut details = serde_json::Map::new();
 
     // 1. LXGW WenKai font pack: DirectWrite custom collection + GDI + real glyph layout
+    // The pack is optional now (lazy): materialize it explicitly for this check.
+    if let Err(e) = app.wenkan.ensure_loaded(&app.dwrite) {
+        details.insert("wenkai_load_error".into(), serde_json::json!(e));
+    }
     let mut dw_family_names = Vec::new();
-    let dw_col_count = unsafe { app.wenkan.wenkai_collection.GetFontFamilyCount() };
+    let dw_col_count = unsafe {
+        app.wenkan
+            .wenkai_collection
+            .as_ref()
+            .map(|c| unsafe { c.GetFontFamilyCount() })
+            .unwrap_or(0)
+    };
     unsafe {
         if dw_col_count > 0
-            && let Ok(fam) = app.wenkan.wenkai_collection.GetFontFamily(0)
+            && let Ok(fam) = app
+                .wenkan
+                .wenkai_collection
+                .as_ref()
+                .unwrap()
+                .GetFontFamily(0)
             && let Ok(names) = fam.GetFamilyNames()
         {
             let n = names.GetCount();
@@ -185,7 +200,7 @@ fn run_self_test(app: &mut App, hwnd: HWND) -> (bool, serde_json::Value) {
             .collect();
         if let Ok(fmt) = app.dwrite.CreateTextFormat(
             PCWSTR(fw.as_ptr()),
-            Some(&app.wenkan.wenkai_collection),
+            app.wenkan.wenkai_collection.as_ref(),
             DWRITE_FONT_WEIGHT_NORMAL,
             DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,

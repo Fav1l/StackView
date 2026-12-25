@@ -58,17 +58,21 @@ impl IDWriteFontFileEnumerator_Impl for FontFileEnumerator_Impl {
     }
 }
 
+/// Optional font pack: extracted on disk, but DWrite collection + GDI registration
+/// happen only when the user actually selects WenKai (Gate W0-3: 13.3 MB must not be
+/// pinned into every process by default; default reader/UI font is the system one).
 pub struct WenKaiFontPack {
-    pub wenkai_collection: IDWriteFontCollection,
+    pub wenkai_collection: Option<IDWriteFontCollection>,
     pub family_name: String,
     font_file_path: PathBuf,
     gdi_handle: HANDLE,
+    loader_registered: bool,
 }
 
 impl WenKaiFontPack {
     /// Extract bundled TTF (atomic) into app storage, create custom DWrite font collection
     /// and also register in GDI font table for native EDIT controls. Verifies family name.
-    pub fn load(dwrite: &IDWriteFactory, storage_root: &Path) -> Result<Self, String> {
+    pub fn load(_dwrite: &IDWriteFactory, storage_root: &Path) -> Result<Self, String> {
         let font_dir = storage_root.join("fonts");
         std::fs::create_dir_all(&font_dir).map_err(|e| e.to_string())?;
         let font_path = font_dir.join("lxgw_wenkai_lite_regular.ttf");
@@ -82,71 +86,89 @@ impl WenKaiFontPack {
             std::fs::rename(&tmp, &font_path).map_err(|e| e.to_string())?;
         }
 
-        // GDI private font registration (for native Win32 EDIT text controls).
-        let num_fonts: u32 = 0;
-        let gdi_handle = unsafe {
-            AddFontMemResourceEx(
+        // Lazy: nothing is pinned into the process here. The DWrite custom collection
+        // and the GDI mem-font registration are built on first ensure_loaded() call.
+        Ok(Self {
+            wenkai_collection: None,
+            family_name: "LXGW WenKai Lite".to_string(),
+            font_file_path: font_path,
+            gdi_handle: HANDLE(std::ptr::null_mut()),
+            loader_registered: false,
+        })
+    }
+
+    /// Build the custom collection + register the GDI mem font on first use.
+    /// Idempotent; safe to call on every font rebuild.
+    pub fn ensure_loaded(&mut self, dwrite: &IDWriteFactory) -> Result<(), String> {
+        if let Some(_c) = &self.wenkai_collection {
+            return Ok(());
+        }
+        unsafe {
+            let num_fonts: u32 = 0;
+            let gdi_handle = AddFontMemResourceEx(
                 WENKAI_TTF_BYTES.as_ptr() as *const core::ffi::c_void,
                 WENKAI_TTF_BYTES.len() as u32,
                 None,
                 &num_fonts,
-            )
-        };
+            );
+            if gdi_handle.is_invalid() {
+                return Err("AddFontMemResourceEx 注册文楷失败".to_string());
+            }
+            self.gdi_handle = gdi_handle;
 
-        let path_str = font_path.to_string_lossy().to_string();
-        let loader = WenKaiCollectionLoader {
-            file_path_wide: path_str.encode_utf16().chain(std::iter::once(0)).collect(),
-        };
-        let loader_iface: IDWriteFontCollectionLoader = loader.into();
-        unsafe {
-            dwrite
-                .RegisterFontCollectionLoader(&loader_iface)
-                .map_err(|e| "注册文楷加载器失败：".to_string() + &e.to_string())?;
-        }
-        let collection = unsafe {
-            dwrite
+            let path_str = self.font_file_path.to_string_lossy().to_string();
+            let loader = WenKaiCollectionLoader {
+                file_path_wide: path_str.encode_utf16().chain(std::iter::once(0)).collect(),
+            };
+            let loader_iface: IDWriteFontCollectionLoader = loader.into();
+            if !self.loader_registered {
+                dwrite
+                    .RegisterFontCollectionLoader(&loader_iface)
+                    .map_err(|e| "注册文楷加载器失败：".to_string() + &e.to_string())?;
+                self.loader_registered = true;
+            }
+            let collection = dwrite
                 .CreateCustomFontCollection(
                     &loader_iface,
                     b"stackview-wenkai-lite-v1".as_ptr() as *const core::ffi::c_void,
                     b"stackview-wenkai-lite-v1".len() as u32,
                 )
-                .map_err(|e| "创建文楷字库失败：".to_string() + &e.to_string())?
-        };
+                .map_err(|e| "创建文楷字库失败：".to_string() + &e.to_string())?;
 
-        // Verify WenKai family name inside our custom collection.
-        let family_name = unsafe {
-            let count = collection.GetFontFamilyCount();
-            if count == 0 {
-                return Err("文楷字库内没有字体族".to_string());
-            }
-            let family = collection.GetFontFamily(0).map_err(|e| e.to_string())?;
-            let names = family.GetFamilyNames().map_err(|e| e.to_string())?;
-            let n = names.GetCount();
-            let mut picked = None;
-            for i in 0..n {
-                let len = names.GetStringLength(i).map_err(|e| e.to_string())? as usize;
-                let mut buf = vec![0u16; len + 1];
-                if names.GetString(i, &mut buf).is_ok() {
-                    let s = String::from_utf16_lossy(&buf[..len]);
-                    if s.to_lowercase().contains("lxgw") || s.contains("霞鹜") || s.contains("霞鶩")
-                    {
-                        picked = Some(s);
-                        break;
-                    }
-                    if picked.is_none() {
-                        picked = Some(s);
+            // Verify WenKai family name inside our custom collection.
+            let family_name = {
+                let count = collection.GetFontFamilyCount();
+                if count == 0 {
+                    return Err("文楷字库内没有字体族".to_string());
+                }
+                let family = collection.GetFontFamily(0).map_err(|e| e.to_string())?;
+                let names = family.GetFamilyNames().map_err(|e| e.to_string())?;
+                let n = names.GetCount();
+                let mut picked = None;
+                for i in 0..n {
+                    let len = names.GetStringLength(i).map_err(|e| e.to_string())? as usize;
+                    let mut buf = vec![0u16; len + 1];
+                    if names.GetString(i, &mut buf).is_ok() {
+                        let s = String::from_utf16_lossy(&buf[..len]);
+                        if s.to_lowercase().contains("lxgw")
+                            || s.contains("霞鹜")
+                            || s.contains("霞鶩")
+                        {
+                            picked = Some(s);
+                            break;
+                        }
+                        if picked.is_none() {
+                            picked = Some(s);
+                        }
                     }
                 }
-            }
-            picked.unwrap_or_else(|| "LXGW WenKai Lite".to_string())
-        };
+                picked.unwrap_or_else(|| "LXGW WenKai Lite".to_string())
+            };
 
-        Ok(Self {
-            wenkai_collection: collection,
-            family_name,
-            font_file_path: font_path,
-            gdi_handle,
-        })
+            self.family_name = family_name;
+            self.wenkai_collection = Some(collection);
+        }
+        Ok(())
     }
 
     pub fn gdi_registered(&self) -> bool {
