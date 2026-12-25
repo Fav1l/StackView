@@ -43,3 +43,4 @@ Thumbs.db
 # Python cache
 __pycache__/
 *.pyc
+uia_probe.obj
