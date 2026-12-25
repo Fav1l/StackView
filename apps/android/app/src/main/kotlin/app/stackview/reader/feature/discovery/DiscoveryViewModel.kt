@@ -36,6 +36,10 @@ data class DiscoveryUiState(
     val liziRank: List<DiscoverySection> = emptyList(),
     val novelRankTitle: String = "总排行榜",
     val novelItems: List<DiscoveryItem> = emptyList(),
+    val jiuaiPicks: List<DiscoveryItem> = emptyList(),
+    val jiuaiHot: List<DiscoveryItem> = emptyList(),
+    val jiuaiLatest: List<DiscoveryItem> = emptyList(),
+    val liziSwipers: List<Pair<String, String>> = emptyList(),
     val loading: Boolean = false,
     /** 上次成功数据时间戳；null = 从未加载。 */
     val cachedAtMs: Long? = null,
@@ -71,6 +75,39 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                             .onFailure { Log.e("Discovery", "lizi.rank failed", it) }
                             .getOrNull()
                         if (o != null) applySections(o, isRank = true) else Unit
+                    }
+                }
+                if (s.jiuaiPicks.isEmpty() || forceRefresh) {
+                    jobs += launch(Dispatchers.IO) {
+                        val o = runCatching { repo.platformVerb("platform.jiuai.home", JSONObject().put("refresh", forceRefresh)) }
+                            .onFailure { Log.e("Discovery", "jiuai.home failed", it) }
+                            .getOrNull()
+                        if (o != null) {
+                            fun parseArr(key: String): List<DiscoveryItem> {
+                                val arr = o.optJSONArray(key) ?: return emptyList()
+                                return buildList {
+                                    for (i in 0 until arr.length()) {
+                                        val it2 = arr.optJSONObject(i) ?: continue
+                                        add(DiscoveryItem(
+                                            itemId = it2.optString("id"),
+                                            title = it2.optString("title"),
+                                            coverUrl = it2.optString("cover_url"),
+                                            badge = it2.optString("badge"),
+                                            updatedText = it2.optString("updated_text"),
+                                            extra = it2.optString("extra"),
+                                        ))
+                                    }
+                                }
+                            }
+                            _state.update {
+                                it.copy(
+                                    jiuaiPicks = parseArr("editor_picks"),
+                                    jiuaiHot = parseArr("hot_items"),
+                                    jiuaiLatest = parseArr("latest_items"),
+                                    stale = o.optBoolean("stale", false),
+                                )
+                            }
+                        }
                     }
                 }
                 if (s.novelItems.isEmpty() || forceRefresh) {

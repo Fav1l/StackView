@@ -164,6 +164,22 @@ private fun DualTrackContent(
     onOpenNovel: (String, String) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
+        // 栗子 banner 横滑（如有多张）
+        if (state.liziSwipers.isNotEmpty()) {
+            item {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.liziSwipers.size, key = { it }) { idx ->
+                        val (url, text) = state.liziSwipers[idx]
+                        Box(Modifier.width(280.dp).height(120.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFE9E5DF))) {
+                            AsyncImage(model = url, contentDescription = text, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                }
+            }
+        }
         item { SectionHeader("漫画 · 栗子", "热播日漫 / 精选国漫 / 精选韩漫 + 三大排行") }
         state.liziHome.forEach { sec ->
             item { SectionTitle(sec.title) }
@@ -178,7 +194,33 @@ private fun DualTrackContent(
                 }
             }
         }
-        item { SectionHeader("小说 · 就爱文学", state.novelRankTitle + "（点击右上刷新，榜单可切换）") }
+        item { SectionHeader("小说 · 就爱文学", "编辑推荐 / 热门 / 最新 + 榜单") }
+        // 编辑推荐横滑卡
+        if (state.jiuaiPicks.isNotEmpty()) {
+            item { SectionTitle("编辑推荐") }
+            item {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.jiuaiPicks, key = { "pick-" + it.itemId }) { item ->
+                        ComicCard(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                    }
+                }
+            }
+        }
+        // 热门小说网格
+        if (state.jiuaiHot.isNotEmpty()) {
+            item { SectionTitle("热门小说") }
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                    state.jiuaiHot.take(6).forEach { item ->
+                        NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+        }
         item { NovelRankChips(state.novelRankTitle) { vm.setNovelRank(it) } }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
