@@ -53,7 +53,14 @@ pub fn rank_page_cached(
         let html = String::from_utf8_lossy(&bytes).into_owned();
         let sec = parse_rank_html(&html, section.0);
         if sec.items.is_empty() {
-            return Err(format!("榜单解析为空：{url}"));
+            let dbg_dir = storage_root.join("cache");
+            let _ = std::fs::create_dir_all(&dbg_dir);
+            let dbg = dbg_dir.join("jiuai-debug.html");
+            let _ = std::fs::write(&dbg, html.as_bytes());
+            return Err(format!(
+                "榜单解析为空：{url} len={}（已存 {dbg:?}）",
+                html.len()
+            ));
         }
         Ok(sec)
     };
@@ -115,7 +122,9 @@ pub fn parse_rank_html(html: &str, section_title: &str) -> PlatformSection {
 
     // 行块 = class 含 rankpage_list 的行 div 起点（rankpage_list_box 与 rankpage_list2/3/5... 都含
     // rankpage_list 前缀，需精确匹配 class 边界）。行块起点定序后，每个行块窗口做全部列 grab。
-    let row_div = regex::Regex::new(r#"class="rankpage_list(?:\s|"|>)"#).unwrap();
+    // 行锚：li class="rankpage_list_box"（AVD/Windows 两版页面结构一致，每 li 一行）；
+    // 兼容行内 span 子元素（rankpage_list2/3/5/7/8）与 listbtn 等噪音。
+    let row_div = regex::Regex::new(r#"<li[^>]+class="rankpage_list_box""#).unwrap();
     let mut starts: Vec<usize> = Vec::new();
     for m in row_div.captures_iter(html) {
         starts.push(m.get(0).unwrap().start());
@@ -285,19 +294,13 @@ pub fn clean_content_html(html: &str) -> String {
 mod tests {
     use super::*;
 
-    const FIXTURE: &str = r#"<div class="rankpage_list_box">
-    <div class="rankpage_list"><div class="rankpage_list2">[玄幻小说]</div>
-    <div class="rankpage_list3"><a href="http://www.92xs.info/book/862.html" target="_blank">测试书一</a></div>
-    <div class="rankpage_list5">19089580</div>
-    <div class="rankpage_list7">作者甲</div>
-    <div class="rankpage_list8">2026-12-24</div></div>
-    <div class="rankpage_list"><div class="rankpage_list2">[都市小说]</div>
-    <div class="rankpage_list3"><a href="/book/28191.html" target="_blank">测试书二</a></div>
-    <div class="rankpage_list5">987654</div>
-    <div class="rankpage_list7">作者乙</div>
-    <div class="rankpage_list8">2026-12-20</div></div>
-    </div>"#;
-
+    // fixture 取自 AVD 实抓（li.rankpage_list_box 行结构，span 子列）。日期列为实测原始值。
+    const FIXTURE: &str = r#"<ul>
+    <li bookname="测试书一" bookid="862" class="rankpage_list_box"> <span class="rankpage_list1"><em class="rank_listnum rank_listnum1">1</em></span> <span class="rankpage_list2" >[玄幻小说]</span> <span class="rankpage_list3" title="测试书一"><a href="http://www.92xs.info/book/862.html" target="_blank">测试书一</a></span> <span class="rankpage_list4">连载中</span> <span class="rankpage_list5">19089580</span> <span class="rankpage_list7" title="作者甲">作者甲</span> <span class="rankpage_list8">2022-02-11</span>
+    <p> <a class="listbtn_vote" href="javascript:vote(862);" rel="nofollow" target="_blank">投票</a> </p>
+    </li>
+    <li bookname="测试书二" bookid="28191" class="rankpage_list_box"> <span class="rankpage_list2" >[都市小说]</span> <span class="rankpage_list3" title="测试书二"><a href="/book/28191.html" target="_blank">测试书二</a></span> <span class="rankpage_list5">987654</span> <span class="rankpage_list7">作者乙</span> <span class="rankpage_list8">2026-12-20</span></li>
+    </ul>"#;
     #[test]
     fn rows_parse_with_cover_rule_and_fields() {
         let sec = parse_rank_html(FIXTURE, "总排行榜");
@@ -311,7 +314,7 @@ mod tests {
         );
         assert_eq!(a.badge, "1909.0万字");
         assert!(a.extra.contains("玄幻小说") && a.extra.contains("作者甲"));
-        assert_eq!(a.updated_text, "2026-12-24");
+        assert_eq!(a.updated_text, "2022-02-11");
         let b = &sec.items[1];
         assert_eq!(
             b.cover_url,
@@ -375,6 +378,24 @@ mod tests {
         assert_eq!(jiuai_cover_url("abc"), "");
     }
 
+    #[test]
+    #[ignore] // 真实网络；手动运行：cargo test -p stackview-core jiuai_live -- --ignored --nocapture
+    fn jiuai_live_rank_page_cached() {
+        let tmp = std::env::temp_dir().join("jiuai-live-cache");
+        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::create_dir_all(&tmp);
+        let sec = crate::platforms::jiuai::RANK_SECTIONS[0];
+        let out = crate::platforms::jiuai::rank_page_cached(&tmp, sec, 1, false);
+        match &out {
+            Ok(v) => println!(
+                "LIVE OK sections items={}",
+                v.pointer("/section/items")
+                    .map(|x| x.as_array().map(|a| a.len()).unwrap_or(0))
+                    .unwrap_or(0)
+            ),
+            Err(e) => println!("LIVE ERR: {e}"),
+        }
+    }
     #[test]
     fn href_id_extraction_handles_relative_and_absolute() {
         assert_eq!(

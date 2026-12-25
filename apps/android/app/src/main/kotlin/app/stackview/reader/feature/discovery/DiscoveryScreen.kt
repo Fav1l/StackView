@@ -310,9 +310,8 @@ private fun NovelRow(item: DiscoveryItem, onClick: () -> Unit, modifier: Modifie
             Text(item.extra, color = Sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             Row {
-                if (item.badge.isNotEmpty()) { Text(item.badge, color = Sub, fontSize = 11.sp) }
+                // badge（字数）已在 extra 中出现，不重复渲染
                 if (item.updatedText.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
                     Text("更新 " + item.updatedText, color = Sub, fontSize = 11.sp)
                 }
             }

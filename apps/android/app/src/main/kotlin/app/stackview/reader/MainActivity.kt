@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
         // Warm Rust core + SQLite WAL on IO thread (no blocking main thread).
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { CoreBridge.init(applicationContext) }
+                .onFailure { android.util.Log.e("MainActivity", "core.init failed: undefined", it) }
+                .onSuccess { android.util.Log.i("MainActivity", "core.init ok from MainActivity") }
         }
         setContent {
             StackViewTheme { StackViewApp() }

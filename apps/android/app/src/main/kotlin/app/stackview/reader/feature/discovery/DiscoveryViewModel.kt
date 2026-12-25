@@ -60,6 +60,7 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                 if (s.liziHome.isEmpty() || forceRefresh) {
                     jobs += launch(Dispatchers.IO) {
                         val o = runCatching { repo.platformVerb("platform.lizi.home", JSONObject().put("refresh", forceRefresh)) }
+                            .onFailure { Log.e("Discovery", "lizi.home failed", it) }
                             .getOrNull()
                         if (o != null) applySections(o, isRank = false) else _state.update { it.copy(error = "栗子首页拉取失败") }
                     }
@@ -67,6 +68,7 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                 if (s.liziRank.isEmpty() || forceRefresh) {
                     jobs += launch(Dispatchers.IO) {
                         val o = runCatching { repo.platformVerb("platform.lizi.rank", JSONObject().put("refresh", forceRefresh)) }
+                            .onFailure { Log.e("Discovery", "lizi.rank failed", it) }
                             .getOrNull()
                         if (o != null) applySections(o, isRank = true) else Unit
                     }
@@ -75,7 +77,9 @@ class DiscoveryViewModel(private val repo: LibraryRepository) : ViewModel() {
                     jobs += launch(Dispatchers.IO) {
                         val idx = novelIndex(s.novelRankTitle)
                         val args = JSONObject().put("index", idx).put("page", 1).put("refresh", forceRefresh)
-                        val o = runCatching { repo.platformVerb("platform.jiuai.rank", args) }.getOrNull()
+                        val o = runCatching { repo.platformVerb("platform.jiuai.rank", args) }
+                            .onFailure { Log.e("Discovery", "jiuai.rank failed", it) }
+                            .getOrNull()
                         if (o != null) {
                             val sec = o.optJSONObject("section")
                             val items = sec?.optJSONArray("items")

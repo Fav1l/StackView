@@ -727,6 +727,13 @@ impl CoreEngine {
                 let value = self.with_storage(|st| Ok(st.get_setting(&key)?))?;
                 Ok(json!({ "value": value }))
             }
+            "platform.lizi.search" => {
+                let keyword = req_str(args, "q")?;
+                let page = args.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
+                let items =
+                    crate::platforms::lizi::search(&keyword, page).map_err(EngineError::Io)?;
+                Ok(json!({ "platform": "lizi", "items": items }))
+            }
             "platform.lizi.home" => {
                 let refresh = args
                     .get("refresh")
@@ -802,7 +809,8 @@ impl CoreEngine {
             }
             "platform.lizi.chapter" => {
                 let cid = req_str(args, "chapter_id")?;
-                let images = crate::platforms::lizi::chapter_images(&cid).map_err(EngineError::Io)?;
+                let images =
+                    crate::platforms::lizi::chapter_images(&cid).map_err(EngineError::Io)?;
                 Ok(json!({ "images": images }))
             }
             "platform.jiuai.toc" => {
@@ -812,8 +820,129 @@ impl CoreEngine {
             }
             "platform.jiuai.content" => {
                 let path = req_str(args, "chapter_path")?;
-                let text = crate::platforms::jiuai::novel_chapter_content(&path).map_err(EngineError::Io)?;
+                let text = crate::platforms::jiuai::novel_chapter_content(&path)
+                    .map_err(EngineError::Io)?;
                 Ok(json!({ "content": text }))
+            }
+            "online.cache_novel" => {
+                let platform = req_str(args, "platform")?;
+                let item_id = req_str(args, "item_id")?;
+                if platform != "jiuai" {
+                    return Err(EngineError::BadRequest("仅支持就爱文学直连".into()));
+                }
+                let chs = crate::platforms::jiuai::novel_toc(&item_id).map_err(EngineError::Io)?;
+                // 用户指令「记录要保存」+ 实测万古神帝 4418 章 → 首次只缓存前 20 章（秒级），
+                // 后续章节阅读时按需补齐（readNext 扩展，M2.4-e-3）。limit 可由 args 覆盖。
+                let limit = args
+                    .get("chapters_limit")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(20)
+                    .clamp(1, 200) as usize;
+                let mut data = Vec::new();
+                for ch in chs.iter().take(limit) {
+                    let text = crate::platforms::jiuai::novel_chapter_content(&ch.url_path)
+                        .map_err(EngineError::Io)?;
+                    data.push((ch.title.clone(), text));
+                }
+                if data.is_empty() {
+                    return Err(EngineError::Io("目录解析为空".into()));
+                }
+                let title = args
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("在线小说")
+                    .to_string();
+                let cover = args
+                    .get("cover_url")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let author_arg = args
+                    .get("author")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let book_id = self.with_storage(|st| {
+                    st.import_online_novel(&platform, &item_id, &title, &author_arg, &cover, &data)
+                        .map_err(EngineError::Storage)
+                })?;
+                Ok(
+                    json!({ "book_id": book_id, "chapters": data.len(), "total_chapters": chs.len() }),
+                )
+            }
+            "online.cache_comic_chapter" => {
+                let platform = req_str(args, "platform")?;
+                let item_id = req_str(args, "item_id")?;
+                if platform != "lizi" {
+                    return Err(EngineError::BadRequest("仅支持栗子直连".into()));
+                }
+                let want_index = args.get("chapter_index").and_then(Value::as_i64);
+                let d = crate::platforms::lizi::detail(&item_id).map_err(EngineError::Io)?;
+                if d.chapters.is_empty() {
+                    return Err(EngineError::Io("章节列表为空".into()));
+                }
+                let idx = match want_index {
+                    Some(i) => i.max(0) as usize,
+                    None => 0,
+                };
+                if idx >= d.chapters.len() {
+                    return Err(EngineError::Io("章节越界".into()));
+                }
+                let ch = &d.chapters[idx];
+                let images =
+                    crate::platforms::lizi::chapter_images(&ch.id).map_err(EngineError::Io)?;
+                // 下载页图到 cache/online/lizi/{item}/{chapter_id}/
+                let root = self.storage_root.clone();
+                let dir = root
+                    .join("cache")
+                    .join("online")
+                    .join("lizi")
+                    .join(&item_id)
+                    .join(&ch.id);
+                std::fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
+                let mut files = Vec::new();
+                for (n, url) in images.iter().enumerate() {
+                    let ext = url.rsplit('.').next().unwrap_or("jpg");
+                    let file = dir.join(format!("{:03}.{}", n + 1, ext));
+                    if !file.exists() {
+                        let bytes = crate::platforms::cache::http_get_doh(
+                            url,
+                            crate::platforms::lizi::IMG_UA,
+                            Some(crate::platforms::lizi::IMAGE_REFERER),
+                        )
+                        .map_err(EngineError::Io)?;
+                        std::fs::write(&file, &bytes)
+                            .map_err(|e| EngineError::Io(e.to_string()))?;
+                    }
+                    files.push(file.to_string_lossy().into_owned());
+                }
+                let cover = args
+                    .get("cover_url")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let title = args
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("在线漫画")
+                    .to_string();
+                let book_id = self.with_storage(|st| {
+                    st.import_online_comic_chapter(
+                        &platform,
+                        &item_id,
+                        &title,
+                        &cover,
+                        &dir.to_string_lossy(),
+                        idx as i64,
+                        &ch.name,
+                        &files,
+                        d.chapters.len() as i64,
+                    )
+                    .map_err(EngineError::Storage)
+                })?;
+                Ok(
+                    json!({ "book_id": book_id, "chapter_index": idx, "chapter_count": d.chapters.len(), "pages": files.len() }),
+                )
             }
             "online.record_open" => {
                 let online_id = req_str(args, "online_id")?;

@@ -17,12 +17,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.core.model.ShelfKind
 import app.stackview.reader.data.LibraryRepository
@@ -39,10 +42,34 @@ data class OpenReaderTarget(val bookId: String, val kind: ShelfKind)
 class AppNavigationViewModel : ViewModel() {
     var openBook by mutableStateOf<OpenReaderTarget?>(null)
         private set
+    /** M2.4-e：在线书缓存中（platform/item/title）；完成后 openBook。 */
+    var onlineCaching by mutableStateOf<OnlineCacheTarget?>(null)
+        private set
 
+    data class OnlineCacheTarget(val platform: String, val itemId: String, val title: String, val coverUrl: String)
+
+    fun openOnline(target: OnlineCacheTarget, repo: LibraryRepository, onBookId: (String) -> Unit) {
+        onlineCaching = target
+        viewModelScope.launch {
+            val verb = if (target.platform == "jiuai") "online.cache_novel" else "online.cache_comic_chapter"
+            val args = org.json.JSONObject()
+                .put("platform", target.platform)
+                .put("item_id", target.itemId)
+                .put("title", target.title)
+                .put("cover_url", target.coverUrl)
+            val r = runCatching { repo.platformVerb(verb, args) }.getOrNull()
+            onlineCaching = null
+            val bookId = r?.optString("book_id")
+            if (!bookId.isNullOrEmpty()) {
+                open(OpenReaderTarget(bookId, if (target.platform == "jiuai") ShelfKind.TEXT else ShelfKind.IMAGE))
+                onBookId(bookId)
+            }
+        }
+    }
     fun open(target: OpenReaderTarget) { openBook = target }
     fun close() { openBook = null }
 }
+
 
 /**
  * Formal app shell (M2): shelf <-> novel reader / comic reader backed by Rust DB.
@@ -63,16 +90,39 @@ fun StackViewApp() {
 
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
-    var onlineReadNotice by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // M2.4-e：在线书缓存中遮罩（下载章节内容/页图）
+        val caching = nav.onlineCaching
+        if (caching != null) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x88000000)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator(color = androidx.compose.ui.graphics.Color(0xFFC84B2C))
+                    Spacer(Modifier.height(12.dp))
+                    Text("正在缓存《" + caching.title + "》…", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
+                }
+            }
+        }
         Box(modifier = Modifier.weight(1f)) {
         if (open == null) {
             when (shellTab) {
                 0 -> app.stackview.reader.feature.discovery.DiscoveryScreen(
                     repo = repo,
-                    onOpenNovel = { _, _ -> onlineReadNotice = true },
-                    onOpenComic = { _, _ -> onlineReadNotice = true },
+                    onOpenNovel = { itemId, title ->
+                        nav.openOnline(
+                            AppNavigationViewModel.OnlineCacheTarget("jiuai", itemId, title, ""),
+                            repo,
+                        ) { }
+                    },
+                    onOpenComic = { itemId, title ->
+                        nav.openOnline(
+                            AppNavigationViewModel.OnlineCacheTarget("lizi", itemId, title, ""),
+                            repo,
+                        ) { }
+                    },
                 )
                 2 -> app.stackview.reader.feature.sources.SourceScreen()
                 3 -> app.stackview.reader.feature.settings.MyScreen(repo)

@@ -60,7 +60,40 @@ pub fn pace() {
 }
 
 /// One HTTP GET with no-env-proxy agent and fixed timeouts. Returns body bytes.
+/// 预解析 URL host 的 DNS；空结果直接 Err（拦截 ureq 0-IP panic，AVD 实测触发）。
+fn precheck_dns(url: &str) -> Result<(), String> {
+    use std::net::ToSocketAddrs;
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .ok_or_else(|| format!("非 http(s) URL: {url}"))?;
+    let host_part = match rest.find('/') {
+        Some(i) => &rest[..i],
+        None => rest,
+    };
+    let host = host_part.split(':').next().unwrap_or(host_part);
+    let port: u16 = host_part
+        .rsplit(':')
+        .next()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(80);
+    match (host, port).to_socket_addrs() {
+        Ok(iter) => {
+            let n = iter.count();
+            if n == 0 {
+                Err(format!("DNS 解析 0 个地址：{host}"))
+            } else {
+                Ok(())
+            }
+        }
+        Err(e) => Err(format!("DNS 解析失败：{host} -> {e}")),
+    }
+}
+
 pub fn http_get(url: &str, ua: &str, referer: Option<&str>) -> Result<Vec<u8>, String> {
+    // ureq 在 DNS 解析出 0 个 IP 时会 panic（stream.rs connect 循环）——预解析拦截：
+    // 解析失败/空结果直接 Err，不让请求进入 ureq。（AVD/部分网络环境实测触发。）
+    precheck_dns(url)?;
     pace();
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(CONNECT_TIMEOUT)

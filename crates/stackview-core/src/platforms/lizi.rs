@@ -201,6 +201,67 @@ fn parse_comic_list(arr: &Value) -> Vec<PlatformItem> {
     out
 }
 
+/// Banner（home_swiper_list）：pic 路径直拼图源（swiper 用 media 域实测通）。
+pub fn parse_swipers(v: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(arr) = v
+        .pointer("/data/home_swiper_list")
+        .and_then(Value::as_array)
+    {
+        for it in arr {
+            let pic = it.get("pic").and_then(Value::as_str).unwrap_or_default();
+            if pic.is_empty() {
+                continue;
+            }
+            let stripped = super::lizi_strip_prefix(pic);
+            let url = if stripped.starts_with("http") {
+                stripped.clone()
+            } else if stripped.starts_with('/') && pic.contains("$jp$") {
+                format!("{PIC_HOST}{stripped}")
+            } else {
+                lizi_cover_url(pic)
+            };
+            let text = it
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            out.push((url, text));
+        }
+    }
+    out
+}
+
+/// 关键词搜索（search/full?q=&page=）。
+pub fn search(keyword: &str, page: u32) -> Result<Vec<PlatformItem>, String> {
+    let q = urlencoding_encode(keyword);
+    let v = signed_api(
+        "/app/api/search/full",
+        Some(&format!("?q={q}&page={}", page.saturating_sub(1))),
+    )?;
+    parse_search(&v)
+}
+
+/// 简易 percent-encode（路径/查询安全字符集）。
+fn urlencoding_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Pure parser for search_full。
+pub fn parse_search(v: &Value) -> Result<Vec<PlatformItem>, String> {
+    check_code(v)?;
+    let items = v.pointer("/data/search_full").unwrap_or(&Value::Null);
+    Ok(parse_comic_list(items))
+}
 /// Pure parser (unit-testable without network).
 pub fn parse_home(v: &Value) -> Result<Vec<PlatformSection>, String> {
     check_code(v)?;

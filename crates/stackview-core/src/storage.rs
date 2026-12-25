@@ -747,6 +747,140 @@ impl Storage {
         Ok(rows)
     }
 
+    /// M2.4-e：在线书落库（复用本地阅读器）。幂等键 = source_path（platform:itemId）。
+    /// 小说：写 books(kind=text) + chapters(content_text)。返回 book_id。
+    #[allow(clippy::too_many_arguments)]
+    pub fn import_online_novel(
+        &self,
+        platform: &str,
+        platform_item_id: &str,
+        title: &str,
+        author: &str,
+        cover_url: &str,
+        chapters_data: &[(String, String)], // (title, content)
+    ) -> Result<String, StorageError> {
+        let source_path = format!("{platform}:{platform_item_id}");
+        let now = now_ms();
+        // 幂等：已存在直接返回旧 id
+        let existing: Option<String> = self
+            .user
+            .query_row(
+                "SELECT id FROM books WHERE source_path = ?1",
+                params![source_path],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let book_id = match existing {
+            Some(id) => {
+                self.user.execute(
+                    "UPDATE books SET title=?1, updated_at_ms=?2 WHERE id=?3",
+                    params![title, now, id],
+                )?;
+                id
+            }
+            None => {
+                let id = format!("online-{platform}-{platform_item_id}");
+                self.user.execute(
+                    "INSERT INTO books (id, kind, title, author, source_path, chapter_count, created_at_ms, updated_at_ms)
+                     VALUES (?1, 'text', ?2, ?3, ?4, ?5, ?6, ?6)",
+                    params![id, title, if author.is_empty() { None } else { Some(author.to_string()) }, source_path, chapters_data.len() as i64, now],
+                )?;
+                id
+            }
+        };
+        // 章节全量替换（重入刷新正文）
+        self.user
+            .execute("DELETE FROM chapters WHERE book_id = ?1", params![book_id])?;
+        for (idx, (ch_title, content)) in chapters_data.iter().enumerate() {
+            self.user.execute(
+                "INSERT INTO chapters (book_id, chapter_index, title, char_count, content_text, page_count, pages_json)
+                 VALUES (?1,?2,?3,?4,?5,0,'[]')",
+                params![book_id, idx as i64, ch_title, content.chars().count() as i64, content],
+            )?;
+        }
+        self.user.execute(
+            "UPDATE books SET chapter_count=?1, char_count_total=(SELECT COALESCE(SUM(char_count),0) FROM chapters WHERE book_id=?2), updated_at_ms=?3 WHERE id=?2",
+            params![chapters_data.len() as i64, book_id, now],
+        )?;
+        // 记历史
+        self.record_online_open(
+            &format!("{platform}:{platform_item_id}"),
+            "text",
+            platform,
+            platform_item_id,
+            title,
+            cover_url,
+            &serde_json::json!({ "book_id": book_id }),
+        )?;
+        Ok(book_id)
+    }
+
+    /// 漫画：登记在线书 + 追加/替换一个章节的本地页文件列表（页图已下载到 asset_dir）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn import_online_comic_chapter(
+        &self,
+        platform: &str,
+        platform_item_id: &str,
+        title: &str,
+        cover_url: &str,
+        asset_dir: &str,
+        chapter_index: i64,
+        chapter_title: &str,
+        page_files: &[String],
+        _total_chapters: i64,
+    ) -> Result<String, StorageError> {
+        let source_path = format!("{platform}:{platform_item_id}");
+        let now = now_ms();
+        let existing: Option<String> = self
+            .user
+            .query_row(
+                "SELECT id FROM books WHERE source_path = ?1",
+                params![source_path],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let book_id = match existing {
+            Some(id) => id,
+            None => {
+                let id = format!("online-{platform}-{platform_item_id}");
+                self.user.execute(
+                    "INSERT INTO books (id, kind, title, source_path, asset_dir, chapter_count, created_at_ms, updated_at_ms)
+                     VALUES (?1, 'image', ?2, ?3, ?4, 0, ?5, ?5)",
+                    params![id, title, source_path, asset_dir, now],
+                )?;
+                id
+            }
+        };
+        let pages_json = serde_json::to_string(page_files)?;
+        let page_count = page_files.len() as i64;
+        self.user.execute(
+            "INSERT INTO chapters (book_id, chapter_index, title, char_count, content_text, page_count, pages_json)
+             VALUES (?1,?2,?3,0,'',?4,?5)
+             ON CONFLICT(book_id, chapter_index) DO UPDATE SET title=excluded.title, page_count=excluded.page_count, pages_json=excluded.pages_json",
+            params![book_id, chapter_index, chapter_title, page_count, pages_json],
+        )?;
+        let n: i64 = self.user.query_row(
+            "SELECT COUNT(*) FROM chapters WHERE book_id = ?1",
+            params![book_id],
+            |r| r.get(0),
+        )?;
+        self.user.execute(
+            "UPDATE books SET chapter_count=?1, updated_at_ms=?2 WHERE id=?3",
+            params![n, now, book_id],
+        )?;
+        self.record_online_open(
+            &format!("{platform}:{platform_item_id}"),
+            "image",
+            platform,
+            platform_item_id,
+            title,
+            cover_url,
+            &serde_json::json!({ "book_id": book_id, "chapter_index": chapter_index }),
+        )?;
+        Ok(book_id)
+    }
     pub fn clear_history(&self) -> Result<i64, StorageError> {
         let n = self.user.execute("DELETE FROM reading_history", [])?;
         Ok(n as i64)
