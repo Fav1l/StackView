@@ -163,6 +163,28 @@ class LibraryRepository(context: Context) {
         Unit
     }
 
+
+    // ---------------- Per-book style override (M2.3, kernel book_style verbs) ----------------
+
+    /** Book-level style override; null when the book uses the global default. */
+    suspend fun getBookStyleJson(bookId: String): String? = withContext(Dispatchers.IO) {
+        val data = bridge("book_style.get", JSONObject().put("book_id", bookId))
+        if (data.isNull("style") || data.optJSONObject("style") == null) null
+        else data.getJSONObject("style").toString()
+    }
+
+    suspend fun saveBookStyleJson(bookId: String, styleJson: String) = withContext(Dispatchers.IO) {
+        bridge(
+            "book_style.set",
+            JSONObject().put("book_id", bookId).put("style", JSONObject(styleJson)),
+        )
+        Unit
+    }
+
+    suspend fun clearBookStyle(bookId: String) = withContext(Dispatchers.IO) {
+        bridge("book_style.clear", JSONObject().put("book_id", bookId))
+        Unit
+    }
     // ---------------- Local imports (streaming, user originals untouched) ----------------
 
     suspend fun importTxtUri(uri: Uri): ShelfBook = withContext(Dispatchers.IO) {

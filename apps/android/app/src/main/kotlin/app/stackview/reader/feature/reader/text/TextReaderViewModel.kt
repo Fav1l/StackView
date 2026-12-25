@@ -64,7 +64,10 @@ class TextReaderViewModel(
                 val book = repo.getBook(bookId) ?: throw IllegalStateException("书籍不在书架中（可能已被移除）")
                 val chapters = repo.listChapters(bookId)
                 if (chapters.isEmpty()) throw IllegalStateException("本书没有可读章节")
-                val style = bookStyleFromJson(repo.getSettingString(STYLE_KEY))
+                // M2.3: book-level override wins; global default is the fallback.
+                val style = bookStyleFromJson(
+                    repo.getBookStyleJson(bookId) ?: repo.getSettingString(STYLE_KEY),
+                )
                 val ecRaw = repo.getSettingString(EYE_CARE_KEY)
                 val eyeCare = if (ecRaw != null) parseEyeCare(ecRaw) else EyeCareSettings()
 
@@ -183,7 +186,10 @@ class TextReaderViewModel(
         styleSaveJob?.cancel()
         styleSaveJob = viewModelScope.launch {
             delay(200)
+            // M2.3: style changes while reading update BOTH the global default and
+            // this book's override row (reopening restores exactly what was tuned).
             runCatching { repo.setSettingString(STYLE_KEY, style.toJsonString()) }
+            runCatching { repo.saveBookStyleJson(bookId, style.toJsonString()) }
         }
     }
 
