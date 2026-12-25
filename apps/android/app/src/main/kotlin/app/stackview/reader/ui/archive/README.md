@@ -7,4 +7,4 @@
 - `PageCurlBezier.kt` — 贝塞尔卷页（历史候选）
 
 包名已从 `ui.prototype` 改为 `ui.archive` 以退出主源码路径；这些文件不参与任何 UI 路径，
-仅作为设计溯源留档。许可见 [docs/licenses/](../../../../../../docs/licenses/)。
+仅作为设计溯源留档。许可见 [docs/licenses/](../../../../../../../../docs/licenses/)。
