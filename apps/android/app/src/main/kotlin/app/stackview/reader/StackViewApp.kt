@@ -45,6 +45,11 @@ class AppNavigationViewModel : ViewModel() {
     /** M2.4-e：在线书缓存中（platform/item/title）；完成后 openBook。 */
     var onlineCaching by mutableStateOf<OnlineCacheTarget?>(null)
         private set
+    /** 在线阅读器打开状态。 */
+    var openOnlineNovel by mutableStateOf<OnlineCacheTarget?>(null)
+        private set
+    var openOnlineComic by mutableStateOf<OnlineCacheTarget?>(null)
+        private set
 
     data class OnlineCacheTarget(val platform: String, val itemId: String, val title: String, val coverUrl: String)
 
@@ -67,6 +72,10 @@ class AppNavigationViewModel : ViewModel() {
         }
     }
     fun open(target: OpenReaderTarget) { openBook = target }
+    fun openOnlineNovel(target: OnlineCacheTarget) { openOnlineNovel = target }
+    fun closeOnlineNovel() { openOnlineNovel = null }
+    fun openOnlineComic(target: OnlineCacheTarget) { openOnlineComic = target }
+    fun closeOnlineComic() { openOnlineComic = null }
     fun close() { openBook = null }
 }
 
@@ -93,6 +102,30 @@ fun StackViewApp() {
     var showSources by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // M2.4-e3：在线小说阅读器（直接覆盖，onBack 回首页）
+        val onlineNovel = nav.openOnlineNovel
+        if (onlineNovel != null) {
+            app.stackview.reader.feature.discovery.OnlineNovelReaderScreen(
+                repo = repo,
+                platform = onlineNovel.platform,
+                platformItemId = onlineNovel.itemId,
+                bookTitle = onlineNovel.title,
+                coverUrl = onlineNovel.coverUrl,
+                onBack = {
+                    nav.closeOnlineNovel()
+                    libraryVm.refresh()
+                },
+            )
+            return
+        }
+        val onlineComic = nav.openOnlineComic
+        if (onlineComic != null) {
+            // OnlineComicReaderScreen 下轮实现
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF20201E)), contentAlignment = Alignment.Center) {
+                Text("在线漫画阅读器即将上线", color = androidx.compose.ui.graphics.Color(0xFFE0DCD6), fontSize = 14.sp)
+            }
+            return
+        }
         // M2.4-e：在线书缓存中遮罩（下载章节内容/页图）
         val caching = nav.onlineCaching
         if (caching != null) {
@@ -113,16 +146,10 @@ fun StackViewApp() {
                 0 -> app.stackview.reader.feature.discovery.DiscoveryScreen(
                     repo = repo,
                     onOpenNovel = { itemId, title ->
-                        nav.openOnline(
-                            AppNavigationViewModel.OnlineCacheTarget("jiuai", itemId, title, ""),
-                            repo,
-                        ) { }
+                        nav.openOnlineNovel(AppNavigationViewModel.OnlineCacheTarget("jiuai", itemId, title, ""))
                     },
                     onOpenComic = { itemId, title ->
-                        nav.openOnline(
-                            AppNavigationViewModel.OnlineCacheTarget("lizi", itemId, title, ""),
-                            repo,
-                        ) { }
+                        nav.openOnlineComic(AppNavigationViewModel.OnlineCacheTarget("lizi", itemId, title, ""))
                     },
                 )
                 2 -> app.stackview.reader.feature.settings.MyScreen(
