@@ -79,12 +79,12 @@
 - **漫画 50%**：Windows WIC 解码 + D2D `ID2D1Bitmap` 漫画阅读器（页漫键盘/滚轮/Ctrl+0 适合宽度 + 条漫连续滚动），页进度持久化。
 > **技术栈已定案**：[ADR-0005](adr/0005-windows-desktop-stack-audit.md) —— Windows 继续 Win32 纯 Rust 自绘，不重开；WinUI 3 本机自包含零交互 6 秒内崩（C#/C++ 同偏移），WPF 空闲 162MB 且无 trim/AOT。
 
-- **Gate 0 原欠账清账**（2026-12-25 实测更新，证据目录 `E:/tools/scratch/m22-gate-final2/`、`m22-uia-restore-run5/`、`m22-win-selftest15/`）：
+- **Gate 0 原欠账清账**（2026-12-25 实测更新，证据目录 `E:/tools/scratch/m22-gate-final2/`、`m22-uia-restore-run5/`、`m22-win-selftest15/`、`w0-2-strip/`；归档副本在 `docs/audit/2026-12-25-stack/evidence/`）：
   - [x] **IME / 键盘**：进程内 `--self-test` **21/21**（文楷自定义 DirectWrite 集合、GDI 注册、`ImmGetContext`、组合窗/候选窗位置、候选窗跟随光标、中/日文 `WM_CHAR`、退格、选区替换、Tab 遍历、空格激活、Ctrl+K、前台不被抢）。**未过**：Narrator/NVDA 真实朗读（外部 UIA 空树，见下）。
-  - [x] **139 页长话 + 5 张长条图**：`--bench` 最终 run `gate_checks` **全项 true**（硬件/软件渲染双模式）——小说 642 页翻 145 页渲染 p95 **5.42ms / 6.55ms**（100% ≤16.7ms）；150 页 CBZ 帧间隔 p95 **16.20ms / 15.41ms**（100% ≤16.7ms）；12000–20000px 长图 **5/5**、0 解码失败；位图缓存峰值 **63.78MiB**（≤64MiB）；最大位图 960×2048（无整图入显存）。**未过**：条漫长图切片在屏幕上仍显示占位底色（trace `hits=2 misses=0 pending=0` 却无像素）→ W0-2。
+  - [x] **139 页长话 + 5 张长条图**：`--bench` 最终 run `gate_checks` **全项 true**（硬件/软件渲染双模式）——小说 642 页翻 145 页渲染 p95 **5.42ms / 6.55ms**（100% ≤16.7ms）；150 页 CBZ 帧间隔 p95 **16.20ms / 15.41ms**（100% ≤16.7ms）；12000–20000px 长图 **5/5**、0 解码失败；位图缓存峰值 **63.78MiB**（≤64MiB）；最大位图 960×2048（无整图入显存）。**W0-2 已过（2026-12-25）**：条漫长图切片空白的根因是可见窗口计算把屏幕坐标 `sy` 与 `scroll_y` 混算（`(scroll_y - sy)` 双重计入滚动量），全部选中窗口落在屏幕外；改为 `vis_top = scroll_y - top` 后命中正常，并增加「屏幕外窗口不绘制、不计 hit」的守卫。验收脚本 `tools/verify_win_strip_pixels.py` **同时**断言 trace（hits=3 / misses=0 / vis_top=1404）与像素（标尺红刻度 1.22% / 纸面色 98.58% / 占位色 0.00%）。
   - [ ] **内存 ≤80MB**：空闲 WS 硬件 **63.3MB** / 软件 **47.1MB** 达标，但**峰值 WS 98.66MB / Private 215.12MB 未达标**（`budget_80mb_ws_met_at_peak=false`）→ W0-3。
   - [ ] **UIA 无障碍**：外部 `UIAutomationClient` 根空、Descendants=0；全仓 0 行 `WM_GETOBJECT`/`IRawElementProvider`；对照实验显示本机连标准 Win32 EDIT/BUTTON 也被识别为 Pane（环境侧另有缺陷）→ W0-1。
-- **Gate W0（M2.2 阻断门槛，来自 ADR-0005）**：W0-1 UIA provider + raw IUIAutomation 基线脚本；W0-2 条漫切片像素断言修复；W0-3 峰值内存 ≤80MB。任一项未过不得进入 M2.3。
+- **Gate W0（M2.2 阻断门槛，来自 ADR-0005）**：W0-1 UIA provider + raw IUIAutomation 基线脚本；**W0-2 条漫切片像素断言（已过，`tools/verify_win_strip_pixels.py`）**；W0-3 峰值内存 ≤80MB。任一项未过不得进入 M2.3。
 - **M2.2 Gate**：Windows 小说与漫画均杀进程回原位（**已过 3/3**：`char_offset=1011` / `page_index=5` / `page_ratio=0.78982` 且 `mode=strip`）；Windows Release 构建通过（**19.4MB 单文件**；分发定为安装版 + 便携版，单 exe 非硬指标）；**Gate W0 三项全过**。
 
 ### M2.3 · 壳层 P0 成型与原型脚手架彻底退役（各 50%）

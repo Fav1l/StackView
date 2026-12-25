@@ -37,6 +37,9 @@ cargo test -p stackview-windows --offline
 
 ## 运行时冒烟（不进 GitHub 托管 runner，必须本地或自托管跑并把产物归档）
 
+> **本机 Python 注意**：PATH 里的 `python` 是 JoyClaw 内置精简版，**缺 `_ctypes`**，所有 Win32 冒烟脚本都会在 `import ctypes` 处失败。必须用完整解释器：
+> `C:\Users\LP-WIN-NXUNE\AppData\Local\Programs\Python\Python312\python.exe`（已实测 3.12.10 带 ctypes）。
+
 托管 runner 没有交互桌面、也没有 MuMu，因此下列脚本**不**放进 `ci-gate`，但每次涉及窗口/列表/翻页的改动必须跑并把 JSON/截图路径写进 PR：
 
 | 平台 | 脚本 | 断言 |
@@ -45,8 +48,9 @@ cargo test -p stackview-windows --offline
 | Windows | `StackView.exe --self-test <json>` | 21 项 IME/字体/Tab/前台不被抢 |
 | Windows | `python tools/verify_win_restore.py` | 强杀（TerminateProcess）后 `char_offset` / `page_index` / `page_ratio`+`mode` 三模式原位恢复 |
 | Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤64MiB、帧时间 p95 |
+| Windows | `python tools/verify_win_strip_pixels.py` | 条漫切片 trace（hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度、纸面色占比、占位色不占优）**同时**成立；异常路径 fail-closed（缺任一必需检查即失败） |
 
-当前基线（2026-12-25）：Android 冒烟 12/12 通过；Windows 自测 21/21、强杀恢复 3/3、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
+当前基线（2026-12-25）：Android 冒烟 12/12 通过；Windows 自测 21/21、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
 
 ## 文档与流程门禁（同一 `ci-gate` 内）
 

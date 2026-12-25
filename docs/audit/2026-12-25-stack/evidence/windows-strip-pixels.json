@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "exe": "E:\\MangaStack\\target\\release\\StackView.exe",
+  "checks": {
+    "trace_hits": true,
+    "trace_no_misses": true,
+    "trace_vis_top_non_negative": true,
+    "print_window_ok": true,
+    "band_has_ruler_ticks": true,
+    "band_has_paper_tones": true,
+    "placeholder_not_dominant": true,
+    "no_window_decode_failure": true,
+    "process_alive": true
+  },
+  "details": {
+    "book_id": "image-634fe374aa5322ff",
+    "import_ms": 0,
+    "hwnd": 2428504,
+    "strip_draw_dbg": {
+      "bounds_cnt": 3,
+      "cache_mb": 59.725341796875,
+      "dpi": 144.0,
+      "event": "strip_draw_dbg",
+      "hits": 3,
+      "misses": 0,
+      "n": 3,
+      "pages": 1,
+      "pages_by_ch": 1,
+      "pending_imgs": 0,
+      "scroll_y": 1404.0,
+      "strip_w": 900.0,
+      "t_ms": 1798174167628,
+      "tall_pages": 1,
+      "target_w": 1350,
+      "vis_top": 1404.0,
+      "w_dip": 1100.0,
+      "win_dip": 2304.0
+    },
+    "shot": {
+      "w": 1672,
+      "h": 1406,
+      "print_window": true,
+      "rows": 1406,
+      "raw": "E:\\tools\\scratch\\w0-2-strip\\strip-window.bgra"
+    },
+    "band_stats": {
+      "sampled": 165155,
+      "distinct_colours": 4,
+      "placeholder_ratio": 0.0,
+      "tick_ratio": 0.0122,
+      "light_ratio": 0.9858,
+      "band": [
+        501,
+        210,
+        1170,
+        1195
+      ]
+    },
+    "window_decode_failures": []
+  }
+}

@@ -2517,6 +2517,11 @@ impl App {
                                     if wy + wh < area.1 || wy > area.1 + area.3 {
                                         continue;
                                     }
+                                    // Off-screen windows must never be drawn or counted as hits: a "hit" that
+                                    // painted outside the viewport was exactly what hid the blank strip.
+                                    if wy + wh <= 0.0 || wy >= h {
+                                        continue;
+                                    }
                                     let key = reader_comic::window_key(&path, wi, target_w);
                                     if let Some(entry) = cache.get(&key) {
                                         draw_slice_bitmap(
@@ -2718,6 +2723,8 @@ impl App {
                     let mut dbg_tall_slices = 0usize;
                     let mut dbg_hits = 0usize;
                     let mut dbg_misses = 0usize;
+                    let mut vis_top_dbg = 0.0f32;
+                    let mut win_dip_dbg = 0.0f32;
                     for (i, it) in items.iter().enumerate() {
                         let top = tops[i];
                         let sh_item = heights[i];
@@ -2813,17 +2820,19 @@ impl App {
                                     let page_scale = strip_w / sw.max(1) as f32;
                                     let win_src_h = 2048u32;
                                     let num_win = sh_px.div_ceil(win_src_h);
-                                    let first_visible = (((cr.scroll_y - sy).max(0.0)
-                                        / (win_src_h as f32 * page_scale))
-                                        .floor()
-                                        as u32)
-                                        .min(num_win - 1);
-                                    let last_visible = (((cr.scroll_y + h - sy).max(0.0)
-                                        / (win_src_h as f32 * page_scale))
-                                        .ceil()
-                                        as u32
-                                        + 1)
-                                    .min(num_win);
+                                    // ROOT CAUSE FIX (Gate W0-2): sy is SCREEN space (top - scroll_y), so the
+                                    // visible offset inside this page is (scroll_y - top), never (scroll_y - sy).
+                                    // The old expression double-counted scroll_y and pushed every chosen window
+                                    // far below the viewport: trace showed hits>0 / misses=0 and still blank.
+                                    let win_dip = win_src_h as f32 * page_scale;
+                                    let vis_top = (cr.scroll_y - top).max(0.0);
+                                    let vis_bot = (cr.scroll_y + h - top).max(0.0);
+                                    vis_top_dbg = vis_top;
+                                    win_dip_dbg = win_dip;
+                                    let first_visible = ((vis_top / win_dip).floor() as u32)
+                                        .min(num_win.saturating_sub(1));
+                                    let last_visible =
+                                        ((vis_bot / win_dip).ceil() as u32 + 1).min(num_win);
                                     let w_start = first_visible.saturating_sub(1);
                                     let w_end = (last_visible + 1).min(num_win);
                                     for wi in w_start..w_end {
@@ -2889,11 +2898,11 @@ impl App {
                         static STRIP_DBG_N: std::sync::atomic::AtomicUsize =
                             std::sync::atomic::AtomicUsize::new(0);
                         let sn = STRIP_DBG_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if sn.is_multiple_of(15) {
+                        if sn < 5 || sn.is_multiple_of(15) {
                             trace_json(
                                 &self.opts.trace,
                                 "strip_draw_dbg",
-                                serde_json::json!({ "n": sn, "scroll_y": cr.scroll_y, "w_dip": w, "dpi": dpi, "strip_w": strip_w, "target_w": target_w, "pages": dbg_pages, "tall_pages": dbg_tall_slices, "hits": dbg_hits, "misses": dbg_misses, "pending_imgs": self.pending_images.len(), "cache_mb": self.cache.total_mb(), "bounds_cnt": cr.bounds.len(), "pages_by_ch": cr.pages_by_ch.len() }),
+                                serde_json::json!({ "n": sn, "scroll_y": cr.scroll_y, "w_dip": w, "dpi": dpi, "strip_w": strip_w, "target_w": target_w, "pages": dbg_pages, "tall_pages": dbg_tall_slices, "hits": dbg_hits, "misses": dbg_misses, "vis_top": vis_top_dbg, "win_dip": win_dip_dbg, "pending_imgs": self.pending_images.len(), "cache_mb": self.cache.total_mb(), "bounds_cnt": cr.bounds.len(), "pages_by_ch": cr.pages_by_ch.len() }),
                             );
                         }
                     }

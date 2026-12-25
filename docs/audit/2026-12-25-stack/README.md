@@ -27,6 +27,7 @@
 | `evidence/windows-self-test.json` | Windows 进程内 21 项自测结果 |
 | `evidence/windows-kill-restore.json` | Windows 强杀（TerminateProcess）原位恢复三模式结果 |
 | `evidence/android-smoke.json` | Android 运行时冒烟 12 项结果（含 16KB 对齐） |
+| `evidence/windows-strip-pixels.json` | Gate W0-2 条漫切片双证据（trace + 像素断言，修复后 9/9 通过） |
 
 ## 3. 决定性证据（一句话版）
 
@@ -42,6 +43,7 @@
 | WinUI 3 同 build 已知缺陷 | 非打包 + 自包含在 Win11 build 26300 zh-CN 下 CJK IME 候选窗不显示（microsoft-ui-xaml #12554，open） | 反方报告 |
 | WPF（.NET 8 最小窗口） | UIA 完全可用（`ValuePattern` / `InvokePattern` 全通过），空闲 WS **162.24MB** / Private 120.03MB | 本机实测 |
 | 现行外部 UIA | 根空、Descendants=0；全仓 0 行 `WM_GETOBJECT` / `IRawElementProvider` | grep + `tools/verify_win_uia.ps1` |
+| 条漫切片（W0-2 修复后） | trace hits=3 / misses=0 / vis_top=1404；像素标尺红刻度 1.22% / 纸面色 98.58% / 占位色 0.00% | `tools/verify_win_strip_pixels.py` + `evidence/windows-strip-pixels.json` |
 
 ### 3.2 Android
 
