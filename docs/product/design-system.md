@@ -19,7 +19,7 @@
 > 版本：v1.0 · 2026-12-24 · 状态：M1 实现依据（评审稿）
 > 负责人：design-system-architect（task-6）
 > 上游依据：[体验宪章](experience-charter.md) · [品牌方向决定](brand-direction.md) · [品牌第二轮探索](../research/brand-explorations.md) · [多源适配契约](../research/source-contract.md) · [路线图](../roadmap.md)
-> 视觉锚点：M0 的纸 `#F4F0E7`、墨 `#191C19`、朱 `#D95C36` 与第二轮 D「破格」/ E「页签」（[Windows 壳](../../apps/windows/src/paint.rs)、[Android 主题](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/theme/Theme.kt)）。
+> 视觉锚点：M0 的纸 `#F4F0E7`、墨 `#191C19`、朱 `#D95C36` 与第二轮 D「破格」/ E「页签」（`paint.rs`（M2.3 已退役删除，git 历史可查）、[Android 主题](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/theme/Theme.kt)）。
 > 配套：[组件规范](components.md)；图标系统与功能规范为 M1 并行交付物。
 > 范围：颜色、字阶、间距、圆角、描边与阴影、动效、状态语义、双端平台差异、无障碍门槛、token 命名与本地实现边界。**不含**屏幕流程、图标造型、最终 Logo / 字标。
 
