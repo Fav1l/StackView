@@ -63,13 +63,19 @@ fun StackViewApp() {
 
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
+    var onlineReadNotice by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f)) {
         if (open == null) {
             when (shellTab) {
-                1 -> app.stackview.reader.feature.sources.SourceScreen()
-                2 -> app.stackview.reader.feature.settings.MyScreen(repo)
+                0 -> app.stackview.reader.feature.discovery.DiscoveryScreen(
+                    repo = repo,
+                    onOpenNovel = { _, _ -> onlineReadNotice = true },
+                    onOpenComic = { _, _ -> onlineReadNotice = true },
+                )
+                2 -> app.stackview.reader.feature.sources.SourceScreen()
+                3 -> app.stackview.reader.feature.settings.MyScreen(repo)
                 else -> LibraryScreen(
                     viewModel = libraryVm,
                     onOpenBook = { id, kind -> nav.open(OpenReaderTarget(id, kind)) },
@@ -127,7 +133,7 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
             .padding(vertical = 10.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
     ) {
-        listOf("书架", "源", "我的").forEachIndexed { idx, label ->
+        listOf("首页", "书架", "源", "我的").forEachIndexed { idx, label ->
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.clickable { onPick(idx) }.padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,

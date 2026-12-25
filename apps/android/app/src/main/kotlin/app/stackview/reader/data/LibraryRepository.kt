@@ -38,6 +38,10 @@ class LibraryRepository(context: Context) {
         private const val MAX_TREE_FILES = 20000
     }
 
+    /** M2.4：平台直连/历史等通用动词通道（IO 线程，CoreBridge.call 内部已 ensureReady）。 */
+    suspend fun platformVerb(verb: String, args: JSONObject = JSONObject()): JSONObject =
+        withContext(Dispatchers.IO) { CoreBridge.call(verb, args) }
+
     private suspend fun bridge(verb: String, args: JSONObject = JSONObject()): JSONObject {
         CoreBridge.ensureReady(appContext)
         return CoreBridge.call(verb, args)
