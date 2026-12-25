@@ -137,7 +137,13 @@
   - 抓取失败按序排查：① 代理端口是否在听（`Test-NetConnection 127.0.0.1 -Port 10808`）；② `curl -x <proxy>` 是否 200；③ 再确认 HTTP(S)_PROXY 环境变量被子进程继承；④ 最后才考虑镜像/缓存替代。
   - **子代理提示词必须显式写明代理地址与「抓取失败先走代理」**；子代理报告若出现「web_fetch 全部超时 / 未打开正文」，一律视为无效证据缺口，由主代理用代理补取后才能写进 ADR。
   - `git clone` 经代理曾不稳，优先 `curl -x` 下载 zip/tarball。
-- **设备红线**：**绝不碰用户真机**（序列号 `Z81QAEZ6222KH`，装有其私人 iReader 数据）。测试只用 **MuMu**（`127.0.0.1:16384` 或 `emulator-5554`，同一台 1080×1920 Android 15 设备；若 ADB 掉线先 `adb connect 127.0.0.1:16384`）。测前 `am force-stop com.chaozh.iReaderFree`，不点开掌阅。本机 Android 15 禁止 shell（uid 2000）直接 `am start` 非导出 Activity，`run-as` 调 `am` 也会因包名不匹配失败；临时测试宿主用 `app/src/debug/AndroidManifest.xml` 以 `tools:replace="android:exported"` 仅在 debug 包放开 `exported=true`（主 manifest / release 保持 `false`）。
+- **设备红线与验证环境分级（2026-12-25 用户指令，强制）**：
+  - **用户真机绝不碰**（序列号 `Z81QAEZ6222KH`，装有其私人 iReader 数据），任何脚本都必须硬拒该序列号。
+  - **主验证环境 = Android Studio Emulator（AVD）**：主开发、调试、IDE 预览、Layout Inspector、Profiler、Macrobenchmark 与标准设备验证一律以 AVD 为准；本机 AVD 名 `stackview_api36`（API 36 / pixel_6 / WHPX 加速），启动**不要**加 `-no-window`。
+  - **第三方模拟器（MuMu / Nox / LDPlayer / BlueStacks / MEmu）只作辅助**：AI agent 自动化、补充设备矩阵、特定 x86_64 场景。**不得作为唯一验证环境，不得承担「应用在真实设备上能否运行」的最终判断，不得因速度优势升格为主环境。** 注意 `emulator-5554` 也可能是 MuMu 的别名端口，是否官方只看 `adb emu avd name` 有无返回值。
+  - **用第三方模拟器前必须先记录并排除**：① ADB 版本冲突（旧 adb 抢占 5037、踢掉 SDK server，故固定用 SDK platform-tools 的 adb，模拟器更新后重新核对）；② ARM 翻译层脆弱（x86 宿主跑 arm64 载荷可能 `UnsatisfiedLinkError` 且指向 AARCH64，**不得归因到业务代码**）；③ GMS 缺失（不得在第三方上终验 Firebase / Maps / 推送）；④ 消费级运行时不得替代官方模拟器判断设备行为。
+  - **任何 UI / 性能 / 兼容性结论必须标注验证环境**（`Android Studio Emulator (AVD X)` / `third-party emulator (serial) - auxiliary only` / 未验证），三者互不等价；**模拟器通过不等于真机通过**，相机 / NFC / 蓝牙 / 真实 GPS / 厂商 ROM 差异只能标「未验证」，不许冒充已验证。
+  - 落地：策略全文见 [docs/process/android-emulator-policy.md](docs/process/android-emulator-policy.md)；分类与风险探测在 `tools/android_env.py`，冒烟门禁 `tools/verify_android_smoke.py` 默认只认 AVD，第三方须显式 `--allow-thirdparty`。
 - 临时脚本/截图/下载包统一放 `E:\tools\scratch`，不进仓库目录。
 - **桌面开发先查显示缩放与 DPI（用户会改缩放：曾为 100%，2026-12-25 起为 150% / DPI 144，不得默认 100%）**：做任何 Win32 窗口尺寸、控件布局、字体、鼠标坐标或截图前，**先探测当前系统/窗口 DPI**（GetDpiForWindow / GetDpiForSystem），严禁硬编码 scale = 1.0。
   - **App 与外部测试脚本双方都要声明 DPI awareness**：App 端用 SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)；外部 Python / PowerShell / C# 截图或取坐标脚本第一行同样必须设 DPI awareness（否则在 150% 下外部 GetClientRect 返回被系统虚拟化缩小后的假尺寸，截出左上角残缺图被误判成 App 排版 bug）。

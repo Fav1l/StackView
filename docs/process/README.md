@@ -30,6 +30,7 @@
 | [engineering-playbook.md](engineering-playbook.md) | 任务卡、分支、提交、评审、Definition of Done、门禁矩阵、AI 失败模式库 |
 | [release.md](release.md) | 版本号、渠道、Windows 安装版/便携版、Android 发布、回滚与热修 |
 | [incident-and-retro.md](incident-and-retro.md) | 事故分级、停线规则、时间线模板、自我优化回路 |
+| [android-emulator-policy.md](android-emulator-policy.md) | 安卓验证环境分级（AVD 主环境 / 第三方仅辅助）、第三方风险清单、结论标注规则 |
 | [../ci-gate.md](../ci-gate.md) | CI 门禁组成与运行时冒烟清单 |
 | [../roadmap.md](../roadmap.md) | 里程碑与 Gate 的现行状态 |
 | [../audit/2026-12-25-stack/README.md](../audit/2026-12-25-stack/README.md) | 双端技术栈审计证据存档 |

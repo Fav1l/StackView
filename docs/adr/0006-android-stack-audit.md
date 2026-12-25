@@ -19,7 +19,7 @@
 - 栈View：Android + Windows 双端原生阅读器，小说 50% / 漫画 50%（AGENTS §1.2）。
 - 气质目标：flash、lite、低占用、启动快、好看、原生感、细节自研（AGENTS §1.3）；红线：原生、无 WebView 正文、拒绝跨平台模拟 UI（AGENTS §3.1）。
 - 硬指标：阅读器位图缓存 ≤64 MiB、超纹理长图必须切片（AGENTS §2.6）；进度/书架/书签/设置真源在 Rust SQLite（AGENTS §2.2）。
-- 目标 Android：minSdk 24、compileSdk/targetSdk 36、JVM 17；用户真机不可碰，验证只用 MuMu（1080x1920 / Android 15 / API 35 / 4096 页大小）。
+- 目标 Android：minSdk 24、compileSdk/targetSdk 36、JVM 17；用户真机不可碰。**主验证环境 = Android Studio Emulator（AVD `stackview_api36`，API 36 / pixel_6 / WHPX）**；第三方模拟器 MuMu（1080x1920 / Android 15 / API 35 / 4096 页）**仅作 auxiliary**，不得作为唯一验证环境或最终判断。策略见 [process/android-emulator-policy.md](../process/android-emulator-policy.md)。
 
 ### 1.2 现有 Android 壳事实
 
@@ -46,10 +46,10 @@
 | 章节/书签列表 | items(count) 无 key、无 contentType | key = chapters[idx].index / key = bookmarks[idx].id + contentType | TextReaderScreen |
 | Predictive back | manifest 未声明 enableOnBackInvokedCallback | 已声明 true | AndroidManifest.xml |
 | 返回栈（模拟器实测） | 未验 | 阅读器 → 书架（第 1 次返回）→ 桌面（第 2 次返回）；logcat 有 IOnBackInvokedCallback 注册 | back-test-1/2 + logcat |
-| 冷启动（MuMu，3 次） | 未测 | 1123ms / 908ms / 644ms（首次含 dexopt 抖动） | am start -W TotalTime |
+| 冷启动（MuMu 辅助环境，3 次） | 未测 | 1123ms / 908ms / 644ms（首次含 dexopt 抖动；auxiliary） | am start -W TotalTime |
 | 帧表现（gfxinfo，滚动 3 次后） | 无数据 | 124 帧、janky 0（0%）、p50/p90/p95 5ms、p99 10ms、Missed Vsync 0 | dumpsys gfxinfo |
 | 内存（meminfo） | 无数据 | TOTAL PSS 104,795KB（≈102MB）/ RSS 190,716KB | dumpsys meminfo |
-| 运行时冒烟 | 无脚本 | tools/verify_android_smoke.py 12/12 全 true（安装/启动/书架/阅读器/无 FATAL/返回栈/16KB 对齐） | smoke-summary.json |
+| 运行时冒烟 | 无脚本 | tools/verify_android_smoke.py **14/14 全 true（AVD `stackview_api36`，primary）**：环境分类/安装/启动/书架/自播种/阅读器/无 FATAL/返回栈/16KB 对齐 | smoke-summary.json |
 | 16 KB 页大小 | 未验 | arm64-v8a 与 x86_64 的 libstackview_core.so 全部 LOAD 段对齐 **0x4000**（llvm-readelf -lW） | smoke-summary.json / so_align |
 
 ### 1.4 CI 基座（先于选型结论，用户硬约束）
@@ -140,7 +140,7 @@
 | Android 16 三连（edge-to-edge / 预测返回 / ≥600dp） | 官方原文已抓取；predictive back 原先未声明 | 高 | **已声明并实测**；≥600dp 方向忽略**未测** | 冒烟脚本 + 后续平板形态用例 |
 | 把「Compose 自带 Baseline Profile」当已优化 | 项目无 Baseline Profile 模块 | 高 | **未做** → Gate A0-1 | Macrobenchmark 启动回归 |
 | 16 KB 页大小不兼容 | 本次实测 0x4000 全对齐 | 阻断（Play） | 静态已过；真实 16 KB 设备未测 | 冒烟脚本 so_16kb_aligned |
-| 模拟器通过当真实通过 | 只有 MuMu（4096 页、API 35、1080x1920） | 中高 | 结构性缺口 | 明确标注环境；真机红线不可破 |
+| 模拟器通过当真实通过 | 历史上只有第三方 MuMu（4096 页、API 35、1080x1920，auxiliary）；2026-12-25 起已有 AVD 主环境 | 中高 | 结构性缺口仍在（模拟器 ≠ 真机） | 明确标注环境；真机红线不可破 |
 | CMP 场景生成 Android-only 代码导致另一端构建失败 | 不采用 CMP，故不命中 | 高（若引入） | 已排除路线 | — |
 | 文本分页无官方 API | StaticLayoutFactory 为 @InternalPlatformTextApi | 中高（长期自养） | 既有设计选择 | 现有 Canvas 分页 + 单测 |
 
@@ -200,11 +200,11 @@
 - **性能重点**：PTQ 每帧避免新建 Path/Brush（drawWithCache）；条漫切片数上限与 LRU（≤64 MiB 预算）；整章分页增量失效（字号/行距变更不全章重测）；封面缩略图独立 LRU；启动路径避免主线程 SQLite/解码。
 - **部署注意**：targetSdk 36 不可 opt-out edge-to-edge；16 KB 页支持（静态已对齐）；仅 arm64-v8a + x86_64；release 走 R8 + isShrinkResources（当前 release 打包路径尚未纳入门禁 → 缺口）。
 - **CI 门禁**：fmt/core-linux/windows/android 并行，ci-gate 汇总；Android job 跑 assembleDebug + lintDebug + testDebugUnitTest；运行时冒烟（安装/启动/返回/截图/无 FATAL/16KB）由 tools/verify_android_smoke.py 在本地或自托管 runner 上跑并把 smoke-summary.json 归档（GitHub 托管 runner 无交互桌面，不假装能跑）。
-- **模拟器/真机策略**：只用 MuMu（两条序列号均允许，脚本硬拒其他）；**用户真机永远不碰**；相机/NFC/蓝牙/GPS/厂商 ROM 差异按需标注为未验证，不冒充已验证。
+- **模拟器/真机策略（2026-12-25 用户指令，强制）**：**主验证环境 = Android Studio Emulator（AVD）**，主开发/调试/IDE 预览/Layout Inspector/Profiler/Macrobenchmark/标准设备验证一律以 AVD 为准；**第三方模拟器（MuMu 等）仅 auxiliary**（agent 自动化、补充设备矩阵、特定 x86_64 场景），不得作为唯一验证环境、不得承担真机能否运行的最终判断、不得因速度升格为主环境。用第三方前必须记录并排除四类风险：ADB 版本冲突（固定 SDK platform-tools，防旧 adb 抢占 5037）、ARM 翻译层脆弱（`UnsatisfiedLinkError` 指向 AARCH64 不得归因业务代码）、GMS 缺失（Firebase/Maps/推送不得在其上终验）、消费级运行时不得替代官方模拟器判断设备行为。**用户真机永远不碰**；相机/NFC/蓝牙/GPS/厂商 ROM 差异按需标注为未验证，不冒充已验证。分类与风险探测见 `tools/android_env.py`，冒烟门禁默认只认 AVD、第三方须 `--allow-thirdparty`。完整策略见 [process/android-emulator-policy.md](../process/android-emulator-policy.md)。
 
 ## 9. 禁止事项、风险兜底、复核触发条件、证据缺口
 
-- **禁止**：不引入 KMP/CMP 直到出现 iOS 或 JVM 桌面真需求；不引入 Flutter/RN/WebView；不靠 lint baseline 掩盖新错误；不用 `_state.value = _state.value.copy()` 读改写；不给 Lazy 列表用 index 或随机值当 key；不在 commonMain 幻觉下写 Android-only 代码；业务层不持有 Context/Resources、UI 文案不依赖 R.*；Rust JNI 边界必须 catch_unwind，禁止让 panic 跨 FFI abort；不把模拟器通过当真实通过；不声称「启动快/低占用达标」——当前只有 MuMu 数据（PSS ≈102MB、冷启动 644–1123ms），**没有低端真机数据**。
+- **禁止**：不引入 KMP/CMP 直到出现 iOS 或 JVM 桌面真需求；不引入 Flutter/RN/WebView；不靠 lint baseline 掩盖新错误；不用 `_state.value = _state.value.copy()` 读改写；不给 Lazy 列表用 index 或随机值当 key；不在 commonMain 幻觉下写 Android-only 代码；业务层不持有 Context/Resources、UI 文案不依赖 R.*；Rust JNI 边界必须 catch_unwind，禁止让 panic 跨 FFI abort；不把模拟器通过当真实通过；不声称「启动快/低占用达标」——当前只有模拟器数据（PSS ≈102MB、冷启动 644–1123ms，MuMu 为 auxiliary），**没有低端真机数据**。
 - **风险兜底**：PTQ 与切片若因 Compose 升级出现回归，优先固定 BOM 版本而不是改架构；AGP/Kotlin 升级必须同一提交内跑通 assembleDebug + lint + 单测 + 冒烟；16 KB 若在真实设备失败，回退方案是检查 cargo-ndk 与 NDK 版本并对齐 -Wl,-z,max-page-size=16384。
 - **复核触发条件**：① iOS 或 JVM 桌面成为立项目标 → 重新评估 CMP；② Baseline Profile 落地后低端真机启动仍 >2s 或 PSS >150MB → 重新评估 UI 栈；③ Compose 出现不可绕过的 Lazy/文本分页缺陷；④ Play 政策要求 targetSdk 37+ 且引入破坏性变更；⑤ PTQFlipper 移植出现无法在本仓修复的崩溃。
-- **证据缺口**：① 无真实 16 KB 页设备实测（模拟器为 4096 页，静态对齐已过、运行时未验）；② 无低端真机启动/内存数据（真机红线，只有 MuMu）；③ 无 Baseline Profile 与 Macrobenchmark 数据；④ ≥600dp 大屏行为未测；⑤ release（R8）打包路径未纳入门禁；⑥ GitHub Actions 未在真实远端运行验证（仓库无 remote）；⑦ Flutter/RN 无本机构建实测（反方已声明「Flutter 包体一定大 N MB」类断言在其报告中不成立）；⑧ CMP 反方无 macOS，未能实测 iOS link 报错，跨层符号化差异为文献证据。
+- **证据缺口**：① 无真实 16 KB 页设备实测（AVD/模拟器为 4096 页，静态对齐已过、运行时未验）；② 无低端真机启动/内存数据（真机红线，MuMu 仅 auxiliary）；③ 无 Baseline Profile 与 Macrobenchmark 数据；④ ≥600dp 大屏行为未测；⑤ release（R8）打包路径未纳入门禁；⑥ GitHub Actions 未在真实远端运行验证（仓库无 remote）；⑦ Flutter/RN 无本机构建实测（反方已声明「Flutter 包体一定大 N MB」类断言在其报告中不成立）；⑧ CMP 反方无 macOS，未能实测 iOS link 报错，跨层符号化差异为文献证据。

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.core.bridge.CoreBridge
 import app.stackview.reader.feature.reader.comic.ComicMode
 import app.stackview.reader.feature.reader.comic.ComicReaderScreen
 import app.stackview.reader.feature.reader.comic.ComicReaderViewModel
@@ -45,6 +46,9 @@ class FeatureHostActivity : ComponentActivity() {
         if (seedZip != null) {
             lifecycleScope.launch(Dispatchers.IO) {
                 runCatching {
+                    // Debug harness only: a cold-started FeatureHostActivity has its own process,
+                    // so the Rust core must be initialised here exactly as MainActivity does.
+                    CoreBridge.ensureReady(applicationContext)
                     val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                     val ticks = java.util.concurrent.atomic.AtomicInteger(0)
                     val running = java.util.concurrent.atomic.AtomicBoolean(true)
@@ -74,6 +78,7 @@ class FeatureHostActivity : ComponentActivity() {
                 }.onSuccess { id ->
                     bookIdState.value = id
                 }.onFailure { e ->
+                    android.util.Log.e("FeatureHost", "seed import failed", e)
                     errorState.value = e.message ?: "导入失败"
                 }
             }

@@ -6,6 +6,8 @@
 
 > **工程流程**：日常开发/门禁/发布/复盘见 [docs/process/README.md](process/README.md)；2026-12-25 双端技术栈审计的独立报告与运行时证据见 [docs/audit/2026-12-25-stack](audit/2026-12-25-stack/README.md)。
 
+> **验证环境口径（2026-12-25 用户指令）**：主验证环境固定为 **Android Studio Emulator（AVD `stackview_api36`）**；第三方模拟器（MuMu / Nox / LDPlayer / BlueStacks / MEmu）**仅作辅助**，本文件历史 Gate 中的 MuMu 证据一律视为 **auxiliary**，不等价于 AVD 或真机结论。任何 UI / 性能 / 兼容性结论必须标注验证环境。策略见 [docs/process/android-emulator-policy.md](process/android-emulator-policy.md)。
+
 ## 当前位置
 
 - **已完成**：**M0**（技术骨架）；**M1 探索使命收口**（Logo A「破格 OFF-GRID」、霞鹜文楷、纸白/19+19/五预设/羊皮纸/书边、内联菜单 200/300ms、五卡翻页选择器、小说 PTQ 全量仿真与跨章同动画）。
@@ -54,7 +56,7 @@
   - [x] `feature/library` 书架（`LibraryScreen` / `LibraryViewModel`）：Logo A 品牌头、50/50 计数（小说 N · 漫画 M）、自研「页签滑轨」筛选（全部/小说/漫画 + 朱色出格小方点滑块）、跨类型「继续读」大卡直达对应阅读器与锚点、两列封面网格（漫画真封面缩略图顶对齐、小说色块封面）、TXT / CBZ / 图片文件夹三入口后台导入（非阻塞进度横幅）、原创空书架设计（**零 `books.first()` 崩溃**，实测 `pm clear` 冷启动通过）、移除 5 秒可撤销零确认弹窗。
   - [x] **主入口已提前脱离原型**：`MainActivity` 已切换到新的 `StackViewApp`（位于 `app.stackview.reader`），**MainActivity 与 `feature.*` 对 `ui.prototype` 零 import**；系统键拦截改走 `core.input.VolumeKeyTurnGate`。旧 `PrototypeApp.kt` 已无任何调用方（仅留档待 M2.3 移出主源码路径；旧独立历史 renderer 按纪律留档不删）。书内导航「目录 / 书签」两 tab 由 DB 驱动（**不含空壳笔记 tab**），支持添加/跳转/删除书签。
 
-- **M2.1 Gate（三项全部实测通过，2026-12-25，MuMu `127.0.0.1:16384`，均在正式主入口 `MainActivity → StackViewApp` 上验证）**：
+- **M2.1 Gate（三项全部实测通过，2026-12-25，第三方模拟器 MuMu `127.0.0.1:16384`，均在正式主入口 `MainActivity → StackViewApp` 上验证；按现行验证环境策略属 auxiliary 证据）**：
   1. **杀进程原位恢复**：✅
      - 小说：在 `novel-small` 第2章翻到 `anchorChar=136` 后 `am force-stop`（无退出回调）→ 启动器重开 → 点「继续读」：logcat `restored ch=1 charOffset=136 fontSp=22 pageMode=0` 与可见页 `visible ch=1 page=1 anchorChar=136 fontSp=22` 完全一致；拉取 DB 校验 `locator_json = {"unit":"char_offset","char_offset":136}`。
      - 改字号同一句锚定：在 `anchorChar=693` 处连点 4 次 `A+`（18sp → 22sp，本章页数 16 → 24 页），`anchorChar` 保持 **693** 不变、首字符落在含 693 的页区间内（截图确认原锚点字符在屏）；样式 `fontSize=22` 与 `pageMode=1`（切模式后）在杀进程后从 DB `settings` 表原样恢复。

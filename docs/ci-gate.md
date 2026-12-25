@@ -40,18 +40,18 @@ cargo test -p stackview-windows --offline
 > **本机 Python 注意**：PATH 里的 `python` 是 JoyClaw 内置精简版，**缺 `_ctypes`**，所有 Win32 冒烟脚本都会在 `import ctypes` 处失败。必须用完整解释器：
 > `C:\Users\LP-WIN-NXUNE\AppData\Local\Programs\Python\Python312\python.exe`（已实测 3.12.10 带 ctypes）。
 
-托管 runner 没有交互桌面、也没有 MuMu，因此下列脚本**不**放进 `ci-gate`，但每次涉及窗口/列表/翻页的改动必须跑并把 JSON/截图路径写进 PR：
+托管 runner 没有交互桌面、也没有 Android Studio Emulator（AVD），因此下列脚本**不**放进 `ci-gate`，但每次涉及窗口/列表/翻页的改动必须跑并把 JSON/截图路径写进 PR：
 
 | 平台 | 脚本 | 断言 |
 |---|---|---|
-| Android | `tools/verify_android_smoke.py` | 拒绝非模拟器序列号（真机红线）；安装；冷启动计时；书架/阅读器截图体积；`ComicReader: restored` 日志；两次返回键落点（阅读器→书架→桌面）；无 `FATAL EXCEPTION`；`.so` LOAD 段 16 KB 对齐 |
+| Android | `tools/verify_android_smoke.py` | **验证环境策略**：默认自动选择 Android Studio Emulator（AVD），无 AVD 时 exit 2；第三方模拟器须显式 `--allow-thirdparty` 且报告标 `conclusion_scope="auxiliary"`；报告写入 `environment_label` / `third_party_risks`（策略见 [process/android-emulator-policy.md](process/android-emulator-policy.md)）。断言：拒绝真机序列号；安装；冷启动计时；书架/阅读器截图体积；空书架自动播种（debug `FeatureHostActivity`，夹具写入应用内部目录）；`ComicReader: restored` 日志；两次返回键落点（阅读器→书架→桌面）；无 `FATAL EXCEPTION`；`.so` LOAD 段 16 KB 对齐 |
 | Windows | `StackView.exe --self-test <json>` | 21 项 IME/字体/Tab/前台不被抢 |
 | Windows | `python tools/verify_win_restore.py` | 强杀（TerminateProcess）后 `char_offset` / `page_index` / `page_ratio`+`mode` 三模式原位恢复 |
 | Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤64MiB、帧时间 p95 |
 | Windows | `tools/uia_probe.cpp`（`cl /utf-8 /EHsc /MT uia_probe.cpp /Fe:uia_probe.exe /link ole32.lib oleaut32.lib uiautomationcore.lib user32.lib gdi32.lib`） | 原始 COM `IUIAutomation` 读树：`--std` 基线应得 `Edit`(`ValuePattern` 往返) + `Button`(`InvokePattern`)；对 StackView 窗口应能读到原生控件与（W0-1 完成后）自绘节点 |
 | Windows | `python tools/verify_win_strip_pixels.py` | 条漫切片 trace（hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度、纸面色占比、占位色不占优）**同时**成立；异常路径 fail-closed（缺任一必需检查即失败） |
 
-当前基线（2026-12-25）：Android 冒烟 12/12 通过；Windows 自测 21/21、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
+当前基线（2026-12-25）：Android 冒烟 **14/14 通过，Android Studio Emulator（AVD `stackview_api36`，primary）**；Windows 自测 21/21、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
 
 ## 文档与流程门禁（同一 `ci-gate` 内）
 

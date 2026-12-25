@@ -1,0 +1,81 @@
+{
+  "ok": true,
+  "policy": "docs/process/android-emulator-policy.md",
+  "environment": {
+    "serial": "emulator-5556",
+    "class": "android-studio-avd",
+    "avd_name": "stackview_api36",
+    "model": "sdk_gphone64_x86_64",
+    "manufacturer": "Google",
+    "hardware": "ranchu",
+    "sdk": "36",
+    "qemu": "1",
+    "reasons": [
+      "adb emu avd name -> stackview_api36"
+    ]
+  },
+  "environment_label": "Android Studio Emulator (AVD stackview_api36)",
+  "conclusion_scope": "primary",
+  "checks": {
+    "environment_allowed": true,
+    "install": true,
+    "launch": true,
+    "shelf_focus": true,
+    "shelf_png": true,
+    "fixture_seeded": true,
+    "reader_png": true,
+    "reader_opened": true,
+    "no_fatal_so_far": true,
+    "predictive_back_registered": true,
+    "back_to_shelf": true,
+    "back_to_launcher": true,
+    "no_fatal_exception": true,
+    "so_16kb_aligned": true
+  },
+  "details": {
+    "install": "Success",
+    "cold_start_ms": 702,
+    "focus_shelf": "mCurrentFocus=Window{ea8301a u0 app.stackview.reader/app.stackview.reader.MainActivity}",
+    "shelf_png": "E:/tools/scratch/android-smoke-avd\\smoke-1-shelf.png",
+    "shelf_png_bytes": 134957,
+    "screen_size": [
+      1080,
+      2400
+    ],
+    "seed": {
+      "remote": "/data/data/app.stackview.reader/files/stackview_smoke_fixture.cbz",
+      "pushed": true,
+      "started": true,
+      "imported": true
+    },
+    "cold_start_after_seed_ms": 634,
+    "tap": {
+      "how": "uiautomator",
+      "matched": "stackview_smoke_fixture",
+      "tap": [
+        671,
+        716
+      ]
+    },
+    "reader_png": "E:/tools/scratch/android-smoke-avd\\smoke-2-reader.png",
+    "restore_log": [
+      "12-25 13:47:03.828  3965  3965 I ComicReader: restored book=image-c76d ch=0 page=0 ratio=0.0 mode=PAGED"
+    ],
+    "focus_after_back1": "mCurrentFocus=Window{4765fa3 u0 app.stackview.reader/app.stackview.reader.MainActivity}",
+    "focus_after_back2": "mCurrentFocus=Window{1c9030e u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+    "crash_lines": [],
+    "so_align": {
+      "arm64-v8a": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ],
+      "x86_64": [
+        "0x4000",
+        "0x4000",
+        "0x4000"
+      ]
+    }
+  },
+  "serial": "emulator-5556"
+}
