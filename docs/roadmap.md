@@ -1,4 +1,77 @@
-# 栈View StackView 路线图（漫画 + 小说）
+# 栈View StackView 路线图（M 里程碑制 · 漫画 50% / 小说 50%）
+
+> **现行唯一路线图（2026-12-25 起）**。架构与路线重设计依据见 [ADR-0003](adr/0003-dual-content-m-roadmap-and-target-architecture.md)，理念与硬约束见 [AGENTS.md](../AGENTS.md)。
+> 旧 N1–N4 编号与「第 N 轮」推进编号自本日起停用（映射见 ADR-0003 §5，原文完整保留在文末「历史附录」）。
+> **验收原则**：用户明确「不赶进程，要达到完美」「路线有问题可以再设计」。所有退出标准为**二元硬门**——未全部用实测证据满足，就留在当前里程碑/子项继续修，不往下盖楼。
+
+## 当前位置
+
+- **已完成**：**M0**（技术骨架）；**M1 探索使命收口**（Logo A「破格 OFF-GRID」、霞鹜文楷、纸白/19+19/五预设/羊皮纸/书边、内联菜单 200/300ms、五卡翻页选择器、小说 PTQ 全量仿真与跨章同动画）。
+- **明确非终态**：`PrototypeApp.kt`（`ui.prototype`，170 KB 单文件、`remember` 内存真源）、`paint::PrototypeState`（Windows 硬编码假数据）是 **M1 探索脚手架，不是最终架构**，自即日起**冻结新功能与新增状态**，按 M2 计划迁移退役。
+- **已完成子项**：**M2.0**（内核契约、SQLite 持久化与本地漫画导入底座，2026-12-25 二元退出标准全过，证据见下节）。
+- **正在进行 / 下一子项**：**M2.1（Android 目标分包与小说/漫画双阅读器接真内核）**。M2 通过前**不做在线书源执行**（联网闭环归 M3）。
+
+## M0–M4 总路线（漫画 50% / 小说 50%）
+
+| 里程碑 | 状态 | 小说 50% | 漫画 50% | 二元出口硬门 |
+|---|---|---|---|---|
+| **M0 技术骨架** | ✅ 完成 | Win32/Compose 壳可编译运行 | 同左 + Rust v7 transform 单测 | 双端壳 + JNI 探针跑通 |
+| **M1 视觉与交互探索** | ✅ 收口（代码为脚手架） | 小说阅读视觉/菜单/翻页/PTQ 仿真与跨章连续性、排版与字体基线 | 双内容定位、M1 封面书架语言、Text/Image 双轨源模型（静态） | 设计资产与规范落盘；Gate 0 欠账显式转 M2.2 |
+| **M2 目标架构与本地闭环** | 🚧 **当前** | 书架/进度/书签/设置入 Rust DB；`char_offset` 精确恢复；Android/Windows 正式小说阅读器 | CBZ/ZIP 与图片目录导入；Android/Windows 原生漫画阅读器（页漫+条漫）从 0 到完美 | M2.0–M2.3 全过 + Gate 0 全清 + 双端双内容杀进程原位恢复 + 清缓存不丢进度与本地书 |
+| **M3 在线源闭环与生态** | ⏳ 未开始 | Text 声明式规则执行、流式搜索→详情→目录→正文→进度；EPUB/DOCX | Image 图源独立轨搜索与页清单/图片缓存/离线；漫画型 EPUB；两轨绝不串流 | 各轨 ≥1 条公开/授权源 `live_tested` 全链通；超时/限流/部分失败不丢进度；JS 沙箱未过安全门不开 |
+| **M4 极致打磨与发布** | ⏳ 未开始 | 10 万字单章、万章目录、200% 缩放、读屏全路径 | 长条巨图、千页大章、快速翻页内存峰值压测 | Release 性能预算全达标；许可/商标/签名/安装包完备 |
+
+## M2 执行计划与验收追踪
+### M2.0 · 内核契约、持久化与本地漫画导入底座（✅ 已完成并过 Gate）
+
+**性质**：双轨共享内核底座（50/50 共同投入；导入域小说/漫画各自完整实现）。**注意**：本子项交付的是 Rust 内核与桥；主书架/阅读 UI 目前仍在旧原型内存路径运行，UI 接 DB 属于 **M2.1**。
+
+- [x] `domain`：`ContentKind(Text|Image)`、`Locator(CharOffset | PageOffset{page_index,page_ratio})`、书架/章节/进度/书签 DTO 与跨类型防呆校验。
+- [x] `storage`：`rusqlite` bundled + WAL + 外键 + `user_version` 事务迁移；`library.db`（用户库）与 `cache.db`（缓存库）分离；导入事务回滚；清缓存只清缓存。
+- [x] `local_comic`：CBZ/ZIP 流式安全解包（Zip Slip、条目/体积/压缩比上限、真实字节封顶拷贝）、自然排序、staging 目录 + RAII PublishGuard 原子发布回滚；图片文件夹只读引用导入（不复制原图）。
+- [x] `command` + `CoreEngine`：typed Rust API + `v:1` JSON 信封动词路由；Android 新增 `NativeCore.invoke(String)` 与 `core/bridge/CoreBridge.kt`（IO 协程预热，不阻塞 UI 线程）；旧 `importTxt` 保留兼容。
+- [x] **M2.0 Gate（3/3 实测通过，2026-12-25）**。
+
+**M2.0 实测证据**：
+
+1. **Rust 测试**：`cargo test -p stackview-core` → **45 passed / 0 failed**（原 26 项无回归 + 新增 19 项），编译零警告。覆盖：字符偏移/页比例边界与跨类型 Locator 拒绝、关库重开进度仍在、清缓存不动用户库与书签、外键级联删除、高版本 schema 安全拒绝、Zip Slip（`../`、绝对路径、盘符）拦截且 staging 清空、路径安全检查先于隐藏文件过滤、自然排序（`2 < 02 < 10`、中文数字）、压缩比/体积策略与真实字节封顶拷贝防 header 造假、多目录 CBZ 分章、文件夹导入只读、重导入失败保留旧书/进度/页文件且无 tmp/bak 残留、伪造 `asset_dir` 不越界删目录、`PublishGuard` 未提交 Drop 恢复旧版本。（注：本机 minimal 工具链未装 clippy 组件，未运行 clippy，不冒充跑过。）
+2. **交叉编译与 Windows 回归**：`cargo ndk -t arm64-v8a -t x86_64` 成功，两 ABI `libstackview_core.so` 已更新（含内置 SQLite）；`cargo check -p stackview-windows` 通过（M2.2 才改 Windows UI）。`gradlew :app:assembleDebug` 通过。
+3. **MuMu 真机/模拟器环境实测**（`127.0.0.1:16384`，Android 15，未触碰真机）：
+   - logcat（IO 线程 3807 执行，非主线程 3778）：`StackViewCore: core.init ok schema=1 userDb=/data/user/0/app.stackview.reader/files/db/library.db` 与 `diagnostics ok textOffset=4 comicPage=1 comicRatio=0.5 shelfClean=true`；无 FATAL / ANR / Rust panic，书架界面截图正常。
+   - 独立拉取设备 `library.db(+wal)` 用宿主 Python `sqlite3` 校验：`user_version=1`、`journal_mode=wal`、`integrity_check=ok`、`PRAGMA foreign_key_check` 0 违规、外键 `ON DELETE CASCADE` 存在、5 张用户表（books/chapters/reading_progress/bookmarks/settings）齐全；自检清理后 books/progress/bookmarks 均为 0 行；`imported/` 与 `cache/` 无残留文件。
+
+### M2.1 · Android 分包重构与双阅读器接真内核（小说 50% / 漫画 50%）——当前执行子项
+
+- **小说 50%**：`feature.library` + `feature.reader.text` 分包落地，Repository 走 `NativeCore.invoke`；迁移 `PtqMode0Reader`（含跨章虚拟邻页）、`PageContent`、菜单/色盘/五卡/羊皮纸/书边；进度改 `char_offset` 锚点（替换百分比反推页码）；清理函数内 mode0 不可达死分支（独立历史 renderer 文件留档不删）。
+- **漫画 50%**：新建 `feature/reader/comic` 真实阅读器——页漫（翻页动画 + 章界邻页连续）与条漫（连续滚动 + 章缝连续 + `BitmapRegionDecoder` 切片防 GPU 纹理超限）；缩放/适合宽度、页进度 `PageOffset` 恢复、Bitmap LRU ≤64 MiB。
+- **书架/导入**：DB 驱动书架、空书架零崩溃、TXT 与 CBZ/图片目录 SAF 导入在 IO 线程执行、原创双内容筛选样式、继续读直达对应阅读器对应锚点。
+- **M2.1 Gate**：① 杀进程重开小说回同一 `char_offset`（改字号后同一句）、漫画回同一 `(chapter, page_index, ratio)`；② 小说 PTQ 跨章与漫画章界过渡中帧实测无割裂；③ 1MB+ TXT 与 ≥200 页 CBZ 导入不卡 UI；≥12000px 高长条图不 OOM/不触发纹理错误并记录 PSS。
+
+### M2.2 · Windows 原生双阅读器与 Gate 0 清账（小说 50% / 漫画 50%）
+
+- **小说 50%**：Windows 直链 `CoreEngine`；原生文件对话框 + 拖放导入 TXT；DirectWrite 正文排版（文楷内嵌合规、1.8 行距/0.4em 段距/2 字缩进）与 `char_offset` 恢复。
+- **漫画 50%**：Windows WIC 解码 + D2D `ID2D1Bitmap` 漫画阅读器（页漫键盘/滚轮/Ctrl+0 适合宽度 + 条漫连续滚动），页进度持久化。
+- **Gate 0 原欠账清账**（当前真实状态均为**未过**）：
+  - [ ] Win32 原生 EDIT/RichEdit + 中/日 IME 候选窗/光标/退格 + 纯键盘 + UIA（Narrator/NVDA 实测）。
+  - [ ] 139 页长话 + 5 张长条图解码/滚动/内存压测报告。
+  - [ ] Windows 115.6MB 空闲内存基线拆解并压到 ≤80MB（或以完整测量数据与用户重定预算）。
+- **M2.2 Gate**：Windows 小说与漫画均杀进程回原位；Gate 0 三项实测报告齐全且通过；Windows Release 构建通过。
+
+### M2.3 · 壳层 P0 成型与原型脚手架彻底退役（各 50%）
+
+- **双轨导航与设置**：小说目录+书签（去掉空壳「笔记」占位 tab）；漫画章节目录+页缩略图网格+页书签（自行设计构形）；设置持久化（全局默认+按书覆盖）；漫画专属菜单。
+- **壳层 P0**：底栏改为 `书架 / 源 / 我的`（「源」做 Text/Image 双轨分段管理 + 能力报告，联网执行标 M3；「我的」替换构建日志）；空态/导入失败/文件移位/离线态正式设计，移除全部已知 `books.first()` 类隐患。
+- **原型退役**：主入口不再引用 `ui.prototype.PrototypeApp`；有效资产全部迁入 `feature.*` 后脚手架退出主源码路径；旧独立历史 renderer/许可文件按纪律留档。
+- **Gate M2（不过不进 M3）**：Android 小说、Android 漫画、Windows 小说、Windows 漫画四个组合全部本地闭环验收通过；主路径零 `remember` 业务真源、零 `ui.prototype` 依赖。
+
+## M3 / M4 要点（详细见 ADR-0003 §4.2–4.3）
+
+- **M3（各 50%）**：`runtime` 统一出网（280ms 限速/退避/熔断/`job_id` 取消，适配器禁依赖 `reqwest`/`rusqlite`）；声明式规则执行与 Text/Image 双轨独立搜索和在线阅读；缓存与预读（4/8/12 页、500 MiB LRU、用户主动离线任务）；JS 沙箱仅在非 WebView 且安全门过后开放；EPUB/DOCX 只读导入。
+- **M4**：Release 性能预算（对照 ADR-0001 §5）双内容分别实测全绿；极限长书/巨图、200% 缩放与读屏；按 AGENTS §1 逐屏做视觉/细节终审；签名、许可随包与正式商标检索。
+
+---
+
+# 历史附录：M1 探索期路线与轮次记录（已停用编号，仅作背景）
 
 > 更新：2026-12-24 23:55 · 状态：**漫画 + 小说双内容**（第五/六轮按用户反馈改回；旧 M0/M1 封面 UI 已回归书架视觉，但真实漫画阅读器仍未完成，不假装完成）。旧 ADR-0002 的小说-only 口径由本轮补丁修订（见 [ADR-0002](adr/0002-stackview-novel-pivot.md) 顶部）。
 > 这不是交付承诺表；每一关的退出标准必须由实测证据满足。
