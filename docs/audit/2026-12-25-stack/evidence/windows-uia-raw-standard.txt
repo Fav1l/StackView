@@ -1,0 +1,13 @@
+STD pid=25904
+OK hwnd=4001196
+NODE depth=0 ct=Window name=[UIA standard control probe] class=[StackViewUiaStdProbe] focus=1 value=0 invoke=0 rect=80,80,600,320
+DESC n=6
+  NODE depth=1 ct=Edit name=[] class=[Edit] focus=1 value=1 invoke=0 rect=111,145,431,173
+ROUNDTRIP value=[UIA-RAW-OK]
+  NODE depth=1 ct=Button name=[standard button] class=[Button] focus=1 value=0 invoke=1 rect=111,185,291,217
+  NODE depth=1 ct=Other name=[] class=[] focus=1 value=1 invoke=0 rect=91,83,589,125
+  NODE depth=1 ct=Button name=[最小化] class=[] focus=0 value=0 invoke=1 rect=0,0,0,0
+  NODE depth=1 ct=Button name=[最大化] class=[] focus=0 value=0 invoke=1 rect=0,0,0,0
+  NODE depth=1 ct=Button name=[关闭] class=[] focus=0 value=0 invoke=1 rect=557,90,589,122
+SUMMARY descendants=6 edits=2 buttons=4 value_roundtrip=1
+STD rc=0

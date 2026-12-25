@@ -40,7 +40,9 @@
 | 进程内自测 | 21/21（文楷 DirectWrite 集合、GDI、IME 组合/候选窗/跟随光标/中日文/退格/选区、Tab 遍历、空格激活、Ctrl+K、不抢前台） | m22-win-selftest15 等 |
 | 强杀恢复 | 3/3（char_offset=1011；page_index=5；page_ratio=0.78982 + mode=strip） | m22-uia-restore-run5 |
 | Release 二进制 | 19.4MB | target/release/StackView.exe |
-| 外部 UIA | FromHandle 根空、Descendants=0；全仓 0 行 WM_GETOBJECT / IRawElementProvider / UiaReturnRawElementProvider | grep + tools/verify_win_uia.ps1 ok=false |
+| 原始 COM UIA（W0-1 基线） | 标准 Win32 EDIT+BUTTON：6 后代、ValuePattern 往返成功、InvokePattern 可用 → **环境正常** | `tools/uia_probe.cpp` + `evidence/windows-uia-raw-standard.txt` |
+| 原始 COM UIA（本应用） | 15 后代：原生 EDIT / 10 个 Button 全部可用；**自绘书架与阅读页面不在树里** | `evidence/windows-uia-raw-stackview.txt` |
+| 全仓 provider 实现 | 仍为 0 行 WM_GETOBJECT / IRawElementProvider（W0-1 待做） | grep |
 | 条漫切片 | **已修复（W0-2）**：根因为可见窗口把 `sy` 与 `scroll_y` 混算致全部窗口画在视口外；修复后 trace hits=3 / misses=0 / vis_top=1404，像素断言标尺红刻度 1.22%、纸面色 98.58%、占位色 0.00% | `tools/verify_win_strip_pixels.py` + `E:/tools/scratch/w0-2-strip/strip-summary.json` |
 | 对照实验 | 纯标准 Win32 窗口（EDIT+BUTTON，带 GetMessage 消息泵）也被 UIA 识别为 ControlType.Pane，无 Value/Invoke | 2026-12-25 本机 PowerShell UIA |
 | D2D 设备丢失处理 | 全仓 0 处 D2DERR / recreate target | grep |
@@ -134,7 +136,7 @@
 
 ### 2.6 交叉验证结论（冲突点处理）
 
-1. 「UIA 空树是环境问题」vs「自绘无 provider 必然空树」：**两者都成立**。对照实验（标准 EDIT 也被识别为 Pane）支持环境侧缺陷；0 行 provider 是独立事实。处理：provider 必须写，同时用 raw IUIAutomation COM 客户端做基线对照（W0-1）。
+1. 「UIA 空树是环境问题」vs「自绘无 provider 必然空树」：**后者对、前者错**。原始 COM 探针（W0-1）证明本机环境正常、标准 EDIT/BUTTON 与我们的原生控件全部可用；早期空树来自 .NET `UIAutomationClient` 包装层。真正缺口只有「自绘内容没有 provider」。
 2. 「WinUI 3 稳定运行」（早期 C# spike 只调 ShowWindow 未 Activate）vs「6 秒必崩」（零交互实测）：以后者为准；前者是视觉树未挂载的假稳定。
 3. 「Win32 空闲 63.3MB 达标」vs「峰值 98.66MB 未达标」：两者都真；红线按峰值判定 -> W0-3。
 4. 「WPF UIA 好」vs「WPF 162MB」：可验证性与低占用冲突，产品红线优先。
@@ -241,7 +243,9 @@
 
 ### 5.4 Gate W0（M2.2 阻断门槛）
 
-1. **W0-1 无障碍与可验证性**：实现 WM_GETOBJECT(UiaRootObjectId) -> UiaReturnRawElementProvider + IRawElementProviderSimple/Fragment（窗口根、书架卡片、阅读页面、按钮、搜索框至少五类）；同时用 **raw IUIAutomation COM 客户端**（绕开 .NET UIAutomationClient 包装）做基线对照，区分「环境缺陷」与「未实现 provider」；验收脚本落 tools/ 可重复执行。
+1. **W0-1 无障碍（环境已排除，只剩 provider）**：
+   - **已完成（2026-12-25）**：`tools/uia_probe.cpp` 用**原始 COM `IUIAutomation`**（绕开 .NET 包装层）做基线。标准 Win32 `EDIT`+`BUTTON` 窗口 → 6 个后代、`Edit` 的 `ValuePattern.SetValue` 往返成功、`Button` 有 `InvokePattern`；我们自己的窗口 → 15 个后代，原生 `EDIT` 与 10 个 `Button` 同样可用。**结论：本机 UIA 环境正常，早期「空树 = 环境缺陷」判断被推翻，空树来自 .NET `UIAutomationClient`。**
+   - **待做**：为自绘内容实现 `WM_GETOBJECT(UiaRootObjectId)` → `UiaReturnRawElementProvider` + `IRawElementProviderSimple/Fragment`，至少覆盖书架卡片、阅读页面、自绘页签三类；验收 = `uia_probe.exe <hwnd>` 能在自绘区域读到带 Name / ControlType / 正确 BoundingRectangle 的节点，且原生控件行为不回归。脚本落 `tools/` 可重复执行。
 2. **W0-2 条漫切片（2026-12-25 已过）**：根因是可见窗口计算用屏幕坐标 `sy` 反推页内偏移（`scroll_y - sy`），把滚动量计入两次，选中的窗口全部落在视口之外；改为 `vis_top = scroll_y - top`，并增加「屏幕外窗口不绘制、不计 hit」守卫。
    验收 = `tools/verify_win_strip_pixels.py` **同时**断言 trace（`strip_draw_dbg` hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度占比、纸面色占比、占位色不占优），失败即阻；已覆盖 12000px / 9000px / 1200px 三档（长图窗口切片 + 非切片页混排）。
 3. **W0-3 内存**：峰值 WorkingSet ≤ 80MB（当前 98.66MB）。措施：位图缓存 64 -> 48MiB、按可见窗口更激进驱逐、封面缩略图独立 LRU、D2D 目标按需重建；若结构性不可达，出证据并请用户裁定修订红线（唯一需要用户拍板的点）。

@@ -42,7 +42,9 @@
 | WinUI 3（C++/WinRT） | 同偏移、同 P7；需嵌 946 条 `activatableClass` 合并 manifest 才能启动 | 本机实测 |
 | WinUI 3 同 build 已知缺陷 | 非打包 + 自包含在 Win11 build 26300 zh-CN 下 CJK IME 候选窗不显示（microsoft-ui-xaml #12554，open） | 反方报告 |
 | WPF（.NET 8 最小窗口） | UIA 完全可用（`ValuePattern` / `InvokePattern` 全通过），空闲 WS **162.24MB** / Private 120.03MB | 本机实测 |
-| 现行外部 UIA | 根空、Descendants=0；全仓 0 行 `WM_GETOBJECT` / `IRawElementProvider` | grep + `tools/verify_win_uia.ps1` |
+| 原始 COM UIA（**W0-1 基线，2026-12-25**） | 纯标准 Win32 `EDIT`+`BUTTON` 窗口：6 个后代、`Edit` 带 `ValuePattern` 且 `SetValue` 往返成功、`Button` 带 `InvokePattern` → **本机 MSAA→UIA 环境正常** | `tools/uia_probe.cpp` + `evidence/windows-uia-raw-standard.txt` |
+| 原始 COM UIA（我们自己的窗口） | 15 个后代：原生 `EDIT` 有 `ValuePattern`（往返成功）、10 个 `Button` 有 `InvokePattern`；**自绘区域（书架卡片、阅读页面）不在树里** | `evidence/windows-uia-raw-stackview.txt` |
+| 旧结论更正 | 早期「外部 UIA 空树 = 本机环境缺陷」**不成立**：空树来自 .NET `UIAutomationClient` 包装层，原始 COM 一切正常。真正缺口只剩「自绘内容没有 provider」 | ADR-0005 §2.6 / §5.4 W0-1 |
 | 条漫切片（W0-2 修复后） | trace hits=3 / misses=0 / vis_top=1404；像素标尺红刻度 1.22% / 纸面色 98.58% / 占位色 0.00% | `tools/verify_win_strip_pixels.py` + `evidence/windows-strip-pixels.json` |
 
 ### 3.2 Android
@@ -67,6 +69,6 @@
 
 - WPF 反方报告缺失（子代理模型侧中断），WPF 结论以建设者 + 本机实测为准。
 - winui3-cpp 建设者/反方报告缺失，C++/WinRT 结论以本机 spike 日志与事件日志为准。
-- Windows 外部 UIA 空树在本机 build 26300 上的**环境侧**成因未定；「自绘无 provider 必然空树」是独立事实，两者分账（ADR-0005 Gate W0-1）。
+- ~~Windows 外部 UIA 空树的环境侧成因未定~~ → **已定因（2026-12-25）**：环境无问题，空树来自 .NET 包装层；剩余缺口是自绘内容缺 provider（ADR-0005 W0-1）。
 - 条漫长图切片空白根因未定（ADR-0005 Gate W0-2）。
 - Android 无真实 16KB 页设备、无低端真机数据、无 Baseline Profile / Macrobenchmark（ADR-0006 Gate A0）。

@@ -1,0 +1,20 @@
+OK hwnd=1314258
+NODE depth=0 ct=Window name=[栈View StackView] class=[StackViewFormalWindow] focus=1 value=0 invoke=0 rect=60,40,1852,1326
+DESC n=15
+  NODE depth=1 ct=Text name=[书架搜索] class=[Static] focus=0 value=0 invoke=0 rect=113,207,227,243
+  NODE depth=1 ct=Edit name=[书架搜索] class=[Edit] focus=1 value=1 invoke=0 rect=233,198,713,246
+ROUNDTRIP value=[UIA-RAW-OK]
+  NODE depth=1 ct=Button name=[导入 TXT] class=[Button] focus=1 value=0 invoke=1 rect=113,253,269,301
+  NODE depth=1 ct=Button name=[导入 CBZ] class=[Button] focus=1 value=0 invoke=1 rect=281,253,437,301
+  NODE depth=1 ct=Button name=[导入图片夹] class=[Button] focus=1 value=0 invoke=1 rect=449,253,623,301
+  NODE depth=1 ct=Button name=[全部] class=[Button] focus=1 value=0 invoke=1 rect=1427,198,1520,246
+  NODE depth=1 ct=Button name=[小说] class=[Button] focus=1 value=0 invoke=1 rect=1529,198,1622,246
+  NODE depth=1 ct=Button name=[漫画] class=[Button] focus=1 value=0 invoke=1 rect=1631,198,1724,246
+  NODE depth=1 ct=Button name=[清缓存] class=[Button] focus=1 value=0 invoke=1 rect=635,253,767,301
+  NODE depth=1 ct=Other name=[] class=[] focus=1 value=1 invoke=0 rect=95,43,1841,85
+  NODE depth=1 ct=Other name=[系统] class=[] focus=1 value=0 invoke=0 rect=71,51,104,84
+  NODE depth=1 ct=Other name=[系统] class=[] focus=1 value=0 invoke=0 rect=71,51,104,84
+  NODE depth=1 ct=Button name=[最小化] class=[] focus=0 value=0 invoke=1 rect=1630,41,1701,85
+  NODE depth=1 ct=Button name=[最大化] class=[] focus=0 value=0 invoke=1 rect=1701,41,1771,85
+  NODE depth=1 ct=Button name=[关闭] class=[] focus=0 value=0 invoke=1 rect=1771,41,1842,85
+SUMMARY descendants=15 edits=2 buttons=10 value_roundtrip=1
