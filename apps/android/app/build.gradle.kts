@@ -37,6 +37,14 @@ android {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
   }
+  lint {
+    // Lint errors abort the build. Deprecation / API-level misuse is promoted to an
+    // error on purpose: the AI failure mode is silently shipping removed or
+    // API-36-incompatible APIs, not a stylistic warning.
+    abortOnError = true
+    warningsAsErrors = false
+    error += setOf("Deprecation", "NewApi", "RestrictedApi")
+  }
 }
 
 kotlin {

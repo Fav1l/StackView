@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- android:windowLightNavigationBar exists from API 27; keeping it here avoids NewApi. -->
+    <style name="Theme.StackView" parent="Theme.StackView.Base">
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

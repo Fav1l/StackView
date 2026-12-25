@@ -7,12 +7,17 @@ object VolumeKeyTurnGate {
     @Volatile var enabled: Boolean = false
     @Volatile var onTurn: ((Int) -> Unit)? = null
 
-    fun handle(event: KeyEvent): Boolean {
+    /** Consume the key-down; returns true when the volume key belongs to page turning. */
+    fun handleDown(keyCode: Int, repeatCount: Int): Boolean {
         if (!enabled) return false
-        if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP && event.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            onTurn?.invoke(event.keyCode)
-        }
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false
+        if (repeatCount == 0) onTurn?.invoke(keyCode)
         return true
+    }
+
+    /** Swallow the matching key-up so the system volume panel never appears mid-read. */
+    fun handleUp(keyCode: Int): Boolean {
+        if (!enabled) return false
+        return keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
     }
 }

@@ -8,6 +8,7 @@ import app.stackview.reader.core.model.ChapterSummary
 import app.stackview.reader.core.model.ProgressLocator
 import app.stackview.reader.data.LibraryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -134,7 +135,7 @@ class ComicReaderViewModel(
                 )
             }.onFailure { e ->
                 Log.e("ComicReader", "load failed: " + e.message, e)
-                _state.value = _state.value.copy(loading = false, error = e.message ?: "打开漫画失败")
+                _state.update { it.copy(loading = false, error = e.message ?: "打开漫画失败") }
             }
         }
     }
@@ -144,30 +145,32 @@ class ComicReaderViewModel(
 
     fun markRestoreComplete() {
         if (!_state.value.restoreReady) {
-            _state.value = _state.value.copy(restoreReady = true)
+            _state.update { it.copy(restoreReady = true) }
         }
     }
 
     fun isRestoreComplete(): Boolean = _state.value.restoreReady
 
     fun toggleChrome() {
-        _state.value = _state.value.copy(chromeVisible = !_state.value.chromeVisible)
+        _state.update { it.copy(chromeVisible = !_state.value.chromeVisible) }
     }
 
     fun setChromeVisible(visible: Boolean) {
-        _state.value = _state.value.copy(chromeVisible = visible)
+        _state.update { it.copy(chromeVisible = visible) }
     }
 
     fun setMode(mode: ComicMode) {
         if (_state.value.mode == mode) return
         // Switching mode preserves exact (chapter, page, ratio) anchor via new reader init.
-        _state.value = _state.value.copy(
-            mode = mode,
-            initialFlatPage = flatIndex?.addressToFlat(_state.value.currentChapter, _state.value.currentPage) ?: 0,
-            targetStripIndex = stripLayout?.itemIndexForPage(_state.value.currentChapter, _state.value.currentPage) ?: 0,
-            targetStripRatio = if (mode == ComicMode.STRIP) _state.value.currentRatio else 0f,
-            restoreReady = mode == ComicMode.PAGED,
-        )
+        _state.update { s ->
+            s.copy(
+                mode = mode,
+                initialFlatPage = flatIndex?.addressToFlat(s.currentChapter, s.currentPage) ?: 0,
+                targetStripIndex = stripLayout?.itemIndexForPage(s.currentChapter, s.currentPage) ?: 0,
+                targetStripRatio = if (mode == ComicMode.STRIP) s.currentRatio else 0f,
+                restoreReady = mode == ComicMode.PAGED,
+            )
+        }
         viewModelScope.launch {
             runCatching { repo.setSettingString("comic_mode:" + bookId, mode.name) }
         }
@@ -175,7 +178,7 @@ class ComicReaderViewModel(
 
     fun toggleNightBg() {
         val next = !_state.value.nightBg
-        _state.value = _state.value.copy(nightBg = next)
+        _state.update { it.copy(nightBg = next) }
         viewModelScope.launch { runCatching { repo.setSettingString("comic_night:" + bookId, if (next) "1" else "0") } }
     }
 
@@ -185,7 +188,7 @@ class ComicReaderViewModel(
         val content = repo.getChapter(bookId, chapterIndex, includeText = false) ?: return
         val paths = content.pages
         val updated = _state.value.pagesByChapter + (chapterIndex to paths)
-        _state.value = _state.value.copy(pagesByChapter = updated)
+        _state.update { it.copy(pagesByChapter = updated) }
         // Load bounds off-thread; updates height map once done.
         val loader = ComicImageLoaderHolder.shared
         val newBounds = HashMap(_state.value.boundsByPage)
@@ -195,7 +198,7 @@ class ComicReaderViewModel(
                 if (b != null) newBounds[packPage(chapterIndex, p)] = b
             }
         }
-        _state.value = _state.value.copy(boundsByPage = newBounds)
+        _state.update { it.copy(boundsByPage = newBounds) }
     }
 
     fun pagePath(chapter: Int, page: Int): String? {
@@ -208,14 +211,15 @@ class ComicReaderViewModel(
         val flat = flatIndex ?: return
         if (flat.total == 0 || flatPage !in 0 until flat.total) return
         val addr = flat.flatToAddress(flatPage)
-        val count = _state.value.chapters.getOrNull(addr.chapterIndex)?.pageCount ?: 1
-        _state.value = _state.value.copy(
-            currentChapter = addr.chapterIndex,
-            currentPage = addr.pageInChapter,
-            currentPageCount = count.coerceAtLeast(1),
-            currentRatio = 0f,
-            initialFlatPage = flatPage,
-        )
+        _state.update { s ->
+            s.copy(
+                currentChapter = addr.chapterIndex,
+                currentPage = addr.pageInChapter,
+                currentPageCount = (s.chapters.getOrNull(addr.chapterIndex)?.pageCount ?: 1).coerceAtLeast(1),
+                currentRatio = 0f,
+                initialFlatPage = flatPage,
+            )
+        }
         val key = addr.chapterIndex.toString() + ":" + addr.pageInChapter
         if (_state.value.restoreReady && key != lastSavedPageKey) {
             lastSavedPageKey = key
@@ -229,13 +233,14 @@ class ComicReaderViewModel(
     fun onStripAnchor(chapter: Int, page: Int, ratio: Float) {
         if (chapter !in _state.value.chapters.indices) return
         val clampedRatio = ratio.coerceIn(0f, 1f)
-        val count = _state.value.chapters.getOrNull(chapter)?.pageCount ?: 1
-        _state.value = _state.value.copy(
-            currentChapter = chapter,
-            currentPage = page,
-            currentPageCount = count.coerceAtLeast(1),
-            currentRatio = clampedRatio,
-        )
+        _state.update { s ->
+            s.copy(
+                currentChapter = chapter,
+                currentPage = page,
+                currentPageCount = (s.chapters.getOrNull(chapter)?.pageCount ?: 1).coerceAtLeast(1),
+                currentRatio = clampedRatio,
+            )
+        }
         if (!_state.value.restoreReady) return
         // Persist on chapter/page change or >= 3% intra-page movement (settle-driven).
         val key = chapter.toString() + ":" + page + ":" + (clampedRatio * 20).toInt()
@@ -252,16 +257,18 @@ class ComicReaderViewModel(
         val target = (_state.value.currentChapter + delta).coerceIn(0, (_state.value.chapters.size - 1).coerceAtLeast(0))
         val firstPage = 0
         val newFlat = flatIndex?.addressToFlat(target, firstPage) ?: 0
-        _state.value = _state.value.copy(
-            initialFlatPage = newFlat,
-            targetStripIndex = stripLayout?.itemIndexForPage(target, firstPage) ?: 0,
-            targetStripRatio = 0f,
-            currentChapter = target,
-            currentPage = 0,
-            currentRatio = 0f,
-        )
-        // Bump nonce so active reader scrolls to the requested chapter start once.
-        _state.value = _state.value.copy(chapterJumpNonce = _state.value.chapterJumpNonce + 1)
+        _state.update { s ->
+            s.copy(
+                initialFlatPage = newFlat,
+                targetStripIndex = stripLayout?.itemIndexForPage(target, firstPage) ?: 0,
+                targetStripRatio = 0f,
+                currentChapter = target,
+                currentPage = 0,
+                currentRatio = 0f,
+                // Bump nonce so active reader scrolls to the requested chapter start once.
+                chapterJumpNonce = s.chapterJumpNonce + 1,
+            )
+        }
         viewModelScope.launch {
             ensureChapterLoaded(target)
             if (_state.value.restoreReady || _state.value.mode == ComicMode.STRIP) {

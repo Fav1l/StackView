@@ -19,6 +19,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -91,7 +92,7 @@ class TextReaderViewModel(
                 Log.i("TextReader", "restored ch=" + initCh + " charOffset=" + initOffset + " fontSp=" + style.fontSize + " pageMode=" + style.pageMode)
             }.onFailure { e ->
                 Log.e("TextReader", "load failed: " + e.message, e)
-                _state.value = _state.value.copy(loading = false, error = e.message ?: "打开书籍失败")
+                _state.update { it.copy(loading = false, error = e.message ?: "打开书籍失败") }
             }
         }
     }
@@ -112,7 +113,7 @@ class TextReaderViewModel(
             if (_state.value.bodies.containsKey(idx) || prefetchJobs.containsKey(idx)) continue
             prefetchJobs[idx] = viewModelScope.launch {
                 val text = runCatching { repo.getChapter(bookId, idx, includeText = true)?.text.orEmpty() }.getOrDefault("")
-                _state.value = _state.value.copy(bodies = (_state.value.bodies + (idx to text)).filterKeys { kotlin.math.abs(it - center) <= 3 })
+                _state.update { it.copy(bodies = (_state.value.bodies + (idx to text)).filterKeys { kotlin.math.abs(it - center) <= 3 }) }
                 prefetchJobs.remove(idx)
             }
         }
@@ -125,7 +126,7 @@ class TextReaderViewModel(
     fun setPageAnchor(charOffset: Int) {
         val s = _state.value
         if (s.loading || charOffset == s.anchorCharOffset) return
-        _state.value = s.copy(anchorCharOffset = charOffset)
+        _state.update { it.copy(anchorCharOffset = charOffset) }
         viewModelScope.launch { runCatching { repo.saveTextProgress(bookId, s.chapterIndex, charOffset) } }
     }
 
@@ -135,11 +136,11 @@ class TextReaderViewModel(
         if (target !in s.chapters.indices || target == s.chapterIndex) return
         val toEnd = fraction != null && fraction >= 0.99f
         val offset = if (toEnd) (s.chapters[target].charCount - 1).coerceAtLeast(0).toInt() else 0
-        _state.value = s.copy(chapterIndex = target, anchorCharOffset = offset)
+        _state.update { it.copy(chapterIndex = target, anchorCharOffset = offset) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(target)) {
                 val text = runCatching { repo.getChapter(bookId, target, true)?.text.orEmpty() }.getOrDefault("")
-                _state.value = _state.value.copy(bodies = _state.value.bodies + (target to text))
+                _state.update { it.copy(bodies = _state.value.bodies + (target to text)) }
             }
             runCatching { repo.saveTextProgress(bookId, target, offset) }
             prefetchAround(target)
@@ -158,11 +159,11 @@ class TextReaderViewModel(
             toEnd -> (maxOffset - 1).coerceAtLeast(0)
             else -> 0
         }
-        _state.value = s.copy(chapterIndex = chapterIndex, anchorCharOffset = offset, bodies = s.bodies.filterKeys { kotlin.math.abs(it - chapterIndex) <= 3 })
+        _state.update { it.copy(chapterIndex = chapterIndex, anchorCharOffset = offset, bodies = s.bodies.filterKeys { kotlin.math.abs(it - chapterIndex) <= 3 }) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(chapterIndex)) {
                 val text = runCatching { repo.getChapter(bookId, chapterIndex, true)?.text.orEmpty() }.getOrDefault("")
-                _state.value = _state.value.copy(bodies = _state.value.bodies + (chapterIndex to text))
+                _state.update { it.copy(bodies = _state.value.bodies + (chapterIndex to text)) }
             }
             runCatching { repo.saveTextProgress(bookId, chapterIndex, offset) }
             prefetchAround(chapterIndex)
@@ -178,7 +179,7 @@ class TextReaderViewModel(
     }
 
     fun updateStyle(style: BookStyle) {
-        _state.value = _state.value.copy(style = style)
+        _state.update { it.copy(style = style) }
         styleSaveJob?.cancel()
         styleSaveJob = viewModelScope.launch {
             delay(200)
@@ -187,7 +188,7 @@ class TextReaderViewModel(
     }
 
     fun updateEyeCare(ec: EyeCareSettings) {
-        _state.value = _state.value.copy(eyeCare = ec)
+        _state.update { it.copy(eyeCare = ec) }
         eyeCareSaveJob?.cancel()
         eyeCareSaveJob = viewModelScope.launch {
             delay(150)
@@ -199,7 +200,7 @@ class TextReaderViewModel(
         viewModelScope.launch {
             runCatching { repo.addBookmark(bookId, chapterIdx, ProgressLocator.CharOffset(charOffset), label) }
                 .onSuccess { bm ->
-                    _state.value = _state.value.copy(bookmarks = listOf(bm) + _state.value.bookmarks)
+                    _state.update { it.copy(bookmarks = listOf(bm) + _state.value.bookmarks) }
                 }
         }
     }
@@ -207,12 +208,15 @@ class TextReaderViewModel(
     fun removeBookmark(id: String) {
         viewModelScope.launch {
             runCatching { repo.deleteBookmark(id) }
-            _state.value = _state.value.copy(bookmarks = _state.value.bookmarks.filterNot { it.id == id })
+            _state.update { it.copy(bookmarks = it.bookmarks.filterNot { b -> b.id == id }) }
         }
     }
 
     fun refreshBookmarks() {
-        viewModelScope.launch { _state.value = _state.value.copy(bookmarks = repo.listBookmarks(bookId)) }
+        viewModelScope.launch {
+            val list = repo.listBookmarks(bookId)
+            _state.update { it.copy(bookmarks = list) }
+        }
     }
 
     fun flushNow() {

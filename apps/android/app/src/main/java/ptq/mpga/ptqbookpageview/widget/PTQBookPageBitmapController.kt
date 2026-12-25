@@ -14,7 +14,7 @@ private val BITMAP_COLOR_CONFIG = Bitmap.Config.ARGB_8888
  *
  * 使用SideEffect监听重组，如果重组发生，则重画当前三页
  */
-internal class PTQBookPageBitmapController(@IntRange(from = 0L) var totalPage: Int) {
+internal class PTQBookPageBitmapController(@param:IntRange(from = 0L) var totalPage: Int) {
 
     //记录前一页，当前页，后一页，如果current==0，则bitmapBuffer[0]为null。current==total同理
     private val bitmapBuffer = arrayOfNulls<Bitmap?>(3)
@@ -115,7 +115,7 @@ internal class PTQBookPageBitmapController(@IntRange(from = 0L) var totalPage: I
             it.setBitmap(null)
         }
 
-        needBitmapPages.removeFirst()
+        needBitmapPages.removeAt(0)
         if (needBitmapPages.isEmpty()) return
         exeRecompositionBlock?.let { it() }
     }

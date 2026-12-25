@@ -13,9 +13,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (VolumeKeyTurnGate.handle(event)) return true
-        return super.dispatchKeyEvent(event)
+    // Activity-level key hooks (not ComponentActivity.dispatchKeyEvent, which androidx restricts
+    // to its own library group): reader pages turn on volume keys only when a handler is registered.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (VolumeKeyTurnGate.handleDown(keyCode, event.repeatCount)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (VolumeKeyTurnGate.handleUp(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

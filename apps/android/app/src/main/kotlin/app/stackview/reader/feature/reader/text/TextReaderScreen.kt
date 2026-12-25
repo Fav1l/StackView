@@ -447,7 +447,7 @@ private fun TocBookmarksSheet(
             Box(Modifier.fillMaxWidth().height(1.dp).background(tone.line))
             if (tab == 0) {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(chapters.size) { idx ->
+                    items(count = chapters.size, key = { idx -> chapters[idx].index }, contentType = { "chapter" }) { idx ->
                         val ch = chapters[idx]
                         val active = idx == currentChapter
                         Row(
@@ -478,7 +478,7 @@ private fun TocBookmarksSheet(
                     }
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                        items(bookmarks.size) { idx ->
+                        items(count = bookmarks.size, key = { idx -> bookmarks[idx].id }, contentType = { "bookmark" }) { idx ->
                             val bm = bookmarks[idx]
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable { onPickBookmark(bm) }.padding(vertical = 10.dp),
