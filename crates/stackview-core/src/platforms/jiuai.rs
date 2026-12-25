@@ -230,6 +230,92 @@ pub fn novel_chapter_content(chapter_url_path: &str) -> Result<String, String> {
     Ok(text)
 }
 
+/// 手机版首页五区解析结果。
+pub struct MobileHome {
+    pub editor_picks: Vec<PlatformItem>,
+    pub rank_items: Vec<PlatformItem>,
+    pub hot_items: Vec<PlatformItem>,
+    pub latest_items: Vec<PlatformItem>,
+}
+/// 手机版首页五区结构（编辑推荐/小说排行榜/热门小说/热门专题/最新小说）。
+/// 返回 (editor_picks, rank_items, hot_items, latest_items)，专题 banner 暂不解析。
+pub fn parse_mobile_home(html: &str) -> MobileHome {
+    let grab = |section: &str, limit: usize| -> Vec<PlatformItem> {
+        let start = match html.find(section) {
+            Some(i) => i,
+            None => return Vec::new(),
+        };
+        let ends: Vec<usize> = ["热门专题", "最新小说", "热门小说", "小说排行榜"]
+            .iter()
+            .filter_map(|k| {
+                html[start + section.len()..]
+                    .find(k)
+                    .map(|x| start + section.len() + x)
+            })
+            .filter(|&x| x > start)
+            .collect();
+        let end = ends
+            .first()
+            .copied()
+            .unwrap_or(html.len().min(start + 30000));
+        let window = &html[start..end.max(start)];
+        let href_re = regex::Regex::new(
+            r#"<a[^>]+href="(?:http://(?:www|wap)\.92xs\.info)?/book/(\d+)\.html"[^>]*>([^<]{1,80})</a>"#,
+        ).unwrap();
+        let author_re = regex::Regex::new(r"(?:作者：</aria>|作者：)([^<]{1,40})").unwrap();
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for cap in href_re.captures_iter(window) {
+            let id = cap[1].to_string();
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            if out.len() >= limit {
+                break;
+            }
+            let title = cap[2].trim().to_string();
+            if title.is_empty() {
+                continue;
+            }
+            let author = author_re
+                .captures(window)
+                .and_then(|c| c.get(1))
+                .map(|m| m.as_str().trim().to_string())
+                .unwrap_or_default();
+            out.push(PlatformItem {
+                id: id.clone(),
+                title: title.clone(),
+                cover_url: jiuai_cover_url(&id),
+                badge: String::new(),
+                updated_text: String::new(),
+                extra: if author.is_empty() {
+                    String::new()
+                } else {
+                    author.clone()
+                },
+            });
+        }
+        out
+    };
+    MobileHome {
+        editor_picks: grab("编辑推荐", 12),
+        rank_items: grab("小说排行榜", 20),
+        hot_items: grab("热门小说", 12),
+        latest_items: grab("最新小说", 12),
+    }
+}
+
+/// 拉取手机版首页并解析五区。
+pub fn mobile_home() -> Result<MobileHome, String> {
+    let url = format!("{BASE}/");
+    let bytes = super::cache::http_get_doh(&url, UA, Some(BASE))?;
+    let html = String::from_utf8_lossy(&bytes).into_owned();
+    let home = parse_mobile_home(&html);
+    if home.editor_picks.is_empty() && home.rank_items.is_empty() {
+        return Err("手机版首页解析为空".into());
+    }
+    Ok(home)
+}
 /// Pure toc parser: /html/{book_id}/{chapter_id}.html anchors (全目录页 4000+ 章实测).
 pub fn parse_toc_html(html: &str, book_id: &str) -> Vec<NovelChapter> {
     let re = regex::Regex::new(&format!(

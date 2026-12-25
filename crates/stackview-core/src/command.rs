@@ -770,6 +770,15 @@ impl CoreEngine {
                 }
                 Ok(Value::Object(m))
             }
+            "platform.jiuai.home" => {
+                let home = crate::platforms::jiuai::mobile_home().map_err(EngineError::Io)?;
+                Ok(json!({
+                    "editor_picks": home.editor_picks,
+                    "rank_items": home.rank_items,
+                    "hot_items": home.hot_items,
+                    "latest_items": home.latest_items,
+                }))
+            }
             "platform.jiuai.rank" => {
                 let refresh = args
                     .get("refresh")
