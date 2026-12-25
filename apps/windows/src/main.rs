@@ -12,6 +12,7 @@ mod reader_comic;
 mod reader_text;
 mod selftest;
 mod ui_draw;
+mod uia;
 mod wic;
 mod worker;
 
@@ -1144,9 +1145,43 @@ impl App {
         });
     }
 
+    /// Keep the UIA snapshot in sync with the visible screen (Gate W0-1).
+    pub fn uia_update_snapshot(&self) {
+        let summary = match self.screen {
+            Screen::Shelf => {
+                let (all, t, c) = self.shelf.counts();
+                let _ = all;
+                format!("书架：小说 {t} · 漫画 {c}")
+            }
+            Screen::Text => match self.text_reader.as_ref() {
+                Some(tr) => {
+                    let ch = tr
+                        .chapters
+                        .get(tr.chapter_index)
+                        .map(|c| c.title.clone())
+                        .unwrap_or_default();
+                    format!("小说阅读：{} · {}", tr.book.title, ch)
+                }
+                None => "小说阅读".to_string(),
+            },
+            Screen::Comic => match self.comic_reader.as_ref() {
+                Some(cr) => {
+                    let ch = cr
+                        .chapters
+                        .get(cr.anchor.chapter as usize)
+                        .map(|c| c.title.clone())
+                        .unwrap_or_default();
+                    format!("漫画阅读：{} · {}", cr.book.title, ch)
+                }
+                None => "漫画阅读".to_string(),
+            },
+        };
+        uia::set_snapshot("StackView", &summary);
+    }
     pub fn go_back_shelf(&mut self, hwnd: HWND) {
         self.save_progress_now("leave_reader");
         self.screen = Screen::Shelf;
+        self.uia_update_snapshot();
         self.text_reader = None;
         self.comic_reader = None;
         self.pending_open_book = None;
@@ -1296,6 +1331,7 @@ impl App {
                         self.text_reader = Some(tr);
                         self.comic_reader = None;
                         self.screen = Screen::Text;
+                        self.uia_update_snapshot();
                         self.layout_key_cur = None;
                         self.pending_snap_to_page_top = false;
                         self.last_saved_key.clear();
@@ -1320,6 +1356,7 @@ impl App {
                         self.comic_reader = Some(cr);
                         self.text_reader = None;
                         self.screen = Screen::Comic;
+                        self.uia_update_snapshot();
                         self.strip_settle_since = None;
                         self.last_saved_key.clear();
                         self.request_comic_chapter(ch0);
@@ -3254,6 +3291,11 @@ unsafe extern "system" fn wnd_proc(
                 }
             }
             WM_ERASEBKGND => return LRESULT(1),
+            WM_GETOBJECT => {
+                if let Some(lr) = uia::handle_wm_getobject(hwnd, wparam, lparam) {
+                    return lr;
+                }
+            }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let _ = BeginPaint(hwnd, &mut ps);
@@ -3898,6 +3940,7 @@ pub fn run_message_loop() -> i32 {
     );
 
     TICK_HWND_GLOBAL.store(hwnd.0 as usize, std::sync::atomic::Ordering::Relaxed);
+    app.uia_update_snapshot();
     app.create_native_controls(hwnd, instance);
     app.rebuild_ui_font_for_dpi(hwnd);
     app.layout_controls(hwnd);
