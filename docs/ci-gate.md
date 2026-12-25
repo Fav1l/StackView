@@ -51,7 +51,7 @@ cargo test -p stackview-windows --offline
 | Windows | `tools/uia_probe.cpp`（`cl /utf-8 /EHsc /MT uia_probe.cpp /Fe:uia_probe.exe /link ole32.lib oleaut32.lib uiautomationcore.lib user32.lib gdi32.lib`） | 原始 COM `IUIAutomation` 读树：`--std` 基线应得 `Edit`(`ValuePattern` 往返) + `Button`(`InvokePattern`)；对 StackView 窗口应能读到原生控件与（W0-1 完成后）自绘节点 |
 | Windows | `python tools/verify_win_strip_pixels.py` | 条漫切片 trace（hits>0 / misses==0 / vis_top≥0）与像素（标尺红刻度、纸面色占比、占位色不占优）**同时**成立；异常路径 fail-closed（缺任一必需检查即失败） |
 
-当前基线（2026-12-25）：Android 冒烟 **14/14 通过，Android Studio Emulator（AVD `stackview_api36`，primary）**；Windows 自测 20/20（缓存预算跟随 `--cache-mb`）、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 默认 24MiB 缓存 `gate_checks` 全项 true，总峰值 WS ≈96MB 仍超 80MB 红线且缓存已排除为主因（预算曲线证据见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md) §5.4 W0-3，待用户裁定）。
+当前基线（2026-12-25）：Android 冒烟 **14/14 通过，Android Studio Emulator（AVD `stackview_api36`，primary）**；Windows 自测 20/20、强杀恢复 3/3、条漫像素门禁 9/9（Gate W0-2）、`--bench` 默认 24MiB 缓存 `gate_checks` 全项 true（含新增 `peak_ws_under_100mb`）。**内存红线 2026-12-25 修订：空闲 WS ≤70MB、全量压力峰值 WS ≤100MB**（原 80MB 经两轮深挖证明在 GPU 驱动 + D2D 栈下结构性不可达，账目见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md) §5.4 W0-3；实测环境：NVIDIA / 150% DPI / 2560×1440，Release 硬件渲染）。
 
 ## 文档与流程门禁（同一 `ci-gate` 内）
 

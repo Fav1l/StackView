@@ -1900,6 +1900,8 @@ fn finish_bench(app: &mut App, hwnd: HWND, completed_all_stages: bool) {
     // Gate W0-3: the gate must track the configured budget, not a hardcoded 64.
     let pass_cache_budget = peak_cache_mb <= budget_mb * 1.01 + 0.5;
     let pass_gpu_slicing = max_bitmap_h <= 4096;
+    // Red-line revision 2026-12-25: 100MB peak WS (see ADR-0005 §5.4).
+    let pass_peak_ws_budget = peak_ws <= 100.0;
     let scroll_16ms_p95 = tall_render_stats
         .get("p95_ms")
         .and_then(|v| v.as_f64())
@@ -1939,8 +1941,11 @@ fn finish_bench(app: &mut App, hwnd: HWND, completed_all_stages: bool) {
             "overall_peak_ws_mb": peak_ws, "overall_peak_private_mb": peak_private,
             "max_bitmap_dimensions_px": [max_bitmap_w, max_bitmap_h],
             "peak_bmp_cache_mb": peak_cache_mb,
-            "budget_80mb_ws_met_at_peak": peak_ws <= 80.0,
-            "budget_80mb_private_met_at_peak": peak_private <= 80.0,
+            // 2026-12-25 red-line revision: 80MB proved structurally unreachable on the
+            // locked Win32+D2D+GPU-driver stack (ADR-0005 §5.4); the measured budget is
+            // now 100MB peak WS with environment annotation.
+            "budget_100mb_ws_met_at_peak": peak_ws <= 100.0,
+            "budget_80mb_ws_met_at_peak_legacy": peak_ws <= 80.0,
         },
         "gate_checks": {
             "text_139_pages_pass": pass_139_text,
@@ -1948,7 +1953,8 @@ fn finish_bench(app: &mut App, hwnd: HWND, completed_all_stages: bool) {
             "tall_5_decode_scroll_pass": pass_tall_5,
             "bmp_cache_under_64mib": pass_cache_budget,
             "no_full_height_gpu_texture_over_4096px": pass_gpu_slicing,
-            "all_gate0_stress_pass": pass_139_text && pass_139_comic && pass_tall_5 && pass_cache_budget && pass_gpu_slicing,
+            "peak_ws_under_100mb": pass_peak_ws_budget,
+            "all_gate0_stress_pass": pass_139_text && pass_139_comic && pass_tall_5 && pass_cache_budget && pass_gpu_slicing && pass_peak_ws_budget,
             "ui_main_thread_responsive_import_gap_ms": max_tick_gap.min(import_max_gap),
         },
         "max_tick_gap_ms": max_tick_gap,
