@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -200,6 +200,22 @@ impl Storage {
                 );",
             )?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            tx.commit()?;
+        }
+
+        if user_version < 2 {
+            // v2: per-book style override (M2.3). Global settings stay in `settings`;
+            // book-level rows are keyed by book_id and cascade-delete with the book.
+            let tx = self.user.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE book_style (
+                    book_id TEXT PRIMARY KEY,
+                    style_json TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+                );",
+            )?;
+            tx.pragma_update(None, "user_version", 2)?;
             tx.commit()?;
         }
 
@@ -511,6 +527,55 @@ impl Storage {
         }
     }
 
+    fn book_exists(&self, book_id: &str) -> Result<bool, StorageError> {
+        let n: i64 = self.user.query_row(
+            "SELECT COUNT(*) FROM books WHERE id = ?1",
+            params![book_id],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+    /// M2.3: per-book reader style override. `style_json` is the platform's opaque
+    /// style object; the kernel stores it verbatim (true source in library.db).
+    pub fn set_book_style(
+        &self,
+        book_id: &str,
+        style_json: &serde_json::Value,
+    ) -> Result<(), StorageError> {
+        if !self.book_exists(book_id)? {
+            return Err(StorageError::BookNotFound(format!("book {book_id} 不存在")));
+        }
+        let s = serde_json::to_string(style_json)?;
+        self.user.execute(
+            "INSERT INTO book_style (book_id, style_json, updated_at_ms) VALUES (?1,?2,?3)
+             ON CONFLICT(book_id) DO UPDATE SET style_json=excluded.style_json, updated_at_ms=excluded.updated_at_ms",
+            params![book_id, s, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_book_style(&self, book_id: &str) -> Result<Option<serde_json::Value>, StorageError> {
+        let raw: Option<String> = self
+            .user
+            .query_row(
+                "SELECT style_json FROM book_style WHERE book_id = ?1",
+                params![book_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match raw {
+            Some(s) => Ok(Some(serde_json::from_str(&s)?)),
+            None => Ok(None),
+        }
+    }
+
+    pub fn clear_book_style(&self, book_id: &str) -> Result<bool, StorageError> {
+        let n = self.user.execute(
+            "DELETE FROM book_style WHERE book_id = ?1",
+            params![book_id],
+        )?;
+        Ok(n > 0)
+    }
     pub fn remove_book(&self, book_id: &str) -> Result<Option<BookRecord>, StorageError> {
         let existing = self.get_book(book_id)?;
         if existing.is_some() {

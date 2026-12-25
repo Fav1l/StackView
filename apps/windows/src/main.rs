@@ -353,6 +353,10 @@ pub struct App {
     pub last_imported: Option<BookRecord>,
     pub last_import_error: Option<String>,
     pub last_search_text: String,
+    /// Per-book style override currently active (opened book with an override row).
+    pub book_style_override: Option<serde_json::Value>,
+    /// The book the override belongs to (None when the reader has no override row).
+    pub book_style_book_id: Option<String>,
     pub render_times_ms: Vec<f64>,
     pub selftest: Option<selftest::SelfTestState>,
     pub bench: Option<selftest::BenchState>,
@@ -479,6 +483,8 @@ impl App {
             db_gen: 100,
             last_imported: None,
             last_import_error: None,
+            book_style_override: None,
+            book_style_book_id: None,
             last_search_text: String::new(),
             render_times_ms: Vec::new(),
             selftest: None,
@@ -1024,6 +1030,12 @@ impl App {
             job_gen: self.open_gen,
             key: format!("comic_mode:{}", book_id),
         });
+        // Per-book style override (M2.3): load after OpenBook so the reader opens
+        // with the book's own style; falls back to the global default when none.
+        self.w().post_db(DbJob::LoadBookStyle {
+            job_gen: self.open_gen,
+            book_id: book_id.to_string(),
+        });
         self.dirty = true;
         let _ = hwnd;
     }
@@ -1179,6 +1191,8 @@ impl App {
         uia::set_snapshot("StackView", &summary);
     }
     pub fn go_back_shelf(&mut self, hwnd: HWND) {
+        self.book_style_override = None;
+        self.book_style_book_id = None;
         self.save_progress_now("leave_reader");
         self.screen = Screen::Shelf;
         self.uia_update_snapshot();
@@ -1205,6 +1219,16 @@ impl App {
             key: "text_style".into(),
             value: self.text_style.to_json(),
         });
+        // M2.3 per-book override: style changes while reading update BOTH the global
+        // default and the opened book's override row, so reopening this book restores
+        // exactly what the user tuned, while new books pick up the latest default.
+        if let Some(bid) = self.book_style_book_id.clone() {
+            self.book_style_override = Some(self.text_style.to_json());
+            self.w().post_db(DbJob::SaveBookStyle {
+                book_id: bid,
+                style: self.text_style.to_json(),
+            });
+        }
         self.layout_controls(hwnd);
         self.dirty = true;
     }
@@ -1552,6 +1576,31 @@ impl App {
                         }
                         if let Some((bid2, ch2, pg2, r2)) = emit_r {
                             self.trace("restored", serde_json::json!({ "book_id": bid2, "kind": "image", "unit": "page_offset", "chapter": ch2, "offset": pg2, "ratio": r2, "mode": m, "from_setting": true }));
+                            self.layout_controls(hwnd);
+                            self.dirty = true;
+                        }
+                    }
+                }
+                UiEvent::BookStyleLoaded {
+                    job_gen,
+                    book_id,
+                    style,
+                } => {
+                    if job_gen == self.open_gen {
+                        self.book_style_book_id = if style.is_some() {
+                            Some(book_id.clone())
+                        } else {
+                            None
+                        };
+                        self.book_style_override = style.clone();
+                        if let Some(v) = style {
+                            let st = TextStyleCfg::from_json(&v);
+                            self.text_style = st;
+                            if let Some(tr) = self.text_reader.as_mut() {
+                                tr.style = st;
+                            }
+                            self.refresh_text_fonts();
+                            self.layout_key_cur = None;
                             self.layout_controls(hwnd);
                             self.dirty = true;
                         }

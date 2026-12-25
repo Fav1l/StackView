@@ -46,6 +46,17 @@ pub enum DbJob {
         key: String,
         value: serde_json::Value,
     },
+    SaveBookStyle {
+        book_id: String,
+        style: serde_json::Value,
+    },
+    ClearBookStyle {
+        book_id: String,
+    },
+    LoadBookStyle {
+        job_gen: u64,
+        book_id: String,
+    },
     RemoveBook {
         job_gen: u64,
         book_id: String,
@@ -134,6 +145,11 @@ pub enum UiEvent {
         job_gen: u64,
         key: String,
         value: Option<serde_json::Value>,
+    },
+    BookStyleLoaded {
+        job_gen: u64,
+        book_id: String,
+        style: Option<serde_json::Value>,
     },
     BookmarkSaved {
         job_gen: u64,
@@ -290,6 +306,20 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                         DbJob::LoadSetting { job_gen, key } => {
                             let value = core.get_setting_typed(&key).ok().flatten();
                             push_event(&q, hwnd_raw, UiEvent::SettingLoaded { job_gen, key, value });
+                        }
+                        DbJob::SaveBookStyle { book_id, style } => {
+                            let _ = core.handle_verb("book_style.set", &serde_json::json!({ "book_id": book_id, "style": style }));
+                        }
+                        DbJob::ClearBookStyle { book_id } => {
+                            let _ = core.handle_verb("book_style.clear", &serde_json::json!({ "book_id": book_id }));
+                        }
+                        DbJob::LoadBookStyle { job_gen, book_id } => {
+                            let style = core
+                                .handle_verb("book_style.get", &serde_json::json!({ "book_id": book_id }))
+                                .ok()
+                                .and_then(|v| v.get("style").cloned())
+                                .filter(|x| !x.is_null());
+                            push_event(&q, hwnd_raw, UiEvent::BookStyleLoaded { job_gen, book_id, style });
                         }
                         DbJob::SaveBookmark { job_gen, book_id, chapter_index, locator, label } => {
                             let args = serde_json::json!({

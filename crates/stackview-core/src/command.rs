@@ -727,6 +727,25 @@ impl CoreEngine {
                 let value = self.with_storage(|st| Ok(st.get_setting(&key)?))?;
                 Ok(json!({ "value": value }))
             }
+            "book_style.get" => {
+                let book_id = req_str(args, "book_id")?;
+                let style = self.with_storage(|st| Ok(st.get_book_style(&book_id)?))?;
+                Ok(json!({ "style": style }))
+            }
+            "book_style.set" => {
+                let book_id = req_str(args, "book_id")?;
+                let style = args
+                    .get("style")
+                    .cloned()
+                    .ok_or_else(|| EngineError::BadRequest("缺少 style".into()))?;
+                self.with_storage(|st| Ok(st.set_book_style(&book_id, &style)?))?;
+                Ok(json!({ "saved": true }))
+            }
+            "book_style.clear" => {
+                let book_id = req_str(args, "book_id")?;
+                let cleared = self.with_storage(|st| Ok(st.clear_book_style(&book_id)?))?;
+                Ok(json!({ "cleared": cleared }))
+            }
             "import.txt" => {
                 if let Some(path) = args.get("path").and_then(Value::as_str) {
                     let p = abs_path(Path::new(path));
@@ -1010,7 +1029,7 @@ mod tests {
             &json!({"v":1,"verb":"core.init","args":{"storage_dir":dir}}).to_string(),
         );
         let data = call_ok(h);
-        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(1));
+        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(2));
         assert!(Path::new(&tmp.path().join("db").join("library.db")).exists());
         assert!(Path::new(&tmp.path().join("db").join("cache.db")).exists());
 
@@ -1097,6 +1116,66 @@ mod tests {
         for name in ["p1.png", "p2.png", "p10.png"] {
             assert!(folder.join(name).exists());
         }
+    }
+
+    #[test]
+    fn book_style_override_round_trips_and_cascades() {
+        let tmp = TempDirGuard::new("book-style");
+        let root = tmp.path().to_path_buf();
+        let eng = CoreEngine::open(&root).unwrap();
+        let txt = eng
+            .import_local_txt(
+                "样式测试.txt",
+                "第一章 起\n灯还亮着。\n\n第二章 续\n他抬起头。".as_bytes(),
+                Some("content://txt/style"),
+            )
+            .unwrap();
+        let book_id = txt.id.clone();
+
+        // No override initially.
+        let out = call_ok(eng.invoke(
+            &json!({"v":1,"verb":"book_style.get","args":{"book_id": book_id}}).to_string(),
+        ));
+        assert!(out.get("style").unwrap().is_null());
+
+        // Unknown book is rejected.
+        let bad = eng.invoke(&json!({"v":1,"verb":"book_style.set","args":{"book_id":"nope","style":{"fontSize":20}}}).to_string());
+        assert_eq!(call_err(bad).0, "BOOK_NOT_FOUND");
+
+        // Set + read back verbatim.
+        call_ok(
+            eng.invoke(&json!({"v":1,"verb":"book_style.set","args":{"book_id": book_id, "style":{"fontSize":22,"lineMult":2.0}}}).to_string()),
+        );
+        let out = call_ok(eng.invoke(
+            &json!({"v":1,"verb":"book_style.get","args":{"book_id": book_id}}).to_string(),
+        ));
+        let style = out.get("style").unwrap().clone();
+        assert_eq!(style.get("fontSize").and_then(Value::as_i64), Some(22));
+        assert_eq!(style.get("lineMult").and_then(Value::as_f64), Some(2.0));
+
+        // Survives engine reopen.
+        drop(eng);
+        let eng2 = CoreEngine::open(&root).unwrap();
+        let out = call_ok(eng2.invoke(
+            &json!({"v":1,"verb":"book_style.get","args":{"book_id": book_id}}).to_string(),
+        ));
+        assert_eq!(
+            out.get("style")
+                .unwrap()
+                .get("fontSize")
+                .and_then(Value::as_i64),
+            Some(22)
+        );
+
+        // Clear removes the override only.
+        let out = call_ok(eng2.invoke(
+            &json!({"v":1,"verb":"book_style.clear","args":{"book_id": book_id}}).to_string(),
+        ));
+        assert_eq!(out.get("cleared").and_then(Value::as_bool), Some(true));
+        let out = call_ok(eng2.invoke(
+            &json!({"v":1,"verb":"book_style.get","args":{"book_id": book_id}}).to_string(),
+        ));
+        assert!(out.get("style").unwrap().is_null());
     }
 
     #[test]
