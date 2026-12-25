@@ -83,7 +83,7 @@
   - [ ] **内存 ≤80MB**：空闲 WS 硬件 **63.3MB** / 软件 **47.1MB** 达标，但**峰值 WS 98.66MB / Private 215.12MB 未达标**（`budget_80mb_ws_met_at_peak=false`）→ W0-3。
   - [ ] **UIA 无障碍**：外部 `UIAutomationClient` 根空、Descendants=0；全仓 0 行 `WM_GETOBJECT`/`IRawElementProvider`；对照实验显示本机连标准 Win32 EDIT/BUTTON 也被识别为 Pane（环境侧另有缺陷）→ W0-1。
 - **Gate W0（M2.2 阻断门槛，来自 ADR-0005）**：W0-1 UIA provider + raw IUIAutomation 基线脚本；W0-2 条漫切片像素断言修复；W0-3 峰值内存 ≤80MB。任一项未过不得进入 M2.3。
-- **M2.2 Gate**：Windows 小说与漫画均杀进程回原位（**已过 3/3**：`char_offset=1011` / `page_index=5` / `page_ratio=0.78982` 且 `mode=strip`）；Windows Release 构建通过（**19.4MB 单 exe**）；**Gate W0 三项全过**。
+- **M2.2 Gate**：Windows 小说与漫画均杀进程回原位（**已过 3/3**：`char_offset=1011` / `page_index=5` / `page_ratio=0.78982` 且 `mode=strip`）；Windows Release 构建通过（**19.4MB 单文件**；分发定为安装版 + 便携版，单 exe 非硬指标）；**Gate W0 三项全过**。
 
 ### M2.3 · 壳层 P0 成型与原型脚手架彻底退役（各 50%）
 
