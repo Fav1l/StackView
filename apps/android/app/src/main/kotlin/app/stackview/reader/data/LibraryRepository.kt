@@ -134,6 +134,19 @@ class LibraryRepository(context: Context) {
         out
     }
 
+    /** M2.3: comic page bookmark = kernel bookmark with a PageOffset locator. */
+    suspend fun addComicBookmark(
+        bookId: String,
+        chapterIndex: Int,
+        pageIndex: Int,
+        ratio: Float,
+        label: String,
+    ): BookmarkItem = addBookmark(
+        bookId,
+        chapterIndex,
+        ProgressLocator.PageOffset(pageIndex = pageIndex, ratio = ratio),
+        label,
+    )
     suspend fun addBookmark(bookId: String, chapterIndex: Int, locator: ProgressLocator, label: String): BookmarkItem = withContext(Dispatchers.IO) {
         val o = bridge("bookmark.save", JSONObject()
             .put("book_id", bookId)

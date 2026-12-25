@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.stackview.reader.core.model.ChapterSummary
 import app.stackview.reader.core.model.ProgressLocator
+import app.stackview.reader.data.BookmarkItem
 import app.stackview.reader.data.LibraryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -37,6 +38,7 @@ data class ComicReaderState(
     val currentRatio: Float = 0f,
     val chromeVisible: Boolean = false,
     val chapterJumpNonce: Int = 0,
+    val bookmarks: List<BookmarkItem> = emptyList(),
 )
 
 class ComicReaderViewModel(
@@ -132,6 +134,8 @@ class ComicReaderViewModel(
                     currentPageCount = safePageCount,
                     currentRatio = initRatio,
                     chromeVisible = false,
+                    // loadBookmarks races with load(): keep whichever arrived first.
+                    bookmarks = _state.value.bookmarks,
                 )
             }.onFailure { e ->
                 Log.e("ComicReader", "load failed: " + e.message, e)
@@ -277,6 +281,57 @@ class ComicReaderViewModel(
         }
     }
 
+    // ---------------- M2.3 书内导航：页书签（kernel bookmarks, PageOffset locator） ----------------
+
+    fun loadBookmarks() {
+        viewModelScope.launch {
+            val list = runCatching { repo.listBookmarks(bookId) }
+                .onFailure { Log.e("ComicReader", "loadBookmarks failed", it) }
+                .getOrDefault(emptyList())
+            Log.i("ComicReader", "bookmarks loaded n=" + list.size)
+            _state.update { it.copy(bookmarks = list) }
+        }
+    }
+
+    fun addPageBookmark() {
+        val s = _state.value
+        val label = "第 " + (s.currentPage + 1) + " 页"
+        viewModelScope.launch {
+            val bm = runCatching {
+                repo.addComicBookmark(bookId, s.currentChapter, s.currentPage, s.currentRatio, label)
+            }.getOrNull()
+            if (bm != null) _state.update { it.copy(bookmarks = it.bookmarks + bm) }
+        }
+    }
+
+    fun deleteBookmark(id: String) {
+        viewModelScope.launch {
+            runCatching { repo.deleteBookmark(id) }
+            _state.update { it.copy(bookmarks = it.bookmarks.filterNot { b -> b.id == id }) }
+        }
+    }
+
+    /** Navigate to an exact page (bookmark pick): paged uses flat index, strip uses item index. */
+    fun jumpToPage(chapter: Int, page: Int) {
+        val s = _state.value
+        val target = chapter.coerceIn(0, (s.chapters.size - 1).coerceAtLeast(0))
+        val newFlat = flatIndex?.addressToFlat(target, page) ?: 0
+        _state.update { it.copy(
+            initialFlatPage = newFlat,
+            targetStripIndex = stripLayout?.itemIndexForPage(target, page) ?: 0,
+            targetStripRatio = 0f,
+            currentChapter = target,
+            currentPage = page,
+            currentRatio = 0f,
+            chapterJumpNonce = s.chapterJumpNonce + 1,
+        ) }
+        viewModelScope.launch {
+            ensureChapterLoaded(target)
+            if (_state.value.restoreReady || _state.value.mode == ComicMode.STRIP) {
+                runCatching { repo.saveComicProgress(bookId, target, page, 0f) }
+            }
+        }
+    }
     fun flushNow() {
         val s = _state.value
         if (s.chapters.isEmpty()) return

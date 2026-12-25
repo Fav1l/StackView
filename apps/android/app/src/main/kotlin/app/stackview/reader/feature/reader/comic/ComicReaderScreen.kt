@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -24,25 +25,35 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -70,6 +82,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stackview.reader.data.BookmarkItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -91,11 +104,13 @@ fun ComicReaderScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) { viewModel.load() }
+    LaunchedEffect(Unit) { viewModel.load(); viewModel.loadBookmarks() }
     DisposableEffect(Unit) {
         onDispose { viewModel.flushNow() }
     }
 
+    var showNav by remember { mutableStateOf(false) }
+    var navTab by remember { mutableIntStateOf(0) }
     val bg = if (state.nightBg) NightBg else PaperBg
     val ink = if (state.nightBg) NightInk else PaperInk
 
@@ -166,6 +181,18 @@ fun ComicReaderScreen(
                     fontSize = 13.sp,
                     modifier = Modifier.clickable { viewModel.toggleNightBg() }.padding(10.dp),
                 )
+                Text(
+                    "目录",
+                    color = AccentVermilion,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable { showNav = true }.padding(10.dp),
+                )
+                Text(
+                    "＋书签",
+                    color = AccentVermilion,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable { viewModel.addPageBookmark() }.padding(10.dp),
+                )
             }
         }
 
@@ -220,7 +247,33 @@ fun ComicReaderScreen(
             }
         }
     }
-}
+
+        if (showNav) {
+            ComicNavSheet(
+                state = state,
+                initialTab = navTab,
+                onDismiss = { showNav = false },
+                onPickChapter = { idx ->
+                    navTab = 0
+                    showNav = false
+                    val delta = idx - state.currentChapter
+                    viewModel.jumpToChapter(delta)
+                },
+                onPickPage = { chapter, page ->
+                    showNav = false
+                    viewModel.jumpToPage(chapter, page)
+                },
+                onPickBookmark = { bm ->
+                    showNav = false
+                    val loc = bm.locator
+                    if (loc is app.stackview.reader.core.model.ProgressLocator.PageOffset) {
+                        viewModel.jumpToPage(bm.chapterIndex, loc.pageIndex)
+                    }
+                },
+                onDeleteBookmark = { viewModel.deleteBookmark(it) },
+            )
+        }
+    }
 
 @Composable
 private fun ModeCapsuleToggle(mode: ComicMode, onSelect: (ComicMode) -> Unit, modifier: Modifier = Modifier) {
@@ -660,5 +713,176 @@ private fun BackChevron(color: Color) {
             lineTo(size.width * 0.64f, size.height * 0.8f)
         }
         drawPath(p, color = color, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** M2.3 书内导航：章节 / 页格（当前章缩略图网格）/ 书签 三 tab。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ComicNavSheet(
+    state: ComicReaderState,
+    initialTab: Int,
+    onDismiss: () -> Unit,
+    onPickChapter: (Int) -> Unit,
+    onPickPage: (Int, Int) -> Unit,
+    onPickBookmark: (BookmarkItem) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+) {
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (state.currentChapter - 2).coerceAtLeast(0),
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ChromeSurface,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        ) {
+            Text(state.title, color = PaperInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                "共 " + state.chapters.size + " 话 · 第 " + (state.currentChapter + 1) + " 话 第 " + (state.currentPage + 1) + " 页",
+                color = Color(0xFF9A948D),
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("章节", "页格", "书签 (" + state.bookmarks.size + ")").forEachIndexed { idx, label ->
+                    val active = tab == idx
+                    Column(
+                        modifier = Modifier.weight(1f).clickable { tab = idx }.padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            label,
+                            color = if (active) PaperInk else Color(0xFF7D7872),
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.width(28.dp).height(2.dp).background(if (active) AccentVermilion else Color.Transparent))
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE5E1DC)))
+            when (tab) {
+                0 -> LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    itemsIndexed(state.chapters, key = { _, ch -> ch.index }, contentType = { _, _ -> "chapter" }) { idx, ch ->
+                        val active = idx == state.currentChapter
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) Color(0xFFF6EAE5) else Color.Transparent)
+                                .clickable { onPickChapter(idx) }
+                                .padding(horizontal = 10.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(modifier = Modifier.width(3.dp).height(16.dp).background(if (active) AccentVermilion else Color.Transparent))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                (idx + 1).toString() + ". " + ch.title,
+                                color = if (active) AccentVermilion else PaperInk,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                1 -> ChapterPageGrid(state, onPickPage)
+                else -> BookmarkList(state, onPickBookmark, onDeleteBookmark)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterPageGrid(state: ComicReaderState, onPickPage: (Int, Int) -> Unit) {
+    val pages = state.pagesByChapter[state.currentChapter].orEmpty()
+    if (pages.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+            Text("本章页面尚未加载。翻到本章后再打开页格。", color = Color(0xFF9A948D), fontSize = 13.sp)
+        }
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(4),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+        state = rememberLazyGridState(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(count = pages.size, key = { i -> "pg-" + state.currentChapter + "-" + i }, span = { GridItemSpan(1) }) { i ->
+            val path = pages[i]
+            var thumb by remember(path) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+            LaunchedEffect(path) {
+                thumb = ComicImageLoaderHolder.shared.loadPageBitmap(path, 320)?.asImageBitmap()
+            }
+            val current: androidx.compose.ui.graphics.ImageBitmap? = thumb
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (i == state.currentPage) Color(0xFFF6EAE5) else Color(0xFFF1EFE9))
+                    .clickable { onPickPage(state.currentChapter, i) }
+                    .padding(4.dp),
+            ) {
+                if (current != null) {
+                    Image(
+                        current,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Box(Modifier.fillMaxWidth().height(120.dp).background(Color(0xFFE9E5DF)))
+                }
+                Text(
+                    (i + 1).toString(),
+                    color = if (i == state.currentPage) AccentVermilion else Color(0xFF7D7872),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookmarkList(
+    state: ComicReaderState,
+    onPickBookmark: (BookmarkItem) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+) {
+    if (state.bookmarks.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+            Text("还没有页书签。", color = Color(0xFF9A948D), fontSize = 13.sp)
+        }
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        itemsIndexed(state.bookmarks, key = { _, bm -> bm.id }, contentType = { _, _ -> "bookmark" }) { _, bm ->
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onPickBookmark(bm) }.padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        state.chapters.getOrNull(bm.chapterIndex)?.title ?: ("第 " + (bm.chapterIndex + 1) + " 话"),
+                        color = PaperInk,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        bm.label,
+                        color = Color(0xFF7D7872),
+                        fontSize = 12.sp,
+                    )
+                }
+                Text("删除", color = AccentVermilion, fontSize = 12.sp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(8.dp))
+            }
+        }
     }
 }
