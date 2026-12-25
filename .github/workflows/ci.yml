@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: fmt (rustfmt)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.100.1 with rustfmt
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: rustfmt
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+
+  core-linux:
+    name: core tests (ubuntu, no Windows shell)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.100.1
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+      # stackview-windows links Win32 APIs and is validated in the windows job.
+      - name: Workspace tests excluding Windows UI shell
+        run: cargo test --workspace --exclude stackview-windows --locked
+      - name: Check JNI crate on Linux
+        run: cargo check -p stackview-jni --locked
+
+  windows:
+    name: windows check + clippy + tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.100.1 with clippy and rustfmt
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+      - name: Workspace full compile check (all targets)
+        run: cargo check --workspace --all-targets --locked
+      - name: Clippy, warnings are errors
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Core tests (Windows host)
+        run: cargo test -p stackview-core --locked
+      - name: Windows shell tests
+        run: cargo test -p stackview-windows --locked
+
+  android:
+    name: android assemble + lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: assembleDebug + lintDebug + unit tests
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+      - name: Upload lint report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: |
+            apps/android/app/build/reports/lint-results-debug.html
+            apps/android/app/build/intermediates/lint_intermediate_text_report/**/lint-results-debug.txt
+          if-no-files-found: ignore
+  gate:
+    name: ci-gate
+    if: always()
+    needs: [fmt, core-linux, windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every gate job to succeed
+        run: |
+          test "${{ needs.fmt.result }}" = "success"
+          test "${{ needs.core-linux.result }}" = "success"
+          test "${{ needs.windows.result }}" = "success"
+          test "${{ needs.android.result }}" = "success"

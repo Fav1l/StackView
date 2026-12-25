@@ -1,0 +1,55 @@
+# CI 门禁（合并前必须为绿）
+
+> 建立：2026-12-25（用户硬约束：CI 门禁优先于任何技术栈选型/迁移结论）。
+> 工作流：[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) · PR 模板：[`.github/pull_request_template.md`](../.github/pull_request_template.md)
+
+## 门禁组成
+
+| Job | Runner | 命令 | 目的 |
+|---|---|---|---|
+| `fmt` | ubuntu-latest | `cargo fmt --all -- --check` | 格式一致性 |
+| `core-linux` | ubuntu-latest | `cargo test --workspace --exclude stackview-windows --locked`；`cargo check -p stackview-jni --locked` | 不依赖 Windows UI 的共享内核测试（当前 47 项）与 JNI crate 编译 |
+| `windows` | windows-latest | `cargo check --workspace --all-targets --locked`；`cargo clippy --workspace --all-targets --locked -- -D warnings`；`cargo test -p stackview-core --locked`；`cargo test -p stackview-windows --locked` | 壳与内核全量编译检查、clippy 零告警、Windows 侧 5 项单测 |
+| `android` | ubuntu-latest | JDK 17 + Android SDK → `./gradlew --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`；失败时上传 lint 报告 | Android 编译、**lint 错误即失败**（`abortOnError` + `Deprecation`/`NewApi`/`RestrictedApi` 升 error）、JVM 单测 |
+| `ci-gate` | ubuntu-latest | 汇总 `needs` 的四个 job | 唯一必需状态检查；任何前置失败则 gate 失败 |
+
+`fmt` / `core-linux` / `windows` / `android` 四个 job **并行**执行；`windows` 内 shell 与内核全量编译检查不依赖 `core-linux` 的产物；`android` 只依赖 Gradle 与 Android SDK。
+
+## 合并门禁设置（有远端后立即启用）
+
+1. 推送仓库并开启 GitHub Actions。
+2. 在 `Settings → Branches` 对 `main` 添加分支保护规则：Require status checks to pass → 选择 **`ci-gate`**；Require branches to be up to date；禁止直接 push。
+3. 不配置“跳过 CI”的自动合并；失败时先修，不得绕过。
+
+> 当前仓库无 git remote，因此本次只完成了工作流落盘与**本机等价验证**（见下）；GitHub 托管执行待远端建立后确认。
+
+## 本机等价验证（2026-12-25，Windows）
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --offline -- -D warnings
+cargo test -p stackview-core --offline
+cargo test -p stackview-windows --offline
+```
+
+结果：fmt 通过；clippy `-D warnings` 通过（0 告警）；stackview-core 47 passed；stackview-windows 5 passed。
+
+## 运行时冒烟（不进 GitHub 托管 runner，必须本地或自托管跑并把产物归档）
+
+托管 runner 没有交互桌面、也没有 MuMu，因此下列脚本**不**放进 `ci-gate`，但每次涉及窗口/列表/翻页的改动必须跑并把 JSON/截图路径写进 PR：
+
+| 平台 | 脚本 | 断言 |
+|---|---|---|
+| Android | `tools/verify_android_smoke.py` | 拒绝非模拟器序列号（真机红线）；安装；冷启动计时；书架/阅读器截图体积；`ComicReader: restored` 日志；两次返回键落点（阅读器→书架→桌面）；无 `FATAL EXCEPTION`；`.so` LOAD 段 16 KB 对齐 |
+| Windows | `StackView.exe --self-test <json>` | 21 项 IME/字体/Tab/前台不被抢 |
+| Windows | `python tools/verify_win_restore.py` | 强杀（TerminateProcess）后 `char_offset` / `page_index` / `page_ratio`+`mode` 三模式原位恢复 |
+| Windows | `StackView.exe --bench <dir>` | 小说 642 页、漫画 150 页、5 张 12000–20000px 长图、位图缓存 ≤64MiB、帧时间 p95 |
+
+当前基线（2026-12-25）：Android 冒烟 12/12 通过；Windows 自测 21/21、强杀恢复 3/3、`--bench` 最终 run `gate_checks` 全项 true（峰值内存仍未达标，见 [ADR-0005](adr/0005-windows-desktop-stack-audit.md)）。
+
+## 绑定到失败模式的 AI 验证纪律
+
+- **任何新增/修改的公共 API** 必须触发 `cargo check --workspace --all-targets --locked`（CI 的 windows job 已强制）。
+- `clippy -D warnings` 不得静默放过；需要豁免时必须写清理由并最小化（当前仅 `too_many_arguments`、`unused_unsafe` 两处 crate 级 allow 有注释，其他均为具体函数级 allow）。
+- **涉及窗口 / 对话框 / 列表虚拟化的改动**必须附可重复的运行时冒烟步骤（命令、环境、观察结果、日志/截图路径）；PR 模板已列必填项。
+- **禁止 AI 仅凭读代码判断 COM/WinRT 生命周期正确性**：必须实际运行 + 日志/崩溃事件/截图等可复现证据；仅静态推断的结论必须标“未验证”。

@@ -4,6 +4,8 @@
 
 **当前状态（2026-12-25 · M 里程碑制）**：漫画与小说 **各占 50% 权重**，按 **M 里程碑**推进（路线与目标架构见 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md)，理念与硬约束见 [AGENTS.md](AGENTS.md)）。**M2.0 与 M2.1 均已完成并通过退出标准（Gate）**——正式主入口 `MainActivity` 已切到新的 `StackViewApp`（脱离 `ui.prototype`）：**DB 书架**（50/50 封面网格、自研页签滑轨筛选、跨类型继续读、TXT / CBZ / 图片文件夹 SAF 后台导入、空书架零崩溃、5 秒撤销移除）+ **小说阅读器**（`char_offset` 真锚点、PTQ 全量仿真与跨章同动画 + 其余四种翻页、纸白/19+19/五预设/纸边/五卡选择器/护眼，样式与进度落 SQLite）+ **真实漫画阅读器**（页漫连续跨章 `HorizontalPager`、条漫章缝连续滚动 + `BitmapRegionDecoder` 长图切片、页内比例进度恢复）。**下一子项 M2.2**（Windows 原生双阅读器与 Gate 0 清账）；M2.3 再做全局 `书架/源/我的` 三 tab、按书设置覆盖与 `PrototypeApp.kt` 留档文件退役。M1 视觉资产全部迁入保留。
 
+**2026-12-25 双端技术栈审计**：[ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md) 决定 Windows **继续 Win32 纯 Rust 自绘**（WinUI 3 自包含在本机零交互 6 秒内 `0xC000027B` 崩溃，C#/C++ 同偏移；WPF UIA 最好但空闲 WorkingSet 162MB、无 trim/AOT）；[ADR-0006](docs/adr/0006-android-stack-audit.md) 决定 Android **继续 Kotlin + Jetpack Compose**（CMP 对 Android 零增益、Flutter/RN 违反原生红线；缺口在工程纪律不在栈）。合并门禁见 [docs/ci-gate.md](docs/ci-gate.md)（Rust fmt/clippy/test + Android assemble/lint/单测 + `ci-gate` 汇总）。
+
 ## 现在能看到的（原型，不是完成品）
 
 - **当前主入口（M2.1 正式 feature 壳）**：新书架（`feature/library`）直接读写 Rust SQLite——`小说 2 · 漫画 3` 同架显示、页签滑轨筛选、SAF 三种本地导入、5 秒撤销移除、真封面缩略图；小说进 `feature/reader/text`（文楷 18sp、纸白与纸页边缘、`char_offset` 精确进度、PTQ 跨章卷页），漫画进 `feature/reader/comic`（页漫/条漫、长图切片、模式切换保锚点）。下列 M1 期截图多为历史设计参考，最新实测证据图见 [M2 路线与验收记录](docs/roadmap.md)。

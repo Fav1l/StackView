@@ -1,6 +1,6 @@
 # AGENTS.md · 栈View / StackView
 
-> 本文件是**原则与红线**，不是进度流水账：记录用户的产品理念、不可违背的边界与工程纪律。现行路线与进度看 [docs/roadmap.md](docs/roadmap.md)，架构与路线决策看 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md)。
+> 本文件是**原则与红线**，不是进度流水账：记录用户的产品理念、不可违背的边界与工程纪律。现行路线与进度看 [docs/roadmap.md](docs/roadmap.md)，架构与路线决策看 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 与修订首页路线的 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)；双端技术栈以 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md)（Windows：Win32 纯 Rust）与 [ADR-0006](docs/adr/0006-android-stack-audit.md)（Android：Kotlin + Compose）为准，**不得**因训练偏好重新默认 WinUI 3 / WPF / KMP / Flutter。
 >
 > **自我进化授权（用户原话：「AGENTS.md该优化的优化，你自行进化」）**：允许并要求 agent 在本文件过时、自相矛盾、过度限制好方案或漏掉用户新约束时主动修订它。纪律：① 用户当轮明确原话与长期红线不可偷改来迎合偷懒；② 保持精炼单一权威，旧条目直接更新，不层层追加补丁；③ 修改理由写进提交说明。
 
@@ -8,7 +8,7 @@
 
 1. **用户当轮明确原话**（最高，能覆盖本文件一切条款；覆盖后立刻同步修订本文件）。
 2. **本文件（理念 §1 + 硬约束 §2–§7）**。
-3. **现行 ADR（架构/路线决策，当前为 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md)）与 [roadmap.md](docs/roadmap.md)**。
+3. **现行 ADR（架构/路线决策，当前为 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 及修订/补充它的最新 ADR，含 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)、技术栈 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md) 与 [ADR-0006](docs/adr/0006-android-stack-audit.md)）与 [roadmap.md](docs/roadmap.md)**。
 4. **[README.md](README.md)**（当前可运行状态与「未做」清单）及各规范文档中**未被更新轮次/里程碑作废**的部分。
 5. 历史文档与第 1–12 轮补记：只作历史背景；里面记录的用户原话如已收入 §1，以 §1 为准。
 
@@ -30,6 +30,16 @@
 - 栈View 是**漫画与小说平权的双内容原生阅读器**。不是「小说阅读器顺带支持一下漫画」，也不是「漫画阅读器顺带能看小说」。
 - **50/50 是交付与验收纪律**：每个非纯底座里程碑都必须同时给出小说 50% 与漫画 50% 的实质进展、测试与退出证据。历史上第 3–12 轮几乎只磨小说、漫画阅读器为 0，是明确纠正过的错误，不得重演。
 - 两者**共享壳层、封面语言、品牌气质与内核底座**，但**阅读交互各得其所**：小说重文字排版与 `charOffset` 精确回句；漫画重条漫/页漫手感、长图分块解码、页/格锚点与图幅缩放，绝不把小说手势硬套漫画。
+
+### 1.2b 首页是在线双轨发现，与搜索兜底分工（2026-12-25 用户原话锚点）
+> 「主页（首页）应展示漫画抓取的内容……可切换栗子、包子等或并行……热播日漫、精选国漫、精选韩漫……日漫排行、国漫排行、韩漫排行……一并展示封面以及多少话和上次更新……不同平台有不同展示内容。小说接入主流小说平台的榜单、推荐等」（2026-12-25）
+>
+> 后续补充：栗子作漫画首页流量主入口，小说首页定位排行榜型平台；图源与搜索型接口负责搜索兜底（具体主推平台选型属架构取舍，写 ADR，不在本文件堆站点明细）。
+
+- **首页展示在线发现，不是只有本地书架**：本条覆盖旧「首页仅本地书架 / M2 前一律不做在线请求」的约束。漫画与小说首页均平权（各 50%），支持多平台切换或并行，本地书架平级可达。
+- **栏目与卡片尊重各平台真实结构**：单平台首页呈现该平台自己的推荐/榜单栏目；卡片必带封面与进度/话数口径与更新时间（平台确实提供时），并展示平台差异化字段（评分/热度/字数/在读/标签等），绝不只列书名，也绝不伪造平台没有的数据。
+- **三类东西永不混同（红线）**：**平台原生直连**（我们自写 Rust 客户端直调平台接口/CDN/解密）≠ **图源规则**（第三方站点解析规则包）≠ **书源规则**（小说搜索/换源规则）。图源规则负责漫画搜索兜底，保证找得到“任何”漫画；书源规则服务于小说搜索/换源，不能拿书源 `exploreUrl` 充当小说平台官方榜单。
+- **接入方式原则**：官方公开接口/公开接口直连优先，其次公开页面结构化解析；以实测可达性与低延时说话，`live_tested` 实测后才标可用；禁止绕过登录/付费/DRM/验证码。具体平台选型、域名、字段映射与实测表见 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)。
 
 ### 1.3 不怕复杂，把每个体验做扎实，创新优先
 - 用户早期定下的顺序与心态（[ADR-0001](docs/adr/0001-native-dual-platform.md) 原话记录）：要求「**flash、lite、占用低、美学设计好、体验好**」；偏好「原生、硬核」，愿意为性能用 Win32 级原生技术，「明确表示**不怕周期长、复杂**，要求把搜索、漫画展示、收藏、阅读等每个体验做扎实，**创新优先**，Logo 要让人第一眼喜欢」。
@@ -54,7 +64,7 @@
 
 ## 2. 里程碑与目标架构硬约束（现行）
 
-1. **只按 M 里程碑与子项推进**（现行唯一路线：[ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 与 [roadmap.md](docs/roadmap.md)）。当前：M0/M1 已收口，**处于 M2（目标架构落地与本地双内容闭环）**。旧「第十 N 轮」与 N1–N4 编号已停用（只作历史映射）。
+1. **只按 M 里程碑与子项推进**（现行路线：[ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 及其后续修订 ADR（当前含 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)）与 [roadmap.md](docs/roadmap.md)）。当前：M0/M1 收口、M2.0/M2.1 已完成，**处于 M2（目标架构、Windows 原生阅读器与在线双轨发现首页落地）**。用户 2026-12-25 已明确把在线推荐/榜单纳入主页要求，路线按 ADR-0004 同步重排；「二元 Gate 未过不进下一子项」纪律不变，子项顺序与内容按用户最新原话和 ADR 调整。旧「第十 N 轮」与 N1–N4 编号已停用（只作历史映射）。
 2. **当前原型架构明确不是最终方案**。`PrototypeApp.kt` / `ui.prototype.*` / `paint::PrototypeState` 是 M1 探索脚手架：
    - **冻结新功能与新增状态**：不得再往 `PrototypeApp.kt` 塞新功能、新 renderer、新设置项。只允许修阻断崩溃，或做迁移接线。
    - 新功能一律写进目标架构：Rust `stackview-core`（`domain` / `storage` / `local_import` / `local_comic` / `command`…）+ Android `core.bridge` / `data`（Repository + ViewModel + `StateFlow`）/ `feature.*`；Windows 按 ADR-0003 模块拆分。
@@ -71,8 +81,8 @@
 ## 3. 产品不可逾越红线
 
 1. **原生双端、无 WebView**：Windows Win32/Direct2D/DirectWrite，Android Kotlin/Compose，共享 Rust 内核。不引入 Electron / Flutter / WebView 正文；JS 规则即便未来支持（M3.3）也只能在非 WebView 沙箱内，未过安全门不开启。
-2. **书源 / 图源硬分轨**：开源阅读 BookSource 是 Text 小说轨；异次元图源是 Image 漫画轨。分开管理、分开搜索，**异次元 848 条图源永不进入小说搜索、永不默认启用**。小说与漫画两条内容轨平权（各 50%），但源数据不串流。
-3. **不虚报兼容与版权边界**：导入成功 ≠ 在线可读；静态候选必须实测并记录 `live_tested`；不绕过登录/付费/DRM/验证码；不做 WebView 登录绕过；不做云账号同步/社交/广告/推荐流/自动换源/自动购买；不分发受版权保护的正文图片，不把第三方源清单整包提交 git（见 [docs/samples/README.md](docs/samples/README.md)）。
+2. **平台直连 / 图源 / 书源三类分离 + 内容轨硬分轨**：首页平台直连代码是我们自写的 Rust 客户端模块，不走第三方图源规则或书源规则解析引擎；图源（异次元第三方解析规则清单）只作漫画搜索兜底，不整包默认启用、不整包提交 git、永不进入小说搜索；书源规则服务于小说搜索/换源，与小说首页官方榜单无关。漫画内容轨与小说内容轨各 50%，数据与搜索绝不串流。
+3. **不虚报兼容与版权边界**：导入成功 ≠ 在线可读；首页接口/静态候选必须实测并记录 live_tested（状态码、延迟、真实字段样本、测通时间）；**不绕过登录/付费/DRM/验证码**（遇验证码/滑块/登录墙/风控拦截即如实标不可用或走公开快照缓存，不破解、不伪造设备签名）；不做 WebView 登录绕过；不做云账号同步/社交/广告/商业推荐流操纵/自动换源/自动购买（用户要求的平台「排行榜、平台官方推荐栏目」属于内容发现展示，不是商业推荐流操纵，允许且必须做好）。不把第三方源清单整包提交 git（见 [docs/samples/README.md](docs/samples/README.md)）。
 4. **不自动打扰用户**：不自动播放、不自动翻页、不自动跳章、无开屏广告与登录墙。（用户在章末/章首**主动翻页**时连续播放跨章翻页动画属于「翻页连续性」，不是自动跳章，必须保留。）
 5. **不偷参考物**：掌阅 iReader 只作只读研究对象，不复制其商标 / logo / 图片素材 / 代码 / 数据库 / layout XML。
 6. **第三方许可必须随包保留**：霞鹜文楷 Lite（OFL 1.1，[全文](docs/licenses/LXGWWenKai-Lite-OFL.txt)）不裁剪、不改名、不单独售卖，衍生字体不冒用保留名；PTQFlipper（MIT，[全文](docs/licenses/PTQFlipper-MIT.txt)）保留版权与许可声明。
@@ -85,13 +95,15 @@
 - **阅读视觉语言（M1 已验证资产，迁入目标架构保留）**：纸白 `#F6F5F3` / `#3A3938` 与四边纸页质感（`showPageEdges` 默认开、全幅贴边）、App 白底 `#F7F7F7`、快捷五预设（纸白 / 羊皮纸自研纸纹 / 米灰 / 护眼绿 / 夜墨）、19 字色 + 19 背景色独立色盘、内联菜单（中心开合、顶栏 icon-only、自绘 `ReaderGlyphs` 线稿图标、200ms 进出 / 300ms 内切面板）。**旧暖纸 `#F4F0E7` 默认底不得回归。**
 - **翻页方式主列表 = 掌阅同序五选**（仿真 / 左右覆盖 / 上下滑动 / 无动效 / 平移），底部五卡选择器（选中 1.0 / 未选 0.4）；额外 3 种不回到主选择器。
 - **小说仿真翻页 mode 0 = 全量移植 PTQFlipper**（5 文件原包 `ptq.mpga.ptqbookpageview.widget`；仅适配 `dispatchDraw(Canvas)` 签名；保留 6 shadow path、mesh、状态机）。且**小说跨章必须走同一翻页动画**（虚拟邻章页表 `ptqPages` + `boundaryOffset`），章末/章首边缘点击切章在章界处同样交给 PTQ 动画，不得瞬间直跳（现位于 `PtqMode0Reader`，M2.1 迁移进 `feature/reader/text` 时此行为一并带走）。
+- **首页在线发现原则已定案（2026-12-25）**：首页展示在线平台的推荐与榜单（多平台可切换/并行，封面+进度+更新+平台特色字段），与搜索兜底（漫画图源兜底、小说检索兜底）分工；具体主推平台选型见 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)，不在本文件登记站点清单。
 - **已明确不做（除非用户当轮点名）**：自动阅读、听书/TTS、悬浮「听」钮、完整 23 项掌阅设置长页、云同步。轻悦时光 qysg（JS+WebView 源生态）**用户已明确弃用（「qysg 不用了」）**，不再研究或兼容。
 
 ## 5. 证据、诚实与交付纪律
 
 - **拿证据说话**：动效给中间帧录屏/截图序列（不是只有前后两态）；回归测试覆盖反向与边界（首章/末章、首页/末页、空书架、超长/超宽）；说「完成」前先跑过对应退出标准，未过的子项在 `roadmap.md` 明写未过项。
 - **不夸大**：区分「静态逆向事实 / 运行时实测 / 推断」；不用 `pixel-identical`、`complete port`、`validated`、`已上线可用` 描述未达标的实现；PTQFlipper 是整库移植，不等于与掌阅像素一致。
-- **更新正确文件**：里程碑进度/证据改 [roadmap.md](docs/roadmap.md)；当前可见功能与未做清单改 [README.md](README.md)；新架构/路线取舍写新 ADR 或修订现行 ADR；理念与红线变更才改本文件（并在提交信息里写原因）。
+- **更新正确文件**：里程碑进度/证据改 [roadmap.md](docs/roadmap.md)；当前可见功能与未做清单改 [README.md](README.md)；新架构/路线取舍写新 ADR 或修订现行 ADR；理念与红线变更才改本文件（并在提交信息里写原因——2026-12-25 两次修订理由：① 用户给出首页在线推荐/榜单原话，覆盖旧「首页仅本地书架 / M2 前不做在线源」约束；② 用户提醒 AGENTS.md 只放原则与红线，具体平台选型与实测明细移入 ADR-0004，本文件保持精炼）。
+- **CI 门禁（2026-12-25 用户硬约束）**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `fmt` / `core-linux` / `windows` / `android` / `ci-gate` 是合并门禁——**先有可验证基座，再谈选型或迁移**。本地通过不算，GitHub Actions 的 `ci-gate` 必须为绿；`clippy -D warnings` 不得静默放过；公共 API 改动必须触发 workspace 全量 `cargo check`；窗口/对话框/列表虚拟化改动必须附可重复的运行时冒烟步骤；**禁止只凭读代码判断 COM/WinRT 生命周期正确性**。Android 侧另有三条硬规则：lint 的 `Deprecation` / `NewApi` / `RestrictedApi` 一律按 error 失败；Lazy 列表必须带稳定 `key` + `contentType`；ViewModel 状态必须 `_state.update {}` 原子更新、禁止 `_state.value = _state.value.copy(...)` 读改写。详见 [docs/ci-gate.md](docs/ci-gate.md)。
 - **提交规范**：提交标题用**里程碑编号**：`M2.0：……` 或 `M2.0 <子项>：……`（中文描述），**不再用「第十 N 轮：」当新提交前缀**；历史提交不改写。一个提交聚焦一个可验证子项，说明里写清 50/50 各自推进了什么（纯底座子项注明为双轨共享底座）。
 - **提交前检查**：`git diff --check` 通过；全仓 `.md` 相对链接扫描 0 坏；相关构建与测试实际跑过；`git status` 干净；不提交 `build/`、`target/`、临时截图与第三方原始源清单。
 
@@ -113,11 +125,20 @@
   - `CARGO_HOME=E:\tools\cargo`，`RUSTUP_HOME=E:\tools\rust`，`PATH` 前置 `E:\tools\cargo\bin;E:\tools\cargo-direct\bin`（`cargo-ndk.exe` 在后一个目录）。
   - 已装 Rust `1.100.1`（见 `rust-toolchain.toml`），target：`x86_64-pc-windows-msvc`、`aarch64-linux-android`、`x86_64-linux-android`。cargo 源已配 `rsproxy-sparse` 镜像（可达、快）。
   - 交叉编译 Android `.so`：NDK 在 `E:\tools\android-sdk\ndk\30.0.16248370`，设 `ANDROID_NDK_HOME` 后运行 `cargo ndk -t arm64-v8a -t x86_64 -P 24 -o apps/android/app/src/main/jniLibs build --release -p stackview-jni`（输出两个 ABI 的 `libstackview_core.so`）。
-  - 宿主编译含 bundled SQLite 的 C 代码时若找不到 `cl.exe`，用 `cmd /c` 先调用 `E:\tools\VS2022BuildTools\VC\Auxiliary\Build\vcvars64.bat` 再执行 `cargo test`。本机 minimal 工具链**未安装 clippy 组件**（除非 `rustup component add` 装过），不要声称跑过 clippy；交付基线为 `cargo test` / `cargo check`（如需交叉编译 `.so`，`cargo ndk` 的 target 是 `stackview-jni`，产物在 `apps/android/app/src/main/jniLibs`）。
+  - 宿主编译含 bundled SQLite 的 C 代码时若找不到 `cl.exe`，用 `cmd /c` 先调用 `E:\tools\VS2022BuildTools\VC\Auxiliary\Build\vcvars64.bat` 再执行 `cargo test`。本机 minimal 工具链已补装 **clippy 与 rustfmt**（2026-12-25 为 CI 门禁补装）；交付前必须实跑 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --offline -- -D warnings`、`cargo test`（如需交叉编译 `.so`，`cargo ndk` 的 target 是 `stackview-jni`，产物在 `apps/android/app/src/main/jniLibs`）。
 - **Android 构建环境变量**：`JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot`、`ANDROID_HOME=E:\tools\android-sdk`、`GRADLE_USER_HOME=E:\tools\gradle`；Gradle 拉包代理按当前节点设 `127.0.0.1:10808`（在 `apps/android` 下跑 `gradlew.bat --no-daemon :app:assembleDebug`）。
-- **外网下载走用户指定代理**：最近为 `http://127.0.0.1:10808`，用户会随时换节点。连不上先探测端口与代理连通性，不默默直连；`git clone` 经代理曾不稳，优先 `curl -x` 下载 zip 包。
+- **所有外网访问一律走用户指定代理（2026-12-25 用户再次强调：「网络问题可用代理，不要再忘记了」）**：当前节点 `http://127.0.0.1:10808`（用户会随时更换，用前先探测端口）。
+  - **范围不只是下载**：`web_fetch` / `web_search`、子代理联网检索、`curl`、`git clone`、`cargo` / `gradle` / `npm` / `pip` / NuGet 拉包、API 调用，全部先设代理（`HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`）或 `curl -x`。**禁止默认直连，然后把超时当成「网站挂了 / 搜不到证据」**——这是已经犯过的错。
+  - 抓取失败按序排查：① 代理端口是否在听（`Test-NetConnection 127.0.0.1 -Port 10808`）；② `curl -x <proxy>` 是否 200；③ 再确认 HTTP(S)_PROXY 环境变量被子进程继承；④ 最后才考虑镜像/缓存替代。
+  - **子代理提示词必须显式写明代理地址与「抓取失败先走代理」**；子代理报告若出现「web_fetch 全部超时 / 未打开正文」，一律视为无效证据缺口，由主代理用代理补取后才能写进 ADR。
+  - `git clone` 经代理曾不稳，优先 `curl -x` 下载 zip/tarball。
 - **设备红线**：**绝不碰用户真机**（序列号 `Z81QAEZ6222KH`，装有其私人 iReader 数据）。测试只用 **MuMu**（`127.0.0.1:16384` 或 `emulator-5554`，同一台 1080×1920 Android 15 设备；若 ADB 掉线先 `adb connect 127.0.0.1:16384`）。测前 `am force-stop com.chaozh.iReaderFree`，不点开掌阅。本机 Android 15 禁止 shell（uid 2000）直接 `am start` 非导出 Activity，`run-as` 调 `am` 也会因包名不匹配失败；临时测试宿主用 `app/src/debug/AndroidManifest.xml` 以 `tools:replace="android:exported"` 仅在 debug 包放开 `exported=true`（主 manifest / release 保持 `false`）。
 - 临时脚本/截图/下载包统一放 `E:\tools\scratch`，不进仓库目录。
+- **桌面开发先查显示缩放与 DPI（用户会改缩放：曾为 100%，2026-12-25 起为 150% / DPI 144，不得默认 100%）**：做任何 Win32 窗口尺寸、控件布局、字体、鼠标坐标或截图前，**先探测当前系统/窗口 DPI**（GetDpiForWindow / GetDpiForSystem），严禁硬编码 scale = 1.0。
+  - **App 与外部测试脚本双方都要声明 DPI awareness**：App 端用 SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)；外部 Python / PowerShell / C# 截图或取坐标脚本第一行同样必须设 DPI awareness（否则在 150% 下外部 GetClientRect 返回被系统虚拟化缩小后的假尺寸，截出左上角残缺图被误判成 App 排版 bug）。
+  - **DIP 与物理像素严格分层**：布局与字号用 DIP（D2D 目标 DPI 设为窗口 DPI）；CreateWindowExW / SetWindowPos / 原生 EDIT/BUTTON 尺寸与 WM_LBUTTONDOWN 的 lparam 用物理像素；跨层处显式乘/除 dpi/96。窗口外框与客户区换算用 AdjustWindowRectExForDpi。
+  - **GDI 字体随 DPI 重建**：CreateFontW 的 HFONT 绑定创建时的 DPI，窗口 DPI 设置或 WM_DPICHANGED 后必须重建并下发给所有原生子控件，禁止把 96 DPI 字体用在 150% 控件上。
+- **异常排查先看执行路径证据再看像素**：截图/UI 出现「空白 / 没变 / 不对」时，**第一步先读 trace/日志确认程序当前在哪个 Screen、打开了哪个 book_id、返回了什么**（曾把「继续读」打开的最后导入条漫误判成小说空白），不要在错误的测试场景上对着像素猜 bug。
 
 ## 8. 开工四问与收工自检
 
