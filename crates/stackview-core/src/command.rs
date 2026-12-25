@@ -795,6 +795,26 @@ impl CoreEngine {
                 }
                 Ok(Value::Object(m))
             }
+            "platform.lizi.detail" => {
+                let id = req_str(args, "item_id")?;
+                let d = crate::platforms::lizi::detail(&id).map_err(EngineError::Io)?;
+                Ok(json!({ "detail": d }))
+            }
+            "platform.lizi.chapter" => {
+                let cid = req_str(args, "chapter_id")?;
+                let images = crate::platforms::lizi::chapter_images(&cid).map_err(EngineError::Io)?;
+                Ok(json!({ "images": images }))
+            }
+            "platform.jiuai.toc" => {
+                let id = req_str(args, "item_id")?;
+                let chs = crate::platforms::jiuai::novel_toc(&id).map_err(EngineError::Io)?;
+                Ok(json!({ "chapters": chs }))
+            }
+            "platform.jiuai.content" => {
+                let path = req_str(args, "chapter_path")?;
+                let text = crate::platforms::jiuai::novel_chapter_content(&path).map_err(EngineError::Io)?;
+                Ok(json!({ "content": text }))
+            }
             "online.record_open" => {
                 let online_id = req_str(args, "online_id")?;
                 let kind = req_str(args, "kind")?;
