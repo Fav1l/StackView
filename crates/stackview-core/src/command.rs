@@ -749,6 +749,67 @@ impl CoreEngine {
                     .map_err(EngineError::Io)?;
                 Ok(json!({ "platform": "jiuai", "sections": [sec], "live": true }))
             }
+            "online.record_open" => {
+                let online_id = req_str(args, "online_id")?;
+                let kind = req_str(args, "kind")?;
+                let platform = req_str(args, "platform")?;
+                let platform_item_id = req_str(args, "platform_item_id")?;
+                let title = req_str(args, "title")?;
+                let cover_url = args
+                    .get("cover_url")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let extra = args.get("extra").cloned().unwrap_or(json!({}));
+                self.with_storage(|st| {
+                    st.record_online_open(
+                        &online_id,
+                        &kind,
+                        &platform,
+                        &platform_item_id,
+                        &title,
+                        cover_url,
+                        &extra,
+                    )
+                    .map_err(EngineError::Storage)
+                })?;
+                Ok(json!({ "recorded": true }))
+            }
+            "online.book.get" => {
+                let online_id = req_str(args, "online_id")?;
+                let book = self.with_storage(|st| Ok(st.get_online_book(&online_id)?))?;
+                Ok(json!({ "book": book }))
+            }
+            "online.progress.save" => {
+                let online_id = req_str(args, "online_id")?;
+                let chapter_index = args
+                    .get("chapter_index")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let in_chapter = args.get("in_chapter").cloned().unwrap_or(json!({}));
+                self.with_storage(|st| {
+                    Ok(st.save_online_progress(&online_id, chapter_index, &in_chapter)?)
+                })?;
+                Ok(json!({ "saved": true }))
+            }
+            "online.progress.get" => {
+                let online_id = req_str(args, "online_id")?;
+                let progress = self.with_storage(|st| Ok(st.get_online_progress(&online_id)?))?;
+                Ok(json!({ "progress": progress }))
+            }
+            "history.list" => {
+                let kind = args.get("kind").and_then(Value::as_str).unwrap_or("all");
+                let limit = args
+                    .get("limit")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(50)
+                    .clamp(1, 200);
+                let items = self.with_storage(|st| Ok(st.list_history(kind, limit)?))?;
+                Ok(json!({ "items": items }))
+            }
+            "history.clear" => {
+                let cleared = self.with_storage(|st| Ok(st.clear_history()?))?;
+                Ok(json!({ "cleared": cleared }))
+            }
             "book_style.get" => {
                 let book_id = req_str(args, "book_id")?;
                 let style = self.with_storage(|st| Ok(st.get_book_style(&book_id)?))?;
@@ -1051,7 +1112,7 @@ mod tests {
             &json!({"v":1,"verb":"core.init","args":{"storage_dir":dir}}).to_string(),
         );
         let data = call_ok(h);
-        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(2));
+        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(3));
         assert!(Path::new(&tmp.path().join("db").join("library.db")).exists());
         assert!(Path::new(&tmp.path().join("db").join("cache.db")).exists());
 
@@ -1140,6 +1201,123 @@ mod tests {
         }
     }
 
+    #[test]
+    fn online_history_round_trip_filter_and_cascade() {
+        let tmp = TempDirGuard::new("online-history");
+        let root = tmp.path().to_path_buf();
+        let eng = CoreEngine::open(&root).unwrap();
+
+        // record two opens (image + text)
+        call_ok(eng.invoke(&json!({
+            "v":1, "verb":"online.record_open",
+            "args": { "online_id": "lizi:22613", "kind": "image", "platform": "lizi", "platform_item_id": "22613",
+                      "title": "栗子书A", "cover_url": "http://img.test/a.jpg", "extra": {"chapter_count": 38} }
+        }).to_string()));
+        call_ok(eng.invoke(&json!({
+            "v":1, "verb":"online.record_open",
+            "args": { "online_id": "jiuai:862", "kind": "text", "platform": "jiuai", "platform_item_id": "862",
+                      "title": "万古神帝", "cover_url": "http://img.test/b.jpg", "extra": {} }
+        }).to_string()));
+
+        // progress save/get
+        call_ok(eng.invoke(&json!({
+            "v":1, "verb":"online.progress.save",
+            "args": { "online_id": "lizi:22613", "chapter_index": 2, "in_chapter": {"page": 5} }
+        }).to_string()));
+        let out = call_ok(
+            eng.invoke(
+                &json!({
+                    "v":1, "verb":"online.progress.get",
+                    "args": { "online_id": "lizi:22613" }
+                })
+                .to_string(),
+            ),
+        );
+        let prog = out.get("progress").unwrap();
+        assert_eq!(prog.get("chapter_index").and_then(Value::as_i64), Some(2));
+        assert_eq!(
+            prog.pointer("/in_chapter/page").and_then(Value::as_i64),
+            Some(5)
+        );
+
+        // history list: all + kind filters
+        let out = call_ok(
+            eng.invoke(
+                &json!({ "v":1, "verb":"history.list", "args": { "kind": "all", "limit": 10 } })
+                    .to_string(),
+            ),
+        );
+        assert_eq!(out.get("items").unwrap().as_array().unwrap().len(), 2);
+        let out = call_ok(
+            eng.invoke(
+                &json!({ "v":1, "verb":"history.list", "args": { "kind": "image", "limit": 10 } })
+                    .to_string(),
+            ),
+        );
+        let arr = out.get("items").unwrap().as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(
+            arr[0].get("online_id").and_then(Value::as_str),
+            Some("lizi:22613")
+        );
+
+        // record_open again updates visited order (lizi first now)
+        call_ok(eng.invoke(&json!({
+            "v":1, "verb":"online.record_open",
+            "args": { "online_id": "lizi:22613", "kind": "image", "platform": "lizi", "platform_item_id": "22613",
+                      "title": "栗子书A", "cover_url": "http://img.test/a.jpg", "extra": {"chapter_count": 38} }
+        }).to_string()));
+        let out = call_ok(
+            eng.invoke(
+                &json!({ "v":1, "verb":"history.list", "args": { "kind": "all", "limit": 10 } })
+                    .to_string(),
+            ),
+        );
+        let arr = out.get("items").unwrap().as_array().unwrap();
+        assert_eq!(
+            arr[0].get("online_id").and_then(Value::as_str),
+            Some("lizi:22613")
+        );
+
+        // progress survives reopen; clear_history wipes list only
+        drop(eng);
+        let eng2 = CoreEngine::open(&root).unwrap();
+        let out = call_ok(
+            eng2.invoke(
+                &json!({
+                    "v":1, "verb":"online.progress.get",
+                    "args": { "online_id": "lizi:22613" }
+                })
+                .to_string(),
+            ),
+        );
+        assert_eq!(
+            out.pointer("/progress/chapter_index")
+                .and_then(Value::as_i64),
+            Some(2)
+        );
+        let out =
+            call_ok(eng2.invoke(&json!({ "v":1, "verb":"history.clear", "args": {} }).to_string()));
+        assert_eq!(out.get("cleared").and_then(Value::as_i64), Some(2));
+        let out = call_ok(
+            eng2.invoke(
+                &json!({ "v":1, "verb":"history.list", "args": { "kind": "all", "limit": 10 } })
+                    .to_string(),
+            ),
+        );
+        assert_eq!(out.get("items").unwrap().as_array().unwrap().len(), 0);
+        // online_books 本体不随 clear_history 删除（真源保留）
+        let out = call_ok(
+            eng2.invoke(
+                &json!({ "v":1, "verb":"online.book.get", "args": { "online_id": "lizi:22613" } })
+                    .to_string(),
+            ),
+        );
+        assert_eq!(
+            out.pointer("/book/title").and_then(Value::as_str),
+            Some("栗子书A")
+        );
+    }
     #[test]
     fn book_style_override_round_trips_and_cascades() {
         let tmp = TempDirGuard::new("book-style");

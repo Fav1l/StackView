@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -216,6 +216,46 @@ impl Storage {
                 );",
             )?;
             tx.pragma_update(None, "user_version", 2)?;
+            tx.commit()?;
+        }
+        if user_version < 3 {
+            // v3: online discovery persistence (M2.4) — 在线书真源与合并历史。
+            let tx = self.user.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE online_books (
+                    id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    platform TEXT NOT NULL,
+                    platform_item_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    cover_url TEXT NOT NULL DEFAULT '',
+                    extra_json TEXT NOT NULL DEFAULT '{}',
+                    added_at_ms INTEGER NOT NULL
+                );
+                CREATE INDEX idx_online_books_platform ON online_books(platform, platform_item_id);
+                CREATE TABLE online_progress (
+                    online_id TEXT PRIMARY KEY,
+                    chapter_index INTEGER NOT NULL,
+                    in_chapter_json TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY (online_id) REFERENCES online_books(id) ON DELETE CASCADE
+                );
+                CREATE TABLE reading_history (
+                    online_id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    platform TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    cover_url TEXT NOT NULL DEFAULT '',
+                    chapter_index INTEGER NOT NULL DEFAULT 0,
+                    position_json TEXT NOT NULL DEFAULT '{}',
+                    visited_at_ms INTEGER NOT NULL,
+                    FOREIGN KEY (online_id) REFERENCES online_books(id) ON DELETE CASCADE
+                );
+                CREATE INDEX idx_history_visited ON reading_history(visited_at_ms DESC);
+                CREATE INDEX idx_history_kind ON reading_history(kind, visited_at_ms DESC);
+                ",
+            )?;
+            tx.pragma_update(None, "user_version", 3)?;
             tx.commit()?;
         }
 
@@ -569,6 +609,144 @@ impl Storage {
         }
     }
 
+    // ---------------- M2.4 在线发现持久化（真源：library.db） ----------------
+
+    /// 打开（或继续读）一个在线书：upsert online_books + 记录历史行。
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_online_open(
+        &self,
+        online_id: &str,
+        kind: &str,
+        platform: &str,
+        platform_item_id: &str,
+        title: &str,
+        cover_url: &str,
+        extra_json: &serde_json::Value,
+    ) -> Result<(), StorageError> {
+        let now = now_ms();
+        let extra = serde_json::to_string(extra_json)?;
+        self.user.execute(
+            "INSERT INTO online_books (id, kind, platform, platform_item_id, title, cover_url, extra_json, added_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+             ON CONFLICT(id) DO UPDATE SET title=excluded.title, cover_url=excluded.cover_url, extra_json=excluded.extra_json",
+            params![online_id, kind, platform, platform_item_id, title, cover_url, extra, now],
+        )?;
+        self.user.execute(
+            "INSERT INTO reading_history (online_id, kind, platform, title, cover_url, chapter_index, position_json, visited_at_ms)
+             VALUES (?1,?2,?3,?4,?5,0,'{}',?6)
+             ON CONFLICT(online_id) DO UPDATE SET visited_at_ms=excluded.visited_at_ms, title=excluded.title, cover_url=excluded.cover_url",
+            params![online_id, kind, platform, title, cover_url, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_online_book(
+        &self,
+        online_id: &str,
+    ) -> Result<Option<serde_json::Value>, StorageError> {
+        let raw: Option<(String, String, String, String, String, String, String, i64)> = self
+            .user
+            .query_row(
+                "SELECT id, kind, platform, platform_item_id, title, cover_url, extra_json, added_at_ms FROM online_books WHERE id = ?1",
+                params![online_id],
+                |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+                },
+            )
+            .optional()?;
+        Ok(raw.map(|(id, kind, platform, platform_item_id, title, cover_url, extra_json, added_at_ms)| {
+            serde_json::json!({
+                "id": id, "kind": kind, "platform": platform,
+                "platform_item_id": platform_item_id, "title": title,
+                "cover_url": cover_url,
+                "extra": serde_json::from_str::<serde_json::Value>(&extra_json).unwrap_or(serde_json::Value::Null),
+                "added_at_ms": added_at_ms,
+            })
+        }))
+    }
+
+    pub fn save_online_progress(
+        &self,
+        online_id: &str,
+        chapter_index: i64,
+        in_chapter_json: &serde_json::Value,
+    ) -> Result<(), StorageError> {
+        let s = serde_json::to_string(in_chapter_json)?;
+        self.user.execute(
+            "INSERT INTO online_progress (online_id, chapter_index, in_chapter_json, updated_at_ms)
+             VALUES (?1,?2,?3,?4)
+             ON CONFLICT(online_id) DO UPDATE SET chapter_index=excluded.chapter_index, in_chapter_json=excluded.in_chapter_json, updated_at_ms=excluded.updated_at_ms",
+            params![online_id, chapter_index, s, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_online_progress(
+        &self,
+        online_id: &str,
+    ) -> Result<Option<serde_json::Value>, StorageError> {
+        let raw: Option<(i64, String, i64)> = self
+            .user
+            .query_row(
+                "SELECT chapter_index, in_chapter_json, updated_at_ms FROM online_progress WHERE online_id = ?1",
+                params![online_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(raw.map(|(ch, json, ts)| {
+            serde_json::json!({
+                "online_id": online_id,
+                "chapter_index": ch,
+                "in_chapter": serde_json::from_str::<serde_json::Value>(&json).unwrap_or(serde_json::Value::Null),
+                "updated_at_ms": ts,
+            })
+        }))
+    }
+
+    /// 合并历史（漫画+小说），kind_filter: "all"/"image"/"text"，按最近访问排序。
+    pub fn list_history(
+        &self,
+        kind_filter: &str,
+        limit: i64,
+    ) -> Result<Vec<serde_json::Value>, StorageError> {
+        let sql = if kind_filter == "all" {
+            "SELECT online_id, kind, platform, title, cover_url, chapter_index, position_json, visited_at_ms
+             FROM reading_history ORDER BY visited_at_ms DESC LIMIT ?1"
+        } else {
+            "SELECT online_id, kind, platform, title, cover_url, chapter_index, position_json, visited_at_ms
+             FROM reading_history WHERE kind = ?1 ORDER BY visited_at_ms DESC LIMIT ?2"
+        };
+        let mut stmt = self.user.prepare(sql)?;
+        let map = |r: &rusqlite::Row| -> rusqlite::Result<serde_json::Value> {
+            let online_id: String = r.get(0)?;
+            let kind: String = r.get(1)?;
+            let platform: String = r.get(2)?;
+            let title: String = r.get(3)?;
+            let cover: String = r.get(4)?;
+            let ch: i64 = r.get(5)?;
+            let pos_raw: String = r.get(6)?;
+            let visited: i64 = r.get(7)?;
+            Ok(serde_json::json!({
+                "online_id": online_id, "kind": kind, "platform": platform,
+                "title": title, "cover_url": cover, "chapter_index": ch,
+                "position": serde_json::from_str::<serde_json::Value>(&pos_raw).unwrap_or(serde_json::Value::Null),
+                "visited_at_ms": visited,
+            }))
+        };
+        let rows = if kind_filter == "all" {
+            stmt.query_map(params![limit], map)?
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            stmt.query_map(params![kind_filter, limit], map)?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(rows)
+    }
+
+    pub fn clear_history(&self) -> Result<i64, StorageError> {
+        let n = self.user.execute("DELETE FROM reading_history", [])?;
+        Ok(n as i64)
+    }
     pub fn clear_book_style(&self, book_id: &str) -> Result<bool, StorageError> {
         let n = self.user.execute(
             "DELETE FROM book_style WHERE book_id = ?1",
