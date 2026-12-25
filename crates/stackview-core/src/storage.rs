@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 
 pub const SCHEMA_VERSION: i64 = 3;
 
+/// rusqlite 行元组别名（clippy type_complexity 缓解）。
+type OnlineBookRow = (String, String, String, String, String, String, String, i64);
+
 #[derive(Debug)]
 pub enum StorageError {
     Sqlite(rusqlite::Error),
@@ -613,8 +616,6 @@ impl Storage {
 
     /// 打开（或继续读）一个在线书：upsert online_books + 记录历史行。
     #[allow(clippy::too_many_arguments)]
-    type OnlineBookRow = (String, String, String, String, String, String, String, i64);
-
     pub fn record_online_open(
         &self,
         online_id: &str,
@@ -646,6 +647,7 @@ impl Storage {
         &self,
         online_id: &str,
     ) -> Result<Option<serde_json::Value>, StorageError> {
+        #[allow(clippy::type_complexity)]
         let raw: Option<OnlineBookRow> = self
             .user
             .query_row(
