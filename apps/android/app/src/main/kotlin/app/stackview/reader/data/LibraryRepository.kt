@@ -45,8 +45,11 @@ class LibraryRepository(context: Context) {
                 .onFailure { android.util.Log.e("Discovery", "ensureReady failed: ${it.message}", it) }
             CoreBridge.call(verb, args)
         }
-    }
 
+    private suspend fun bridge(verb: String, args: JSONObject = JSONObject()): JSONObject {
+        CoreBridge.ensureReady(appContext)
+        return CoreBridge.call(verb, args)
+    }
     suspend fun listBooks(kind: ShelfKind? = null): List<ShelfBook> = withContext(Dispatchers.IO) {
         val args = JSONObject()
         if (kind != null) args.put("kind", kind.wire)
