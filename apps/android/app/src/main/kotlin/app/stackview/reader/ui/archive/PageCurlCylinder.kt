@@ -1,4 +1,4 @@
-package app.stackview.reader.ui.prototype
+package app.stackview.reader.ui.archive
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
