@@ -41,7 +41,7 @@
 - **Manifest**：启动页 `com.chaozh.iReader.ui.activity.WelcomeActivity`；另有 `com.zhangyue.iReader.bookshelf.ui.ActivityBookShelf`、`com.zhangyue.iReader.search.ui.SearchActivity`、`com.zhangyue.iReader.bookDetail.ui.activity.CartoonImageDetailActivity` 等。[A] 说明这些非阅读区域在 APK 内有独立入口，但**没有证明它们与本轮截图是同一安装包**（截图文件名包名仍是 `com.XuanJunly.iReader`；APK 内无 `XuanJunly` 字节，沿用 [ireader-menu-reference.md](../product/ireader-menu-reference.md) §4.4 的边界）。
 - **资源**：`E:/tools/scratch/zhangyue-resources.txt`（2,016,454 B，`aapt2 dump resources` 文本）；关键 layout 用 `aapt2 dump xmltree <apk> --file res/layout/<name>.xml` 单独 dump。资源 ID、默认字符串、dimen、color 均从这份 dump 读取。[A]
 - **图标**：只把 12 个小 PNG 解到 `E:/tools/scratch/ireader-icons/` 做视觉比对，拼了一张 `E:/tools/scratch/ireader-icons-sheet.png`；**没有写进仓库、没有复用**。测量尺寸与主色见 §2.3。[A]
-- **StackView 现状**：[PrototypeApp.kt](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PrototypeApp.kt)（22:33 快照，约 2.9k 行）、[Theme.kt](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/theme/Theme.kt)、现有壳层截图 `docs/assets/stackview-android-library.png`、`stackview-android-sources.png`、`stackview-android-search.png`（这些截图拍摄早于 22:05 的白色 token 更新，颜色以 `Theme.kt` 与 round5 §11 为准）。[C]
+- **StackView 现状**：`PrototypeApp.kt`（M2.3 已退役出主源码路径，git 历史可查）（22:33 快照，约 2.9k 行）、[Theme.kt](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/theme/Theme.kt)、现有壳层截图 `docs/assets/stackview-android-library.png`、`stackview-android-sources.png`、`stackview-android-search.png`（这些截图拍摄早于 22:05 的白色 token 更新，颜色以 `Theme.kt` 与 round5 §11 为准）。[C]
 - **没做**：未安装/启动掌阅、未用 adb、未录屏、未反编译 dex 为源码、未验证任何点击、未取非阅读界面真机截图。资源布局到屏幕的对应、尤其是选中态/默认值，全部是候选映射或推断。[E]
 
 ### 1.3 证据缺口（必须先承认）

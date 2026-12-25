@@ -129,9 +129,9 @@ shadow_px:    129   142   157   173   191   207   221   237   254   258   257   
 
 结论：用户四张不是另一种效果，正是 **iReader 原生仿真** 在「角落拖 / 中段横拖」不同阶段的快照；我们当前 MIT wave 之所以看着不像，是几何/图层根本不同（见下）。
 
-## 6. 与当前 MIT PageCurlWave 的差距（代码在 `apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PageCurlWave.kt`）
+## 6. 与当前 MIT PageCurlWave 的差距（代码在 `apps/android/app/src/main/kotlin/app/stackview/reader/ui/archive/PageCurlWave.kt`）
 
-| 维度 | iReader 8.7.5.2 实测 | 我们 `PageCurlWaveRenderer`（[L22](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/prototype/PageCurlWave.kt#L22)） |
+| 维度 | iReader 8.7.5.2 实测 | 我们 `PageCurlWaveRenderer`（[L22](../../apps/android/app/src/main/kotlin/app/stackview/reader/ui/archive/PageCurlWave.kt#L22)） |
 |---|---|---|
 | 形变对象 | **仅折线右侧的折带**；旧页前脸逐像素不动（714 行斜率 0） | 整页 64×48 `drawBitmapMesh`，`depth=a*(sin(π/0.60*(u−t))+1.1)`，列弯曲+透视（L56–70） |
 | 折线 | 横拖=全高竖直直线；角拖=曲线狗耳（CSV） | 没有折线概念，只有正弦列 `columnX` |
