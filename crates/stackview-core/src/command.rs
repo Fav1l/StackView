@@ -964,6 +964,114 @@ impl CoreEngine {
                     crate::platforms::jiuai::search_cached_chapters(&self.storage_root, &q, limit);
                 Ok(json!({ "items": items }))
             }
+            "online.bookmark.add" => {
+                let online_id = req_str(args, "online_id")?;
+                let chapter_index = args
+                    .get("chapter_index")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let char_offset = args.get("char_offset").and_then(Value::as_i64).unwrap_or(0);
+                let label = args
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        stable_id(
+                            "obm",
+                            &format!("{online_id}:{chapter_index}:{char_offset}:{}", now_ms()),
+                        )
+                    });
+                self.with_storage(|st| {
+                    Ok(st.save_online_bookmark(
+                        &id,
+                        &online_id,
+                        chapter_index,
+                        char_offset,
+                        &label,
+                    )?)
+                })?;
+                Ok(
+                    json!({ "bookmark": { "id": id, "online_id": online_id, "chapter_index": chapter_index, "char_offset": char_offset, "label": label } }),
+                )
+            }
+            "online.bookmark.list" => {
+                let online_id = req_str(args, "online_id")?;
+                let list = self.with_storage(|st| Ok(st.list_online_bookmarks(&online_id)?))?;
+                Ok(json!({ "bookmarks": list }))
+            }
+            "online.bookmark.delete" => {
+                let id = req_str(args, "id")?;
+                let deleted = self.with_storage(|st| Ok(st.delete_online_bookmark(&id)?))?;
+                Ok(json!({ "deleted": deleted }))
+            }
+            "highlight.save" => {
+                let book_key = req_str(args, "book_key")?;
+                let chapter_index = args
+                    .get("chapter_index")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let char_start = args.get("char_start").and_then(Value::as_i64).unwrap_or(0);
+                let char_end = args.get("char_end").and_then(Value::as_i64).unwrap_or(0);
+                let quote = args
+                    .get("quote")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let kind = args
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("underline")
+                    .to_string();
+                let thought = args
+                    .get("thought")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        stable_id(
+                            "hl",
+                            &format!("{book_key}:{chapter_index}:{char_start}:{char_end}"),
+                        )
+                    });
+                self.with_storage(|st| {
+                    Ok(st.save_highlight(
+                        &id,
+                        &book_key,
+                        chapter_index,
+                        char_start,
+                        char_end,
+                        &quote,
+                        &kind,
+                        &thought,
+                    )?)
+                })?;
+                Ok(
+                    json!({ "highlight": { "id": id, "book_key": book_key, "chapter_index": chapter_index, "char_start": char_start, "char_end": char_end, "quote": quote, "kind": kind, "thought": thought } }),
+                )
+            }
+            "highlight.list" => {
+                let book_key = args.get("book_key").and_then(Value::as_str);
+                let items = self.with_storage(|st| Ok(st.list_highlights(book_key)?))?;
+                Ok(json!({ "items": items }))
+            }
+            "highlight.books" => {
+                let books = self.with_storage(|st| Ok(st.highlight_books()?))?;
+                Ok(json!({ "books": books }))
+            }
+            "highlight.delete" => {
+                let id = req_str(args, "id")?;
+                let deleted = self.with_storage(|st| Ok(st.delete_highlight(&id)?))?;
+                Ok(json!({ "deleted": deleted }))
+            }
             "online.record_open" => {
                 let online_id = req_str(args, "online_id")?;
                 let kind = req_str(args, "kind")?;
@@ -1327,7 +1435,7 @@ mod tests {
             &json!({"v":1,"verb":"core.init","args":{"storage_dir":dir}}).to_string(),
         );
         let data = call_ok(h);
-        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(3));
+        assert_eq!(data.get("schema_version").and_then(Value::as_i64), Some(4));
         assert!(Path::new(&tmp.path().join("db").join("library.db")).exists());
         assert!(Path::new(&tmp.path().join("db").join("cache.db")).exists());
 

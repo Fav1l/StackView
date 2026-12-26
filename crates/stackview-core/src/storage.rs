@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// rusqlite 行元组别名（clippy type_complexity 缓解）。
 type OnlineBookRow = (String, String, String, String, String, String, String, i64);
@@ -259,6 +259,37 @@ impl Storage {
                 ",
             )?;
             tx.pragma_update(None, "user_version", 3)?;
+            tx.commit()?;
+        }
+
+        if user_version < 4 {
+            // v4: 在线书签（不依赖本地 books 行）+ 划线/想法（笔记）。
+            let tx = self.user.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE online_bookmarks (
+                    id TEXT PRIMARY KEY,
+                    online_id TEXT NOT NULL,
+                    chapter_index INTEGER NOT NULL,
+                    char_offset INTEGER NOT NULL DEFAULT 0,
+                    label TEXT NOT NULL DEFAULT '',
+                    created_at_ms INTEGER NOT NULL
+                );
+                CREATE INDEX idx_online_bookmarks_online ON online_bookmarks(online_id, chapter_index);
+                CREATE TABLE highlights (
+                    id TEXT PRIMARY KEY,
+                    book_key TEXT NOT NULL,
+                    chapter_index INTEGER NOT NULL,
+                    char_start INTEGER NOT NULL,
+                    char_end INTEGER NOT NULL,
+                    quote TEXT NOT NULL DEFAULT '',
+                    kind TEXT NOT NULL DEFAULT 'underline',
+                    thought TEXT NOT NULL DEFAULT '',
+                    created_at_ms INTEGER NOT NULL
+                );
+                CREATE INDEX idx_highlights_book ON highlights(book_key, created_at_ms DESC);
+                ",
+            )?;
+            tx.pragma_update(None, "user_version", 4)?;
             tx.commit()?;
         }
 
@@ -705,6 +736,144 @@ impl Storage {
                 "updated_at_ms": ts,
             })
         }))
+    }
+
+    // ---------- v4: 在线书签（不依赖本地 books 行） ----------
+
+    pub fn save_online_bookmark(
+        &self,
+        id: &str,
+        online_id: &str,
+        chapter_index: i64,
+        char_offset: i64,
+        label: &str,
+    ) -> Result<(), StorageError> {
+        self.user.execute(
+            "INSERT INTO online_bookmarks (id, online_id, chapter_index, char_offset, label, created_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(id) DO UPDATE SET chapter_index=excluded.chapter_index, char_offset=excluded.char_offset, label=excluded.label",
+            params![id, online_id, chapter_index, char_offset, label, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_online_bookmarks(
+        &self,
+        online_id: &str,
+    ) -> Result<Vec<serde_json::Value>, StorageError> {
+        let mut stmt = self.user.prepare(
+            "SELECT id, online_id, chapter_index, char_offset, label, created_at_ms
+             FROM online_bookmarks WHERE online_id = ?1 ORDER BY chapter_index ASC, created_at_ms DESC",
+        )?;
+        let rows = stmt
+            .query_map(params![online_id], |r| {
+                Ok(serde_json::json!({
+                    "id": r.get::<_, String>(0)?,
+                    "online_id": r.get::<_, String>(1)?,
+                    "chapter_index": r.get::<_, i64>(2)?,
+                    "char_offset": r.get::<_, i64>(3)?,
+                    "label": r.get::<_, String>(4)?,
+                    "created_at_ms": r.get::<_, i64>(5)?,
+                }))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn delete_online_bookmark(&self, id: &str) -> Result<bool, StorageError> {
+        let n = self
+            .user
+            .execute("DELETE FROM online_bookmarks WHERE id = ?1", params![id])?;
+        Ok(n > 0)
+    }
+
+    // ---------- v4: 划线 / 想法（笔记） ----------
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_highlight(
+        &self,
+        id: &str,
+        book_key: &str,
+        chapter_index: i64,
+        char_start: i64,
+        char_end: i64,
+        quote: &str,
+        kind: &str,
+        thought: &str,
+    ) -> Result<(), StorageError> {
+        self.user.execute(
+            "INSERT INTO highlights (id, book_key, chapter_index, char_start, char_end, quote, kind, thought, created_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET char_start=excluded.char_start, char_end=excluded.char_end, quote=excluded.quote, kind=excluded.kind, thought=excluded.thought",
+            params![id, book_key, chapter_index, char_start, char_end, quote, kind, thought, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_highlights(
+        &self,
+        book_key: Option<&str>,
+    ) -> Result<Vec<serde_json::Value>, StorageError> {
+        let map_row = |r: &rusqlite::Row<'_>| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, String>(0)?,
+                "book_key": r.get::<_, String>(1)?,
+                "chapter_index": r.get::<_, i64>(2)?,
+                "char_start": r.get::<_, i64>(3)?,
+                "char_end": r.get::<_, i64>(4)?,
+                "quote": r.get::<_, String>(5)?,
+                "kind": r.get::<_, String>(6)?,
+                "thought": r.get::<_, String>(7)?,
+                "created_at_ms": r.get::<_, i64>(8)?,
+            }))
+        };
+        let out = if let Some(k) = book_key {
+            let mut stmt = self.user.prepare(
+                "SELECT id, book_key, chapter_index, char_start, char_end, quote, kind, thought, created_at_ms
+                 FROM highlights WHERE book_key = ?1 ORDER BY created_at_ms DESC",
+            )?;
+            stmt.query_map(params![k], map_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            let mut stmt = self.user.prepare(
+                "SELECT id, book_key, chapter_index, char_start, char_end, quote, kind, thought, created_at_ms
+                 FROM highlights ORDER BY created_at_ms DESC",
+            )?;
+            stmt.query_map([], map_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(out)
+    }
+
+    /// 「我的 · 笔记」按书聚合：book_key、书名（本地 books / 在线 online_books）、条数、最近时间。
+    pub fn highlight_books(&self) -> Result<Vec<serde_json::Value>, StorageError> {
+        let mut stmt = self.user.prepare(
+            "SELECT h.book_key,
+                    COALESCE((SELECT b.title FROM books b WHERE b.id = h.book_key),
+                             (SELECT o.title FROM online_books o WHERE o.id = h.book_key),
+                             h.book_key) AS title,
+                    COUNT(*) AS cnt,
+                    MAX(h.created_at_ms) AS ts
+             FROM highlights h GROUP BY h.book_key ORDER BY ts DESC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(serde_json::json!({
+                    "book_key": r.get::<_, String>(0)?,
+                    "title": r.get::<_, String>(1)?,
+                    "count": r.get::<_, i64>(2)?,
+                    "updated_at_ms": r.get::<_, i64>(3)?,
+                }))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn delete_highlight(&self, id: &str) -> Result<bool, StorageError> {
+        let n = self
+            .user
+            .execute("DELETE FROM highlights WHERE id = ?1", params![id])?;
+        Ok(n > 0)
     }
 
     /// 合并历史（漫画+小说），kind_filter: "all"/"image"/"text"，按最近访问排序。

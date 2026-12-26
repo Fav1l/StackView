@@ -239,28 +239,64 @@ class TextReaderViewModel(
     }
 
     fun addBookmark(charOffset: Int, label: String, chapterIdx: Int = _state.value.chapterIndex) {
-        if (onlineItemId != null) return
         viewModelScope.launch {
-            runCatching { repo.addBookmark(bookId, chapterIdx, ProgressLocator.CharOffset(charOffset), label) }
-                .onSuccess { bm ->
-                    _state.update { it.copy(bookmarks = listOf(bm) + _state.value.bookmarks) }
+            if (onlineItemId != null) {
+                // 在线书签（v4 online_bookmarks 表，不依赖本地 books 行）——修此前直接 return 的 bug
+                val o = runCatching {
+                    repo.platformVerb("online.bookmark.add", org.json.JSONObject()
+                        .put("online_id", "jiuai:" + onlineItemId)
+                        .put("chapter_index", chapterIdx)
+                        .put("char_offset", charOffset)
+                        .put("label", label))
+                }.getOrNull()
+                val b = o?.optJSONObject("bookmark") ?: return@launch
+                _state.update {
+                    it.copy(bookmarks = listOf(BookmarkItem(b.optString("id"), chapterIdx, ProgressLocator.CharOffset(charOffset), label, System.currentTimeMillis())) + it.bookmarks)
                 }
+            } else {
+                runCatching { repo.addBookmark(bookId, chapterIdx, ProgressLocator.CharOffset(charOffset), label) }
+                    .onSuccess { bm ->
+                        _state.update { it.copy(bookmarks = listOf(bm) + _state.value.bookmarks) }
+                    }
+            }
         }
     }
 
     fun removeBookmark(id: String) {
-        if (onlineItemId != null) return
         viewModelScope.launch {
-            runCatching { repo.deleteBookmark(id) }
+            if (onlineItemId != null) {
+                runCatching { repo.platformVerb("online.bookmark.delete", org.json.JSONObject().put("id", id)) }
+            } else {
+                runCatching { repo.deleteBookmark(id) }
+            }
             _state.update { it.copy(bookmarks = it.bookmarks.filterNot { b -> b.id == id }) }
         }
     }
 
     fun refreshBookmarks() {
-        if (onlineItemId != null) return
         viewModelScope.launch {
-            val list = repo.listBookmarks(bookId)
-            _state.update { it.copy(bookmarks = list) }
+            if (onlineItemId != null) {
+                val o = runCatching {
+                    repo.platformVerb("online.bookmark.list", org.json.JSONObject().put("online_id", "jiuai:" + onlineItemId))
+                }.getOrNull()
+                val arr = o?.optJSONArray("bookmarks") ?: return@launch
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        val b = arr.optJSONObject(i) ?: continue
+                        add(BookmarkItem(
+                            id = b.optString("id"),
+                            chapterIndex = b.optInt("chapter_index"),
+                            locator = ProgressLocator.CharOffset(b.optInt("char_offset")),
+                            label = b.optString("label"),
+                            createdAtMs = b.optLong("created_at_ms"),
+                        ))
+                    }
+                }
+                _state.update { it.copy(bookmarks = list) }
+            } else {
+                val list = repo.listBookmarks(bookId)
+                _state.update { it.copy(bookmarks = list) }
+            }
         }
     }
 
@@ -311,6 +347,7 @@ class TextReaderViewModel(
                         .put("platform_item_id", itemId).put("title", onlineTitle ?: "").put("cover_url", onlineCover ?: ""))
                 }
                 Log.i("TextReader", "online restored ch=" + initCh + " chapters=" + chapters.size)
+                refreshBookmarks()
             } catch (e: Exception) {
                 Log.e("TextReader", "online load failed: " + e.message, e)
                 _state.update { it.copy(loading = false, error = e.message ?: "打开在线书籍失败") }
