@@ -114,8 +114,12 @@ fun StackViewApp() {
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
     var showSources by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = showSources) {
         showSources = false
+    }
+    androidx.activity.compose.BackHandler(enabled = showNotes) {
+        showNotes = false
     }
     // 首页自定义（2026-12-25）：parallel 并列（默认）/ novel 仅小说 / comic 仅漫画。
     var homeMode by remember { mutableStateOf("parallel") }
@@ -139,6 +143,10 @@ fun StackViewApp() {
         // 源管理：全屏独占页（修 bug：此前与主壳同列叠加挤乱状态栏/底栏）
         if (showSources) {
             app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
+            return
+        }
+        if (showNotes) {
+            app.stackview.reader.feature.settings.NotesScreen(repo = repo, onBack = { showNotes = false })
             return
         }
         // M2.4-e3：在线小说阅读器（直接覆盖，onBack 回首页）
@@ -220,6 +228,7 @@ fun StackViewApp() {
                         }
                     },
                     onOpenSources = { showSources = true },
+                    onOpenNotes = { showNotes = true },
                     onOpenOnline = { platform, itemId, title, cover ->
                         nav.openOnline(
                             AppNavigationViewModel.OnlineCacheTarget(platform, itemId, title, cover),

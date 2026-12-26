@@ -61,6 +61,7 @@ fun MyScreen(
     homeMode: String = "parallel",
     onSetHomeMode: (String) -> Unit = {},
     onOpenSources: () -> Unit = {},
+    onOpenNotes: () -> Unit = {},
     onOpenOnline: (platform: String, itemId: String, title: String, cover: String) -> Unit = { _, _, _, _ -> },
 ) {
     var health by remember { mutableStateOf<JSONObject?>(null) }
@@ -139,6 +140,19 @@ fun MyScreen(
                 Text("源管理", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(3.dp))
                 Text("漫画图源 / 小说书源，双轨分离", color = Sub, fontSize = 12.sp)
+            }
+            Text("›", color = Sub, fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        // 笔记：划线与想法（按书聚合）
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).clickable { onOpenNotes() }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("笔记", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(3.dp))
+                Text("划线与想法 · 按书聚合", color = Sub, fontSize = 12.sp)
             }
             Text("›", color = Sub, fontSize = 18.sp)
         }
