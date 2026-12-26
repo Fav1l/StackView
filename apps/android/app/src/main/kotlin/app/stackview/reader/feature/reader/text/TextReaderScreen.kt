@@ -480,49 +480,45 @@ fun TextReaderScreen(
             }
         }
 
-        // 长按选中句 → 划线 / 想法 底部操作条
+        // 选区浮条（掌阅式）：深色小工具条贴近选区，不是弹窗
         val pickedQuote = selQuote
         if (pickedQuote != null) {
-            ModalBottomSheet(
-                onDismissRequest = { selQuote = null; thoughtMode = false; thoughtText = "" },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = tone.bg, contentColor = tone.fg,
+            Column(
+                Modifier.align(Alignment.Center).offset(y = (-110).dp)
+                    .clip(RoundedCornerShape(22.dp)).background(Color(0xFF2B2A29)).padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-                    Text("已选中", color = tone.secondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(pickedQuote, color = tone.fg, fontSize = 15.sp, maxLines = 4)
-                    Spacer(Modifier.height(10.dp))
-                    if (!thoughtMode) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("划线", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
-                                    viewModel.addHighlight(selStart, selEnd, pickedQuote, "underline")
-                                    selQuote = null
-                                    Toast.makeText(context, "已划线", Toast.LENGTH_SHORT).show()
-                                }.padding(horizontal = 14.dp, vertical = 10.dp))
-                            Text("写想法", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 10.dp))
-                            Text("取消", color = tone.secondary, fontSize = 15.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selQuote = null }.padding(horizontal = 14.dp, vertical = 10.dp))
-                        }
-                    } else {
+                if (!thoughtMode) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("划线", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable {
+                                viewModel.addHighlight(selStart, selEnd, pickedQuote, "underline")
+                                selQuote = null
+                                Toast.makeText(context, "已划线", Toast.LENGTH_SHORT).show()
+                            }.padding(horizontal = 14.dp, vertical = 9.dp))
+                        Text("想法", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 9.dp))
+                        Text("取消", color = Color(0xFFB9B4AC), fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { selQuote = null }.padding(horizontal = 10.dp, vertical = 9.dp))
+                    }
+                } else {
+                    Column(Modifier.padding(8.dp)) {
                         androidx.compose.foundation.text.BasicTextField(
                             value = thoughtText, onValueChange = { thoughtText = it },
-                            textStyle = androidx.compose.ui.text.TextStyle(color = tone.fg, fontSize = 15.sp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tone.line.copy(alpha = 0.4f)).padding(12.dp),
-                            decorationBox = { inner -> if (thoughtText.isEmpty()) Text("写下你的想法…", color = tone.secondary, fontSize = 15.sp); inner() },
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+                            modifier = Modifier.width(230.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3C3A36)).padding(8.dp),
+                            decorationBox = { inner -> if (thoughtText.isEmpty()) Text("写下想法…", color = Color(0xFF9A958C), fontSize = 14.sp); inner() },
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("保存想法", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("保存", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable {
                                     viewModel.addHighlight(selStart, selEnd, pickedQuote, "thought", thoughtText)
                                     selQuote = null; thoughtMode = false; thoughtText = ""
                                     Toast.makeText(context, "已记录想法", Toast.LENGTH_SHORT).show()
-                                }.padding(horizontal = 14.dp, vertical = 10.dp))
-                            Text("取消", color = tone.secondary, fontSize = 15.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { thoughtMode = false }.padding(horizontal = 14.dp, vertical = 10.dp))
+                                }.padding(horizontal = 12.dp, vertical = 8.dp))
+                            Text("取消", color = Color(0xFFB9B4AC), fontSize = 13.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = false }.padding(horizontal = 10.dp, vertical = 8.dp))
                         }
                     }
                 }
