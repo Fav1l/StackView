@@ -238,6 +238,19 @@ fun TextReaderScreen(
         val bookTotal = bookPageMap?.values?.sum() ?: 0
         val progressLabel = buildProgressLabel(style, chapterIndex, chapters.size, chapterFraction, pageIndex, pages.size, bookBefore, bookTotal)
 
+        val handleLongPress: (androidx.compose.ui.geometry.Offset) -> Unit = { pos ->
+            val ls = pages.getOrNull(pageIndex)?.lines ?: emptyList()
+            var yy = topPadPx.toFloat()
+            for (line in ls) {
+                yy += line.gapBeforePx
+                if (pos.y >= yy && pos.y < yy + line.heightPx) {
+                    selQuote = line.text; selStart = line.start; selEnd = line.start + line.text.length
+                    break
+                }
+                yy += line.heightPx
+            }
+        }
+
         Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages.size) {
             detectTapGestures(onLongPress = { pos ->
                 android.util.Log.i("TextReader", "longpress at y=" + pos.y)
@@ -277,6 +290,7 @@ fun TextReaderScreen(
                         onPageAnchor = { idx -> viewModel.setPageAnchor(pages.getOrNull(idx)?.startOffset ?: state.anchorCharOffset) },
                         onChapter = { target, fraction -> viewModel.crossChapterFromTurn(target, fraction) },
                         onToggleChrome = { chromeVisible = !chromeVisible; if (!chromeVisible) chromePanel = 0 },
+                        onLongPress = { pos -> handleLongPress(pos) },
                     )
                 }
             }

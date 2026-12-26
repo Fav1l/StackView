@@ -42,6 +42,7 @@ internal fun NonPtqPageTurn(
     onPageAnchor: (Int) -> Unit,
     onChapter: (Int, Float?) -> Unit,
     onToggleChrome: () -> Unit,
+    onLongPress: (androidx.compose.ui.geometry.Offset) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
@@ -125,7 +126,7 @@ internal fun NonPtqPageTurn(
     }
 
     val tapModifier = Modifier.pointerInput(style.pageMode, chapterIndex, pageIndex, pages.size) {
-        detectTapGestures { tap ->
+        detectTapGestures(onLongPress = { pos -> onLongPress(pos) }) { tap ->
             val w = size.width.toFloat()
             val edge = (w * 0.10f).coerceIn(44.dp.toPx(), 72.dp.toPx())
             when {
