@@ -299,16 +299,16 @@ fun TextReaderScreen(
                 }
             }
 
-            // 选区下划线（朱色）：在选中文本行底部画线（拖动/松手期间即可见）
-            if (selQuote != null) {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val pg = pages.getOrNull(pageIndex) ?: return@Canvas
+            // 划线渲染：已保存的 highlight（本章）+ 当前拖动选区，统一按行底部朱线。
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val pg = pages.getOrNull(pageIndex) ?: return@Canvas
+                fun drawRange(a: Int, b: Int) {
                     var yy = topPadPx.toFloat()
                     val leftPx = horizontalPadPx.toFloat()
                     for (line in pg.lines) {
                         yy += line.gapBeforePx
                         val lineEnd = line.start + line.text.length
-                        if (lineEnd > selStart && line.start < selEnd) {
+                        if (lineEnd > a && line.start < b) {
                             drawLine(
                                 Color(0xFFC84B2C),
                                 androidx.compose.ui.geometry.Offset(leftPx, yy + line.heightPx - 4f),
@@ -319,6 +319,10 @@ fun TextReaderScreen(
                         yy += line.heightPx
                     }
                 }
+                for (h in state.highlights) {
+                    if (h.chapterIndex == chapterIndex) drawRange(h.charStart, h.charEnd)
+                }
+                if (selQuote != null) drawRange(selStart, selEnd)
             }
 
             val safeTopInsetPx = WindowInsets.safeDrawing.getTop(density).toFloat()
