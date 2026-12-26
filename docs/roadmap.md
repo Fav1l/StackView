@@ -794,6 +794,8 @@ M
 
 ### M2.4 · 在线双轨发现首页与搜索兜底分工（🚧 进行中，2026-12-25 内核+Android 首页已落地）
 
+> **⚠ 2026-12-26 盘点欠账：Windows 端 M2.4 完全未做（仅 Android）。** Windows 源码（apps/windows）最后改动在 12-25 14:54（M2.3），M2.4 的在线双轨首页/就爱文学/栗子/在线阅读/搜索/划线都没有 Windows 版（`lizi|jiuai` 命中 0）。违反 AGENTS §1.2「漫画与小说各占权重 50%」的双端纪律——下一步优先补 Windows 同构：Screen::Discovery 新屏 + platform.jiuai.home/platform.lizi.rank/platform.jiuai.channel 接线 + 在线阅读器共用 TextReader/ComicReader。
+
 **已完成（2026-12-25，提交 31b7559 → b3325e4）**：
 
 - [x] **内核平台直连底座**：`crates/stackview-core/src/platforms/`（与 sources.rs 平级互不调用）。栗子 `lizi.rs`（首页三栏目 / 三排行 / detail / chapter-v3 页图 / search / banner swiper / 280ms 限速 / 线路延迟自筛 manshe↔官方明文域 / DoH 回退 dns.alidns.com）；就爱文学 `jiuai.rs`（10 大榜 / 手机版五区 parse_mobile_home / 全目录 toc / 正文 #ccontent 清洗 / 封面 prefix 直拼）。均 live_tested 全链通（证据 evidence/platform-live-m24.json、platform-reading-m24.json）。
