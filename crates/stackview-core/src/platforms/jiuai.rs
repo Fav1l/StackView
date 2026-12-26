@@ -734,7 +734,10 @@ pub fn parse_toc_html(html: &str, book_id: &str) -> Vec<NovelChapter> {
     out
 }
 
-/// Pure content cleaner: strip ad/nav/footer lines, decode entities, keep paragraphs.
+/// 纯内容清洗：取 #ccontent 正文，去掉注入广告块/脚本/导航尾巴，解码实体，按段落保留。
+/// 实测（2026-12-26 抓章 51884442）：正文 div 内会随机插入
+/// `<div id="center_tip"><b>最新网址：www.92xs.info</b></div>` 广告块；正文 div 结束后还有
+/// `<script>read3();</script>` 与 `<div class="cfoot"> 上一页/返回目录/下一页 + 温馨提示 </div>`。
 pub fn clean_content_html(html: &str) -> String {
     let start = match html.find("id=\"ccontent\"") {
         Some(i) => i,
@@ -746,12 +749,29 @@ pub fn clean_content_html(html: &str) -> String {
         .find('>')
         .map(|i| after_attr + i + 1)
         .unwrap_or(after_attr);
-    let chunk = &html[after_gt..(after_gt + 20000).min(html.len())];
-    let stop = chunk.find("温馨提示：按").unwrap_or(chunk.len());
+    let chunk = &html[after_gt..];
+    // 章节尾巴：cfoot 导航 / 温馨提示 / 推荐位 / body 结束，先出现者即止。
+    let stop = [
+        "<div class=\"cfoot\"",
+        "温馨提示：按",
+        "<div class=\"tuijian",
+        "</body>",
+    ]
+    .iter()
+    .filter_map(|m| chunk.find(m))
+    .min()
+    .unwrap_or(chunk.len());
     let cut = &chunk[..stop];
+    // 1) 脚本块整块去掉（read3(); 等 JS）。
+    let script_re = regex::Regex::new(r"(?is)<script[^>]*>.*?</script>").unwrap();
+    let mut text = script_re.replace_all(cut, "").to_string();
+    // 2) 正文中随机插入的 center_tip 广告 div 整块去掉。
+    let tip_re = regex::Regex::new(r#"(?is)<div id="center_tip"[^>]*>.*?</div>"#).unwrap();
+    text = tip_re.replace_all(&text, "").to_string();
+    // 3) 换行/标签 → 文本行。
     let br = regex::Regex::new(r"(?i)<br\s*/?>").unwrap();
     let tags = regex::Regex::new(r"<[^>]+>").unwrap();
-    let mut text = br.replace_all(cut, "\n").to_string();
+    text = br.replace_all(&text, "\n").to_string();
     text = tags.replace_all(&text, "\n").to_string();
     text = text
         .replace("&nbsp;", " ")
@@ -759,13 +779,23 @@ pub fn clean_content_html(html: &str) -> String {
         .replace("&gt;", ">")
         .replace("&amp;", "&")
         .replace("&quot;", "\"");
+    // 4) 兜底去掉残留 JS 调用（如 read3();）。
+    let js_re = regex::Regex::new(r"(?i)\bread\d*\s*\(\s*\)\s*;?").unwrap();
+    text = js_re.replace_all(&text, "").to_string();
+    // 5) 广告行。
     let ad_re = regex::Regex::new(
         r"(?im)^[^\n]*(最新网址|就爱文学网|手打中|重新刷新|点击榜|新书榜|推荐榜|收藏榜|会员书架|手机版|sitemap|百度地图|txt地图|本站所有小说|情节跌宕起伏|转载至本站)[^\n]*$",
     ).unwrap();
     text = ad_re.replace_all(&text, "").to_string();
+    // 6) 导航行（上一页/返回目录/下一页 等纯导航词）。
+    let nav_re = regex::Regex::new(
+        r"^(上一页|下一页|返回目录|返回书目|加入书签|推荐本书|投票|最新章节|目录)$",
+    )
+    .unwrap();
     text.split("\n")
         .map(|l| l.trim())
         .filter(|l| !l.is_empty())
+        .filter(|l| !nav_re.is_match(l))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -780,6 +810,17 @@ mod tests {
     </li>
     <li bookname="测试书二" bookid="28191" class="rankpage_list_box"> <span class="rankpage_list2" >[都市小说]</span> <span class="rankpage_list3" title="测试书二"><a href="/book/28191.html" target="_blank">测试书二</a></span> <span class="rankpage_list5">987654</span> <span class="rankpage_list7">作者乙</span> <span class="rankpage_list8">2026-12-20</span></li>
     </ul>"#;
+    #[test]
+    fn chapter_clean_strips_center_tip_script_and_cfoot_nav() {
+        let html = r#"<div class="cread" id="cread"><h1 class="ctitle">第54章</h1><div id="ccontent"><div id="center_tip"><b>最新网址：www.92xs.info</b></div>&nbsp;&nbsp;&nbsp;&nbsp;第一段正文。<br /><br />&nbsp;&nbsp;&nbsp;&nbsp;第二段正文。<div id="center_tip"><b>最新网址：www.92xs.info</b></div></div> <script>read3();</script> <div class="cfoot"> <a class="btnlink" href="/x">上一页</a> &nbsp; <a class="btnlink" href="/t">返回目录</a> &nbsp; <a class="btnlink" href="/y">下一页</a> <p>温馨提示：按 回车[Enter]键 返回书目。</p> </div></div>"#;
+        let text = clean_content_html(html);
+        assert_eq!(text, "第一段正文。\n第二段正文。");
+        assert!(!text.contains("read3"));
+        assert!(!text.contains("上一页"));
+        assert!(!text.contains("返回目录"));
+        assert!(!text.contains("最新网址"));
+    }
+
     #[test]
     fn rows_parse_with_cover_rule_and_fields() {
         let sec = parse_rank_html(FIXTURE, "总排行榜");

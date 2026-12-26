@@ -1519,6 +1519,49 @@ mod tests {
         }
     }
     #[test]
+    #[ignore] // 真实网络：cargo test -p stackview-core jiuai_chapter_clean_live -- --ignored --nocapture
+    fn jiuai_chapter_clean_live() {
+        let tmp = TempDirGuard::new("jiuai-chapter-clean");
+        let eng = CoreEngine::open(tmp.path()).unwrap();
+        let toc = call_ok(eng.invoke(
+            &json!({"v":1,"verb":"online.novel.toc","args":{"item_id":"96458"}}).to_string(),
+        ));
+        let path = toc
+            .get("chapters")
+            .and_then(Value::as_array)
+            .and_then(|a| a.get(53))
+            .and_then(|c| c.get("url_path"))
+            .and_then(Value::as_str)
+            .unwrap_or("/")
+            .to_string();
+        let out = eng.invoke(
+            &json!({"v":1,"verb":"platform.jiuai.content","args":{"chapter_path":path}})
+                .to_string(),
+        );
+        let data = call_ok(out);
+        let text = data
+            .get("content")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let tail: String = {
+            let v: Vec<char> = text.chars().collect();
+            v[v.len().saturating_sub(60)..].iter().collect()
+        };
+        println!("LIVE chapter len={} tail={:?}", text.chars().count(), tail);
+        assert!(text.chars().count() > 300, "正文过短");
+        for bad in [
+            "read3",
+            "返回目录",
+            "上一页",
+            "下一页",
+            "最新网址",
+            "温馨提示",
+        ] {
+            assert!(!text.contains(bad), "正文残留 {bad}");
+        }
+    }
+    #[test]
     fn online_history_round_trip_filter_and_cascade() {
         let tmp = TempDirGuard::new("online-history");
         let root = tmp.path().to_path_buf();
