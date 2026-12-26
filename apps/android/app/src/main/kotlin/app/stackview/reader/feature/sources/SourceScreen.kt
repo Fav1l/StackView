@@ -25,11 +25,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val PaperBg = Color(0xFFF7F7F7)
-private val Ink = Color(0xFF2B2A29)
-private val Sub = Color(0xFF7A7773)
+private val PaperBg = Color(0xFFFFFFFF)
+private val Ink = Color(0xFF111411)
+private val Sub = Color(0xFF5C5853)
 private val Accent = Color(0xFFC84B2C)
-private val Line = Color(0xFFE5E1DC)
+private val Line = Color(0xFFDAD5CE)
 
 /** M2.3 壳层「源」：双轨分段 + 静态能力报告。联网执行引擎属 M3，此处如实标注，不伪造在线能力。 */
 @Composable
@@ -37,7 +37,7 @@ fun SourceScreen(onBack: () -> Unit = {}) {
     var track by remember { mutableIntStateOf(0) } // 0=漫画(Image) 1=小说(Text)
     Column(Modifier.fillMaxSize().background(PaperBg)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("←", color = Ink, fontSize = 18.sp, modifier = Modifier.clickable { onBack() }.padding(10.dp))
+            Text("←", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { onBack() }.padding(10.dp))
             Text("源", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -62,7 +62,7 @@ fun SourceScreen(onBack: () -> Unit = {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             items.forEach { cap ->
                 Column(
-                    Modifier.fillMaxWidth().background(Color(0xFFFCFBF9), RoundedCornerShape(10.dp)).padding(14.dp),
+                    Modifier.fillMaxWidth().background(Color(0xFFF4F4F4), RoundedCornerShape(10.dp)).padding(14.dp),
                 ) {
                     Text(cap.first, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(4.dp))

@@ -38,12 +38,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import app.stackview.reader.data.LibraryRepository
 
-private val ReaderBg = Color(0xFF20201E)
-private val ReaderFg = Color(0xFFE0DCD6)
-private val ReaderSub = Color(0xFF8F8A83)
+private val ReaderBg = Color(0xFFF6F5F3)
+private val ReaderFg = Color(0xFF2B2A29)
+private val ReaderSub = Color(0xFF7A7773)
 private val ReaderAccent = Color(0xFFC84B2C)
-private val ReaderSheet = Color(0xFF2A2927)
-private val ReaderActive = Color(0xFF3A3835)
+private val ReaderSheet = Color(0xFFFFFFFF)
+private val ReaderActive = Color(0xFFEBE6DF)
 
 /**
  * M2.4-e4 在线漫画阅读器（Legado 式按需取页）：detail 拉章节列表，
@@ -97,7 +97,7 @@ fun OnlineComicReaderScreen(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().background(Color(0xE620201E)).statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().background(Color(0xFFF6F5F3)).statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("←", color = ReaderFg, fontSize = 18.sp, modifier = Modifier.clickable { onBack() }.padding(12.dp))

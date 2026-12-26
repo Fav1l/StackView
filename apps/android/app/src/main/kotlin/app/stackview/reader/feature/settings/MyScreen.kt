@@ -37,12 +37,12 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private val PaperBg = Color(0xFFF7F7F7)
-private val Ink = Color(0xFF2B2A29)
-private val Sub = Color(0xFF7A7773)
+private val PaperBg = Color(0xFFFFFFFF)
+private val Ink = Color(0xFF111411)
+private val Sub = Color(0xFF5C5853)
 private val Accent = Color(0xFFC84B2C)
-private val Line = Color(0xFFE5E1DC)
-private val CardBg = Color(0xFFFCFBF9)
+private val Line = Color(0xFFDAD5CE)
+private val CardBg = Color(0xFFF4F4F4)
 data class HistoryEntry(
     val onlineId: String,
     val kind: String,
@@ -105,7 +105,7 @@ fun MyScreen(
 
     Column(Modifier.fillMaxSize().background(PaperBg)) {        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFE9E5DF))) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFEAEAEA))) {
                     if (qqBound) {
                         AsyncImage(
                             model = "https://q.qlogo.cn/headimg_dl?dst_uin=501477230&spec=640",
@@ -158,13 +158,14 @@ fun MyScreen(
                     val active = historyFilter == key
                     Text(
                         label,
-                        color = if (active) Accent else Sub,
-                        fontSize = 11.sp,
+                        color = if (active) Color.White else Sub,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (active) Color(0xFFF6EAE5) else Color.Transparent)
+                            .background(if (active) Accent else Color.Transparent)
                             .clickable { historyFilter = key }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }
@@ -183,7 +184,7 @@ fun MyScreen(
                         }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(44.dp, 58.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE9E5DF))) {
+                        Box(Modifier.size(44.dp, 58.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEAEAEA))) {
                             if (entry.coverUrl.isNotEmpty()) {
                                 AsyncImage(
                                     model = entry.coverUrl,
@@ -249,13 +250,14 @@ fun MyScreen(
                     val active = homeMode == key
                     Text(
                         label,
-                        color = if (active) Accent else Sub,
-                        fontSize = 13.sp,
+                        color = if (active) Color.White else Ink,
+                        fontSize = 14.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (active) Color(0xFFF6EAE5) else PaperBg)
+                            .background(if (active) Accent else CardBg)
                             .clickable { onSetHomeMode(key) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = 18.dp, vertical = 9.dp),
                     )
                 }
             }

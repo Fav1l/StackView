@@ -269,10 +269,15 @@ fun StackViewApp() {
 /** M2.3 底栏：书架 / 源 / 我的（自绘文字 + 朱点指示，贴壳层语言）。 */
 @Composable
 private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+    // 底栏与内容拼接：白底白栏，1px 发丝线分界（不用灰块底、保持轻量）
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().height(1.dp).background(androidx.compose.ui.graphics.Color(0xFFDAD5CE)),
+    )
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Color(0xFFFCFBF9))
+            .background(androidx.compose.ui.graphics.Color(0xFFFFFFFF))
             .navigationBarsPadding()
             .padding(vertical = 10.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
@@ -308,5 +313,6 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
                 )
             }
         }
+    }
     }
 }
