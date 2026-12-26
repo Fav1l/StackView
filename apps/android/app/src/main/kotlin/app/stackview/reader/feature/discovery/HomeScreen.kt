@@ -87,7 +87,7 @@ fun HomeScreen(
                 "刷新",
                 color = Accent,
                 fontSize = 13.sp,
-                modifier = Modifier.clickable { 
+                modifier = Modifier.clickable {
                     comicVm?.load(forceRefresh = true)
                     novelVm?.load(forceRefresh = true)
                 }.padding(8.dp),
