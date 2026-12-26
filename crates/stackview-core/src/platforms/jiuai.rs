@@ -301,6 +301,43 @@ pub fn novel_chapter_content(chapter_url_path: &str) -> Result<String, String> {
     Ok(text)
 }
 
+/// 在线阅读章节正文缓存（TTL 7 天；章节正文基本不变）：命中返回缓存；失败回退旧快照；成功后写盘。
+/// 键 = jiuai:chapter:{path}。用户指令：在线阅读也要缓存已加载章节。
+pub fn novel_chapter_content_cached(
+    storage_root: &std::path::Path,
+    chapter_url_path: &str,
+    force_refresh: bool,
+) -> Result<String, String> {
+    let path = if chapter_url_path.starts_with("http") {
+        chapter_url_path.trim_start_matches(BASE).to_string()
+    } else {
+        chapter_url_path.to_string()
+    };
+    if !path.starts_with("/html/") {
+        return Err("章节路径非法".into());
+    }
+    let cache_key = format!("jiuai:chapter:{path}");
+    let ttl = super::cache::HOME_TTL_MS * 7;
+    if !force_refresh
+        && let Some(c) = super::cache::read_cache(storage_root, &cache_key)
+        && super::cache::cache_is_fresh(c.fetched_at_ms, ttl)
+    {
+        return Ok(String::from_utf8_lossy(&c.body).into_owned());
+    }
+    match novel_chapter_content(&path) {
+        Ok(text) => {
+            let _ = super::cache::write_cache(storage_root, &cache_key, text.as_bytes());
+            Ok(text)
+        }
+        Err(e) => {
+            if let Some(c) = super::cache::read_cache(storage_root, &cache_key) {
+                return Ok(String::from_utf8_lossy(&c.body).into_owned());
+            }
+            Err(e)
+        }
+    }
+}
+
 /// 手机版首页五区解析结果（含 banner 轮播）。
 pub struct MobileHome {
     /// 顶部 banner 轮播（swiper-slide：封面 + 书名 + 书 id）。

@@ -37,6 +37,10 @@ data class TextReaderUiState(
     val bodies: Map<Int, String> = emptyMap(),
     val eyeCare: EyeCareSettings = EyeCareSettings(),
     val bookmarks: List<BookmarkItem> = emptyList(),
+    /** 在线章节正文加载中（显示加载动画，而不是空白章末）。 */
+    val chapterLoading: Boolean = false,
+    /** 在线章节加载失败（显示重试；null = 无错）。 */
+    val chapterError: String? = null,
 )
 
 /** @param onlineItemId 非空 = 在线阅读（就爱文学书源按需取章）；空 = 本地导入书。两者同用这一个阅读器。 */
@@ -149,8 +153,15 @@ class TextReaderViewModel(
         _state.update { it.copy(chapterIndex = target, anchorCharOffset = offset) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(target)) {
+                if (onlineItemId != null) _state.update { it.copy(chapterLoading = true, chapterError = null) }
                 val text = chapterText(target)
-                _state.update { it.copy(bodies = _state.value.bodies + (target to text)) }
+                _state.update {
+                    it.copy(
+                        bodies = it.bodies + (target to text),
+                        chapterLoading = false,
+                        chapterError = if (onlineItemId != null && text.isBlank()) "本章加载失败，点此重试" else null,
+                    )
+                }
             }
             persistProgress(target, offset)
             prefetchAround(target)
@@ -172,8 +183,15 @@ class TextReaderViewModel(
         _state.update { it.copy(chapterIndex = chapterIndex, anchorCharOffset = offset, bodies = s.bodies.filterKeys { kotlin.math.abs(it - chapterIndex) <= 3 }) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(chapterIndex)) {
+                if (onlineItemId != null) _state.update { it.copy(chapterLoading = true, chapterError = null) }
                 val text = chapterText(chapterIndex)
-                _state.update { it.copy(bodies = _state.value.bodies + (chapterIndex to text)) }
+                _state.update {
+                    it.copy(
+                        bodies = it.bodies + (chapterIndex to text),
+                        chapterLoading = false,
+                        chapterError = if (onlineItemId != null && text.isBlank()) "本章加载失败，点此重试" else null,
+                    )
+                }
             }
             persistProgress(chapterIndex, offset)
             prefetchAround(chapterIndex)
@@ -274,6 +292,7 @@ class TextReaderViewModel(
                     loading = false, bookId = bookId, title = onlineTitle ?: "",
                     chapters = chapters, chapterIndex = initCh, anchorCharOffset = 0,
                     style = style, bodies = bodies, eyeCare = eyeCare, bookmarks = emptyList(),
+                    chapterError = if (bodies[initCh].isNullOrBlank()) "本章加载失败，点此重试" else null,
                 )
                 runCatching {
                     repo.platformVerb("online.record_open", org.json.JSONObject()
@@ -284,6 +303,23 @@ class TextReaderViewModel(
             } catch (e: Exception) {
                 Log.e("TextReader", "online load failed: " + e.message, e)
                 _state.update { it.copy(loading = false, error = e.message ?: "打开在线书籍失败") }
+            }
+        }
+    }
+
+    /** 重试当前在线章节（清错 → 取正文 → 成功清错 / 仍空保留错误）。 */
+    fun retryChapter() {
+        val s = _state.value
+        val idx = s.chapterIndex
+        viewModelScope.launch {
+            _state.update { it.copy(chapterError = null, chapterLoading = true) }
+            val text = chapterText(idx)
+            _state.update {
+                it.copy(
+                    chapterLoading = false,
+                    bodies = it.bodies + (idx to text),
+                    chapterError = if (text.isBlank()) "本章加载失败，点此重试" else null,
+                )
             }
         }
     }

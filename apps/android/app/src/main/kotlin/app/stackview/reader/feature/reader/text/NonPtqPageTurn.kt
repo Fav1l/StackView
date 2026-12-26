@@ -158,7 +158,7 @@ internal fun NonPtqPageTurn(
                 change.consume()
                 if (turning && !decided) return@detectHorizontalDragGestures
                 towardNextPx += -amount
-                val thresholdPx = 16.dp.toPx()
+                val thresholdPx = 10.dp.toPx()
                 if (!decided) {
                     if (abs(towardNextPx) < thresholdPx) return@detectHorizontalDragGestures
                     dragDir = if (towardNextPx > 0) 1 else -1
@@ -183,7 +183,7 @@ internal fun NonPtqPageTurn(
                 }
             },
             onDragEnd = {
-                if (decided && targetPage != null) finishTurn(anim.value >= 0.2f || style.pageMode == 3)
+                if (decided && targetPage != null) finishTurn(anim.value >= 0.07f || style.pageMode == 3)
                 else scope.launch { anim.snapTo(0f); resetTurnState() }
             },
             onDragCancel = {

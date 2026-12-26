@@ -900,8 +900,16 @@ impl CoreEngine {
             }
             "platform.jiuai.content" => {
                 let path = req_str(args, "chapter_path")?;
-                let text = crate::platforms::jiuai::novel_chapter_content(&path)
-                    .map_err(EngineError::Io)?;
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let text = crate::platforms::jiuai::novel_chapter_content_cached(
+                    &self.storage_root,
+                    &path,
+                    refresh,
+                )
+                .map_err(EngineError::Io)?;
                 Ok(json!({ "content": text }))
             }
             "online.cache_novel" => {

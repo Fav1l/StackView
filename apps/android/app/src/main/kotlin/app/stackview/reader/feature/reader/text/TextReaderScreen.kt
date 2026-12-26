@@ -138,6 +138,25 @@ fun TextReaderScreen(
             return@BoxWithConstraints
         }
 
+        // 在线章节加载中：转圈 + 文案（不再出现空白章末「本章完」）
+        if (state.chapterLoading) {
+            Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), color = tone.accent, strokeWidth = 2.5.dp)
+                Spacer(Modifier.height(10.dp))
+                Text("正在加载本章…", color = tone.fg, fontSize = 13.sp)
+            }
+            return@BoxWithConstraints
+        }
+        // 在线章节加载失败：说明 + 重试
+        if (state.chapterError != null) {
+            Column(modifier = Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(state.chapterError ?: "", color = tone.fg, fontSize = 15.sp)
+                Spacer(Modifier.height(14.dp))
+                Text("点击重试", color = tone.accentText, fontSize = 14.sp, modifier = Modifier.clickable { viewModel.retryChapter() }.padding(10.dp))
+            }
+            return@BoxWithConstraints
+        }
+
         val chapters = state.chapters
         val chapterIndex = state.chapterIndex
         val style = state.style
