@@ -58,7 +58,7 @@ class TextReaderViewModel(
     private val prefetchJobs = mutableMapOf<Int, Job>()
 
     companion object {
-        private const val STYLE_KEY = "text_reader_style_v1"
+        private const val STYLE_KEY = "text_reader_style_v2"
         private const val EYE_CARE_KEY = "eye_care_settings_v1"
     }
 

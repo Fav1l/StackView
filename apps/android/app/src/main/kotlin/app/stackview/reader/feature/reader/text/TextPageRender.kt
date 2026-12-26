@@ -248,8 +248,9 @@ internal fun renderPageBitmap(
     }
     if (page == null) return bitmap
     val typeface = when (style.fontFamily) {
-        0 -> ResourcesCompat.getFont(context, R.font.lxgw_wenkai_lite_regular) ?: Typeface.DEFAULT
-        1 -> Typeface.SERIF
+        0 -> Typeface.DEFAULT // 系统字体
+        1 -> ResourcesCompat.getFont(context, R.font.lxgw_wenkai_lite_regular) ?: Typeface.DEFAULT
+        2 -> Typeface.SERIF
         else -> Typeface.SANS_SERIF
     }
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.SUBPIXEL_TEXT_FLAG)

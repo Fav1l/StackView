@@ -233,7 +233,7 @@ internal fun QuickSettingsPanel(
             QuickPill("A+", tone, enabled = style.fontSize < 26) { onStyle(style.copy(fontSize = (style.fontSize + 1).coerceAtMost(26))) }
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
-                    .clickable { onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 3)) },
+                    .clickable { onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 4)) },
                 contentAlignment = Alignment.Center,
             ) { Text(fontFamilyName(style.fontFamily), color = tone.fg, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
         }

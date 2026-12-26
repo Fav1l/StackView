@@ -9,8 +9,9 @@ import java.util.Locale
 import kotlin.math.abs
 
 data class BookStyle(
-    // 2026-12-25 user decision: default = system font; WenKai stays optional (index 0).
-    val fontFamily: Int = 2,
+    // 2026-12-25 用户改口：默认 = 系统字体（0）；霞鹜文楷 1 可选；宋体 2 / 黑体 3 为备选。
+    // （2026-12-26 修：曾默认 2 且映射成 SansSerif 黑体，等于无视用户系统字体。）
+    val fontFamily: Int = 0,
     val fontSize: Int = 18,
     val lineHeight: Float = 1.8f,
     val paragraphSpacing: Float = 0.4f,
@@ -51,7 +52,7 @@ fun bookStyleFromJson(raw: String?): BookStyle {
     return runCatching {
         val o = JSONObject(raw)
         BookStyle(
-            fontFamily = o.optInt("fontFamily", def.fontFamily).coerceIn(0, 2),
+            fontFamily = o.optInt("fontFamily", def.fontFamily).coerceIn(0, 3),
             fontSize = o.optInt("fontSize", def.fontSize).coerceIn(14, 26),
             lineHeight = o.optDouble("lineHeight", def.lineHeight.toDouble()).toFloat().coerceIn(1.2f, 2.5f),
             paragraphSpacing = o.optDouble("paragraphSpacing", def.paragraphSpacing.toDouble()).toFloat().coerceIn(0f, 2f),
@@ -162,9 +163,10 @@ internal fun edgeDarkAlpha(argb: Long): Float {
 internal val WenKaiFamily = FontFamily(Font(R.font.lxgw_wenkai_lite_regular))
 
 internal fun readerFontFamily(index: Int): FontFamily = when (index) {
-    0 -> WenKaiFamily
-    1 -> FontFamily.Serif
-    else -> FontFamily.SansSerif
+    0 -> FontFamily.Default   // 系统字体（不指定 family，随用户系统/厂商字体设定）
+    1 -> WenKaiFamily          // 霞鹜文楷（可选）
+    2 -> FontFamily.Serif      // 宋体
+    else -> FontFamily.SansSerif // 黑体
 }
 
 internal val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", "无动效", "平移翻页")
@@ -172,8 +174,9 @@ internal val pageModes = listOf("仿真翻页", "左右覆盖", "上下滑动", 
 internal val quickLinePresets = listOf(1.5f, 1.8f, 2.0f, 2.3f)
 
 internal fun fontFamilyName(index: Int): String = when (index) {
-    0 -> "霞鹜文楷"
-    1 -> "宋体"
+    0 -> "系统"
+    1 -> "霞鹜文楷"
+    2 -> "宋体"
     else -> "黑体"
 }
 
