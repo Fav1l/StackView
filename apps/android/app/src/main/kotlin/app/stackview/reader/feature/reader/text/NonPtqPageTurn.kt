@@ -185,7 +185,8 @@ internal fun NonPtqPageTurn(
         )
     }
 
-    val horizontalDragModifier = Modifier.pointerInput(style.pageMode, chapterIndex, pageIndex, pages.size) {
+    val horizontalDragModifier = Modifier.pointerInput(style.pageMode, chapterIndex, pageIndex, pages.size, selecting) {
+        if (selecting) return@pointerInput
         var towardNextPx = 0f
         var decided = false
         var dragDir = 1
