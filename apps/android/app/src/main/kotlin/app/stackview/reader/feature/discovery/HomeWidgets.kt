@@ -31,10 +31,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
 /** 首页共享视觉语言：卡片/行/区头/chips（漫画与小说两套首页复用同一词汇）。 */
+// 与书架/阅读器/我的同一色盘（AGENTS §4 阅读视觉语言）：纸白底、墨、朱、发丝线；卡片一律白。
 internal val Accent = Color(0xFFC84B2C)
-internal val Ink = Color(0xFF3A3938)
-internal val Sub = Color(0xFF8A8680)
-internal val CardBg = Color(0xFFF1EEE9)
+internal val Ink = Color(0xFF2B2A29)
+internal val Sub = Color(0xFF7A7773)
+internal val CardBg = Color(0xFFFFFFFF)
+internal val HairLine = Color(0xFFE5E1DC)
+internal val PaperBg = Color(0xFFF7F7F7)
 
 @Composable
 internal fun SectionHeader(title: String, subtitle: String) {

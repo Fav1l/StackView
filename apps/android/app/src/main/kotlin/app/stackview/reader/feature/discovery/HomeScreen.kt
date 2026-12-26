@@ -1,5 +1,11 @@
 package app.stackview.reader.feature.discovery
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -59,38 +65,33 @@ fun HomeScreen(
         viewModel(factory = NovelHomeViewModel.Factory(repo))
     } else null
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().background(Color(0xFFF7F7F7))) {
+        // 极简头部：一行工具条（切换胶囊 + 发现 + 刷新）
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("发现", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            if (homeMode == "parallel") {
+                HomeSwitchCapsule(
+                    current = homeTab,
+                    onPick = { tab ->
+                        homeTab = tab
+                        persistHomeTab(repo, tab)
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("发现", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Text(
                 "刷新",
                 color = Accent,
-                fontSize = 14.sp,
-                modifier = Modifier.clickable {
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { 
                     comicVm?.load(forceRefresh = true)
                     novelVm?.load(forceRefresh = true)
-                },
+                }.padding(8.dp),
             )
-        }
-        // 并列模式：小说 | 漫画 两个按钮并排切换（独占模式不显示）
-        if (homeMode == "parallel") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            ) {
-                HomeTabButton("小说", homeTab == "novel") {
-                    homeTab = "novel"
-                    persistHomeTab(repo, "novel")
-                }
-                HomeTabButton("漫画", homeTab == "comic") {
-                    homeTab = "comic"
-                    persistHomeTab(repo, "comic")
-                }
-            }
         }
         // 选中的独立首页（各自滚动，互不影响）
         val showNovel = homeMode == "novel" || (homeMode == "parallel" && homeTab == "novel")
@@ -131,20 +132,34 @@ private fun persistHomeTab(repo: LibraryRepository, tab: String) {
     }
 }
 
-/** 首页切换按钮（小说/漫画并列）。 */
+/**
+ * 首页切换胶囊（用户指令 2026-12-26）：并列模式下「小说 | 漫画」两选项始终并排可见，
+ * 沿用最初胶囊展开态的样子——浅底胶囊、12sp、竖分隔线、活跃项朱色加粗；不再收起。
+ */
 @Composable
-private fun HomeTabButton(label: String, active: Boolean, onPick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) Accent else Sub,
-        fontSize = 14.sp,
-        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+private fun HomeSwitchCapsule(current: String, onPick: (String) -> Unit) {
+    val options = listOf("novel" to "小说", "comic" to "漫画")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) Color(0xFFF6EAE5) else CardBg)
-            .clickable {
-                onPick()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFF0EEEA))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        options.forEachIndexed { idx, (key, label) ->
+            val active = key == current
+            Text(
+                label,
+                color = if (active) Accent else Sub,
+                fontSize = 12.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier
+                    .clickable { onPick(key) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            if (idx < options.lastIndex) {
+                Box(Modifier.width(1.dp).height(14.dp).background(Color(0xFFE5E1DC)))
             }
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-    )
+        }
+    }
 }

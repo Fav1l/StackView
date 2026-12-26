@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.core.model.ShelfKind
 import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.feature.discovery.HomeGlyphIcon
+import app.stackview.reader.feature.discovery.bottomTabGlyph
 import org.json.JSONObject
 import app.stackview.reader.feature.library.LibraryScreen
 import app.stackview.reader.feature.library.LibraryViewModel
@@ -111,6 +114,9 @@ fun StackViewApp() {
     // M2.3 壳层 P0：书架 / 源 / 我的 三个顶层 tab（阅读器打开时隐藏底栏）。
     var shellTab by remember { mutableStateOf(0) }
     var showSources by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = showSources) {
+        showSources = false
+    }
     // 首页自定义（2026-12-25）：parallel 并列（默认）/ novel 仅小说 / comic 仅漫画。
     var homeMode by remember { mutableStateOf("parallel") }
     LaunchedEffect(Unit) {
@@ -130,6 +136,11 @@ fun StackViewApp() {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // 源管理：全屏独占页（修 bug：此前与主壳同列叠加挤乱状态栏/底栏）
+        if (showSources) {
+            app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
+            return
+        }
         // M2.4-e3：在线小说阅读器（直接覆盖，onBack 回首页）
         val onlineNovel = nav.openOnlineNovel
         if (onlineNovel != null) {
@@ -251,10 +262,7 @@ fun StackViewApp() {
         if (open == null) {
             ShellBottomBar(shellTab) { shellTab = it }
         }
-        if (showSources) {
-            androidx.activity.compose.BackHandler(enabled = true) { showSources = false }
-            app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
-        }
+
     }
 }
 
@@ -274,10 +282,21 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
                 modifier = Modifier.clickable { onPick(idx) }.padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             ) {
+                // 自绘线稿图标（HomeGlyphIcon，破格色盘）：本 tab 激活时带朱红点睛，未激活时水墨单色。
+                val activeColor = androidx.compose.ui.graphics.Color(0xFFC84B2C)
+                val idleColor = androidx.compose.ui.graphics.Color(0xFF7A7773)
+                HomeGlyphIcon(
+                    glyph = bottomTabGlyph(idx),
+                    color = if (current == idx) activeColor else idleColor,
+                    accent = if (current == idx) activeColor else idleColor,
+                    modifier = Modifier.size(24.dp),
+                    strokeDp = 1.6f,
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
                 Text(
                     label,
-                    color = if (current == idx) androidx.compose.ui.graphics.Color(0xFFC84B2C) else androidx.compose.ui.graphics.Color(0xFF7A7773),
-                    fontSize = 13.sp,
+                    color = if (current == idx) activeColor else idleColor,
+                    fontSize = 12.sp,
                     fontWeight = if (current == idx) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))

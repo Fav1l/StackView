@@ -43,34 +43,35 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
     val s by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
-        SectionHeader("小说 · 就爱文学", "男生频道 / 女生频道")
         // 顶层：男生 / 女生 频道切换
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChannelTab("男生", s.channel == "boy", enabled = !s.channelLoading) { vm.setChannel("boy") }
             ChannelTab("女生", s.channel == "girl", enabled = !s.channelLoading) { vm.setChannel("girl") }
         }
         // 五按钮导航（占位：子页面暂不实现）
-        if (s.nav.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                s.nav.forEach { (label, icon) ->
-                    Column(
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AsyncImage(
-                            model = icon,
-                            contentDescription = label,
-                            modifier = Modifier.size(34.dp),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(label, color = Sub, fontSize = 11.sp)
-                    }
+        // 五按钮（分类/排行榜/男生/女生/完本）：图标全部本地自绘（HomeGlyphIcon），不再拉平台图标资源。
+        // 子页面占位，点击仅提示。
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            val navLabels = if (s.nav.isNotEmpty()) s.nav.map { it.first } else listOf("分类", "排行榜", "男生", "女生", "完本")
+            navLabels.forEachIndexed { idx, label ->
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    HomeGlyphIcon(
+                        glyph = channelNavGlyph(label, idx),
+                        color = Ink,
+                        modifier = Modifier.size(30.dp),
+                        strokeDp = 1.7f,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(label, color = Sub, fontSize = 11.sp)
                 }
             }
         }
@@ -85,36 +86,36 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
             SectionTitle("猜你喜欢")
             CardRow(s.guess, onOpen = onOpenNovel)
         }
-        // 热门分类（tabs + 更多占位）
+        // 热门分类（tabs 按书架/发现同一款朱色下划线语言 + 更多占位）
         SectionTitleWithMore("热门分类")
         if (s.hotTabs.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 s.hotTabs.forEachIndexed { idx, tab ->
                     val active = idx == 0
-                    Text(
-                        tab,
-                        color = if (active) Color.White else Sub,
-                        fontSize = 13.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(
-                                when (idx) {
-                                    0 -> RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
-                                    s.hotTabs.lastIndex -> RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
-                                    else -> RoundedCornerShape(0.dp)
-                                },
-                            )
-                            .background(if (active) Accent else CardBg)
                             .clickable { Toast.makeText(context, tab + "分类子页面建设中", Toast.LENGTH_SHORT).show() }
-                            .padding(vertical = 8.dp),
-                    )
+                            .padding(vertical = 4.dp),
+                    ) {
+                        Text(
+                            tab,
+                            color = if (active) Ink else Sub,
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            Modifier.width(18.dp).height(2.dp).background(if (active) Accent else Color.Transparent),
+                        )
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(4.dp))
         Column(Modifier.padding(horizontal = 12.dp)) {
             s.hotItems.forEach { item ->
                 NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
