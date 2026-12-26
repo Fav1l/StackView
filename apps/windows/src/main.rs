@@ -100,6 +100,7 @@ pub enum Screen {
     Shelf,
     Text,
     Comic,
+    Discovery,
 }
 
 #[derive(Clone)]
@@ -325,6 +326,7 @@ pub struct App {
     pub layout_key_cur: Option<LayoutKey>,
     pub pending_snap_to_page_top: bool,
     pub screen: Screen,
+    pub discovery_raw: Option<String>,
     pub open_gen: u64,
     pub chapter_gen: u64,
     pub pending_open_book: Option<String>,
@@ -456,6 +458,7 @@ impl App {
             layout_key_cur: None,
             pending_snap_to_page_top: false,
             screen: Screen::Shelf,
+        discovery_raw: None,
             open_gen: 0,
             chapter_gen: 0,
             pending_open_book: None,
@@ -1124,6 +1127,7 @@ impl App {
                 )
             }
             Screen::Shelf => return,
+                        Screen::Discovery => { return; },
         };
         if self.last_saved_key == key {
             return;
@@ -1187,6 +1191,7 @@ impl App {
                 }
                 None => "漫画阅读".to_string(),
             },
+                        Screen::Discovery => "在线发现".to_string(),
         };
         uia::set_snapshot("StackView", &summary);
     }
@@ -1240,6 +1245,10 @@ impl App {
         }
         for ev in events {
             match ev {
+                    UiEvent::DiscoveryLoaded { raw, .. } => {
+                        self.discovery_raw = Some(raw);
+                        self.dirty = true;
+                    }
                 UiEvent::ShelfLoaded {
                     books, progress, ..
                 } => {
@@ -3118,6 +3127,7 @@ impl App {
                     &self.cover_keys,
                 );
             }
+            Screen::Discovery => self.draw_discovery_screen(&mut p, w, h),
             Screen::Text => self.draw_text_screen(&mut p, w, h),
             Screen::Comic => self.draw_comic_screen(&mut p, w, h),
         }
@@ -3479,6 +3489,7 @@ unsafe extern "system" fn wnd_proc(
                                 }
                             }
                         }
+                        Screen::Discovery => {}
                     }
                 }
                 return LRESULT(0);
@@ -3568,6 +3579,7 @@ unsafe extern "system" fn wnd_proc(
                                 }
                             }
                         }
+                        Screen::Discovery => {}
                     }
                 }
                 return LRESULT(0);
@@ -3597,6 +3609,13 @@ unsafe extern "system" fn wnd_proc(
                         app.shift_down = true;
                     }
                     let ctrl = app.ctrl_down || key_pressed(VK_CONTROL.0);
+                    if vk == 0x44 && app.screen == Screen::Shelf {
+                        app.screen = Screen::Discovery;
+                        let g = app.w().next_gen();
+                        app.w().post_db(DbJob::DiscoveryLoad { job_gen: g });
+                        let _ = InvalidateRect(Some(hwnd), None, false);
+                        return LRESULT(0);
+                    }
                     if ctrl && vk == 0x4B {
                         // Ctrl+K
                         if app.screen == Screen::Shelf {
@@ -3703,6 +3722,7 @@ unsafe extern "system" fn wnd_proc(
                             }
                             _ => {}
                         },
+                        Screen::Discovery => {}
                     }
                 }
                 return LRESULT(0);
@@ -4124,4 +4144,33 @@ fn main() {
         timeEndPeriod(1);
     }
     std::process::exit(if st_code != 0 { st_code } else { code });
+}
+
+impl App {
+    /// Windows 端在线发现首版（M2.4 同构第一步）：显示 platform.jiuai.home 的编辑推荐/热门/最新等。
+    pub fn draw_discovery_screen(&mut self, p: &mut Painter, w: f32, h: f32) {
+        p.rect(0.0, 0.0, w, h, 0xFFFFFF, 1.0);
+        p.text("在线发现 · 就爱文学（Windows 首版）", &self.ui_fonts.title, 24.0, 18.0, w - 48.0, 40.0, 0x111411);
+        let raw = self.discovery_raw.clone().unwrap_or_default();
+        if raw.is_empty() {
+            p.text("加载中…（按 D 重新加载）", &self.ui_fonts.body, 24.0, 70.0, w - 48.0, 30.0, 0x777777);
+        } else {
+            let v: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
+            let mut y = 64.0f32;
+            let names = [("editor_picks", "编辑推荐"), ("hot_items", "热门小说"), ("latest_items", "最新小说"), ("swipers", "轮播"), ("topic_tags", "热门专题")];
+            for (key, label) in names {
+                if let Some(arr) = v.get(key).and_then(|x| x.as_array()) {
+                    p.text(label, &self.ui_fonts.section, 24.0, y, w - 48.0, 28.0, 0x111411);
+                    y += 30.0;
+                    for it in arr.iter().take(5) {
+                        let title = it.get("title").and_then(|x| x.as_str()).or_else(|| it.get(0).and_then(|x| x.as_str())).unwrap_or("");
+                        p.text(title, &self.ui_fonts.body, 44.0, y, w - 88.0, 24.0, 0x333333);
+                        y += 24.0;
+                        if y > h - 40.0 { break; }
+                    }
+                    y += 10.0;
+                }
+            }
+        }
+    }
 }
