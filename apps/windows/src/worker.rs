@@ -247,9 +247,13 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                 while let Ok(job) = db_rx.recv() {
                     match job {
                         DbJob::DiscoveryLoad { job_gen } => {
-                            // Windows 端在线发现：直接调共享 core 的 platform.jiuai.home verb（主线程零网络）。
-                            let req = serde_json::json!({ "v": 1, "verb": "platform.jiuai.home", "args": {} }).to_string();
-                            let raw = core.invoke(&req);
+                            // Windows 端在线发现：共享 core 的 platform.jiuai.home（小说）+ platform.lizi.rank（漫画）双轨。
+                            let home = core.invoke(&serde_json::json!({ "v": 1, "verb": "platform.jiuai.home", "args": {} }).to_string());
+                            let rank = core.invoke(&serde_json::json!({ "v": 1, "verb": "platform.lizi.rank", "args": {} }).to_string());
+                            let raw = serde_json::json!({
+                                "novel": serde_json::from_str::<serde_json::Value>(&home).unwrap_or(serde_json::Value::Null),
+                                "comic": serde_json::from_str::<serde_json::Value>(&rank).unwrap_or(serde_json::Value::Null),
+                            }).to_string();
                             push_event(&q, hwnd_raw, UiEvent::DiscoveryLoaded { job_gen, raw });
                         }
                         DbJob::RefreshShelf { job_gen } => {

@@ -4150,26 +4150,50 @@ impl App {
     /// Windows 端在线发现首版（M2.4 同构第一步）：显示 platform.jiuai.home 的编辑推荐/热门/最新等。
     pub fn draw_discovery_screen(&mut self, p: &mut Painter, w: f32, h: f32) {
         p.rect(0.0, 0.0, w, h, 0xFFFFFF, 1.0);
-        p.text("在线发现 · 就爱文学（Windows 首版）", &self.ui_fonts.title, 24.0, 18.0, w - 48.0, 40.0, 0x111411);
+        p.text("在线发现 · 就爱文学 / 栗子（Windows 首版）", &self.ui_fonts.title, 24.0, 18.0, w - 48.0, 40.0, 0x111411);
         let raw = self.discovery_raw.clone().unwrap_or_default();
         if raw.is_empty() {
             p.text("加载中…（按 D 重新加载）", &self.ui_fonts.body, 24.0, 70.0, w - 48.0, 30.0, 0x777777);
-        } else {
-            let v: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
-            let mut y = 64.0f32;
-            let names = [("editor_picks", "编辑推荐"), ("hot_items", "热门小说"), ("latest_items", "最新小说"), ("swipers", "轮播"), ("topic_tags", "热门专题")];
-            for (key, label) in names {
-                if let Some(arr) = v.get(key).and_then(|x| x.as_array()) {
-                    p.text(label, &self.ui_fonts.section, 24.0, y, w - 48.0, 28.0, 0x111411);
-                    y += 30.0;
-                    for it in arr.iter().take(5) {
-                        let title = it.get("title").and_then(|x| x.as_str()).or_else(|| it.get(0).and_then(|x| x.as_str())).unwrap_or("");
-                        p.text(title, &self.ui_fonts.body, 44.0, y, w - 88.0, 24.0, 0x333333);
-                        y += 24.0;
-                        if y > h - 40.0 { break; }
+            return;
+        }
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::Value::Null);
+        let mut y = 64.0f32;
+        // 小说轨：就爱文学五区
+        p.text("小说 · 就爱文学", &self.ui_fonts.section, 24.0, y, w - 48.0, 28.0, 0xC84B2C);
+        y += 30.0;
+        if let Some(n) = v.get("novel") {
+            for (key, label) in [("editor_picks", "编辑推荐"), ("hot_items", "热门小说"), ("latest_items", "最新小说")] {
+                if let Some(arr) = n.get(key).and_then(|x| x.as_array()) {
+                    p.text(label, &self.ui_fonts.section, 24.0, y, w - 48.0, 26.0, 0x111411);
+                    y += 26.0;
+                    for it in arr.iter().take(3) {
+                        let title = it.get("title").and_then(|x| x.as_str()).unwrap_or("");
+                        p.text(title, &self.ui_fonts.body, 44.0, y, w - 88.0, 22.0, 0x333333);
+                        y += 22.0;
+                        if y > h * 0.55 { break; }
                     }
-                    y += 10.0;
+                    y += 6.0;
                 }
+            }
+        }
+        // 漫画轨：栗子三大排行
+        p.text("漫画 · 栗子", &self.ui_fonts.section, 24.0, y, w - 48.0, 28.0, 0xC84B2C);
+        y += 30.0;
+        if let Some(c) = v.get("comic").and_then(|x| x.get("sections")).and_then(|x| x.as_array()) {
+            for sec in c.iter() {
+                let st = sec.get("title").and_then(|x| x.as_str()).unwrap_or("");
+                p.text(st, &self.ui_fonts.section, 24.0, y, w - 48.0, 26.0, 0x111411);
+                y += 26.0;
+                if let Some(arr) = sec.get("items").and_then(|x| x.as_array()) {
+                    for it in arr.iter().take(2) {
+                        let title = it.get("title").and_then(|x| x.as_str()).unwrap_or("");
+                        p.text(title, &self.ui_fonts.body, 44.0, y, w - 88.0, 22.0, 0x333333);
+                        y += 22.0;
+                        if y > h - 30.0 { break; }
+                    }
+                }
+                y += 6.0;
+                if y > h - 30.0 { break; }
             }
         }
     }
