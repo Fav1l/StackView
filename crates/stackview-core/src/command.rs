@@ -1751,6 +1751,42 @@ mod tests {
         assert!(items[0].get("offset").and_then(Value::as_u64).unwrap() > 0);
     }
     #[test]
+    fn highlight_save_list_books_roundtrip() {
+        let tmp = TempDirGuard::new("highlight-roundtrip");
+        let eng = CoreEngine::open(tmp.path()).unwrap();
+        let out = eng.invoke(
+            &json!({"v":1,"verb":"highlight.save","args":{
+            "book_key":"jiuai:96458","chapter_index":1,"char_start":12,"char_end":38,
+            "quote":"测试引文","kind":"underline","thought":""}})
+            .to_string(),
+        );
+        let d = call_ok(out);
+        assert!(d.get("highlight").is_some());
+        let list = call_ok(eng.invoke(
+            &json!({"v":1,"verb":"highlight.list","args":{"book_key":"jiuai:96458"}}).to_string(),
+        ));
+        assert_eq!(
+            list.get("items").and_then(Value::as_array).map(|a| a.len()),
+            Some(1)
+        );
+        let books =
+            call_ok(eng.invoke(&json!({"v":1,"verb":"highlight.books","args":{}}).to_string()));
+        assert_eq!(
+            books
+                .get("books")
+                .and_then(Value::as_array)
+                .map(|a| a.len()),
+            Some(1)
+        );
+        assert_eq!(books["books"][0]["count"].as_i64(), Some(1));
+        let id = d["highlight"]["id"].as_str().unwrap().to_string();
+        let del = call_ok(
+            eng.invoke(&json!({"v":1,"verb":"highlight.delete","args":{"id":id}}).to_string()),
+        );
+        assert_eq!(del.get("deleted").and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
     fn online_history_round_trip_filter_and_cascade() {
         let tmp = TempDirGuard::new("online-history");
         let root = tmp.path().to_path_buf();
