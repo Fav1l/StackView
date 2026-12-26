@@ -68,10 +68,10 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
                         glyph = channelNavGlyph(label, idx),
                         color = Ink,
                         modifier = Modifier.size(30.dp),
-                        strokeDp = 1.7f,
+                        strokeDp = 2.0f,
                     )
                     Spacer(Modifier.height(5.dp))
-                    Text(label, color = Sub, fontSize = 11.sp)
+                    Text(label, color = Sub, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -104,12 +104,12 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
                         Text(
                             tab,
                             color = if (active) Ink else Sub,
-                            fontSize = 13.sp,
+                            fontSize = if (active) 15.sp else 14.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         )
                         Spacer(Modifier.height(4.dp))
                         Box(
-                            Modifier.width(18.dp).height(2.dp).background(if (active) Accent else Color.Transparent),
+                            Modifier.width(22.dp).height(3.dp).background(if (active) Accent else Color.Transparent),
                         )
                     }
                 }
@@ -146,7 +146,7 @@ internal fun SectionTitleWithMore(title: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Ink, fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold)
         Text(
             "更多 ›",
             color = Sub,
@@ -161,13 +161,13 @@ internal fun SectionTitleWithMore(title: String) {
 private fun ChannelTab(label: String, active: Boolean, enabled: Boolean, onPick: () -> Unit) {
     Text(
         label,
-        color = if (active) Accent else Sub,
-        fontSize = 15.sp,
+        color = if (active) Color.White else Ink,
+        fontSize = 16.sp,
         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (active) Color(0xFFF6EAE5) else CardBg)
+            .background(if (active) Accent else CardBg)
             .clickable(enabled = enabled) { onPick() }
-            .padding(horizontal = 28.dp, vertical = 10.dp),
+            .padding(horizontal = 30.dp, vertical = 11.dp),
     )
 }

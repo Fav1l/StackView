@@ -65,7 +65,7 @@ fun HomeScreen(
         viewModel(factory = NovelHomeViewModel.Factory(repo))
     } else null
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().background(Color(0xFFF7F7F7))) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().background(Color.White)) {
         // 极简头部：一行工具条（切换胶囊 + 发现 + 刷新）
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -81,12 +81,13 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(8.dp))
             }
-            Text("发现", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("发现", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Text(
                 "刷新",
                 color = Accent,
-                fontSize = 13.sp,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable {
                     comicVm?.load(forceRefresh = true)
                     novelVm?.load(forceRefresh = true)
@@ -142,9 +143,7 @@ private fun HomeSwitchCapsule(current: String, onPick: (String) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFFF0EEEA))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
     ) {
         options.forEachIndexed { idx, (key, label) ->
             val active = key == current
@@ -158,7 +157,7 @@ private fun HomeSwitchCapsule(current: String, onPick: (String) -> Unit) {
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
             if (idx < options.lastIndex) {
-                Box(Modifier.width(1.dp).height(14.dp).background(Color(0xFFE5E1DC)))
+                Box(Modifier.width(1.dp).height(13.dp).background(Color(0xFFC9C4BC)))
             }
         }
     }

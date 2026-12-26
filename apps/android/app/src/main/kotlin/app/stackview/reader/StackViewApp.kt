@@ -289,14 +289,14 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
                     glyph = bottomTabGlyph(idx),
                     color = if (current == idx) activeColor else idleColor,
                     accent = if (current == idx) activeColor else idleColor,
-                    modifier = Modifier.size(24.dp),
-                    strokeDp = 1.6f,
+                    modifier = Modifier.size(32.dp),
+                    strokeDp = 2.35f,
                 )
-                androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.height(1.dp))
                 Text(
                     label,
                     color = if (current == idx) activeColor else idleColor,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = if (current == idx) FontWeight.SemiBold else FontWeight.Normal,
                 )
                 androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))

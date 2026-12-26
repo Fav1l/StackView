@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -49,13 +50,14 @@ fun ComicHomeContent(vm: ComicHomeViewModel, onOpenComic: (String, String) -> Un
                     item {
                         Text(
                             "‹ 全部排行",
-                            color = Accent,
-                            fontSize = 12.sp,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFF6EAE5))
+                                .background(Ink)
                                 .clickable { vm.clearTag() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
                         )
                     }
                 }
@@ -63,13 +65,14 @@ fun ComicHomeContent(vm: ComicHomeViewModel, onOpenComic: (String, String) -> Un
                     val active = s.activeTag == tag
                     Text(
                         tag,
-                        color = if (active) Accent else Sub,
-                        fontSize = 12.sp,
+                        color = if (active) Color.White else Ink,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (active) Color(0xFFF6EAE5) else CardBg)
+                            .background(if (active) Accent else CardBg)
                             .clickable { vm.loadTag(tag) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                     )
                 }
             }

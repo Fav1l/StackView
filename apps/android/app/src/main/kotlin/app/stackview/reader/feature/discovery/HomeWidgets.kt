@@ -33,18 +33,18 @@ import coil.compose.AsyncImage
 /** 首页共享视觉语言：卡片/行/区头/chips（漫画与小说两套首页复用同一词汇）。 */
 // 与书架/阅读器/我的同一色盘（AGENTS §4 阅读视觉语言）：纸白底、墨、朱、发丝线；卡片一律白。
 internal val Accent = Color(0xFFC84B2C)
-internal val Ink = Color(0xFF2B2A29)
-internal val Sub = Color(0xFF7A7773)
+internal val Ink = Color(0xFF111411)
+internal val Sub = Color(0xFF5C5853)
 internal val CardBg = Color(0xFFFFFFFF)
-internal val HairLine = Color(0xFFE5E1DC)
-internal val PaperBg = Color(0xFFF7F7F7)
+internal val HairLine = Color(0xFFDAD5CE)
+internal val PaperBg = Color(0xFFFFFFFF)
 
 @Composable
 internal fun SectionHeader(title: String, subtitle: String) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(3.dp))
-        Text(subtitle, color = Sub, fontSize = 12.sp)
+        Text(subtitle, color = Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -72,7 +72,7 @@ internal fun BannerRow(items: List<DiscoveryItem>) {
                     .width(240.dp)
                     .height(96.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFE9E5DF)),
+                    .background(Color(0xFFEAEAEA)),
             ) {
                 if (item.coverUrl.isNotEmpty()) {
                     AsyncImage(
@@ -100,7 +100,7 @@ internal fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
             Modifier
                 .size(110.dp, 150.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFE9E5DF)),
+                .background(Color(0xFFEAEAEA)),
         ) {
             if (item.coverUrl.isNotEmpty()) {
                 AsyncImage(
@@ -112,10 +112,10 @@ internal fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(item.title, color = Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(item.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val sub = listOf(item.badge, item.updatedText).filter { it.isNotEmpty() }.joinToString(" · ")
         if (sub.isNotEmpty()) {
-            Text(sub, color = Sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = Sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -130,7 +130,7 @@ internal fun NovelRow(item: DiscoveryItem, onClick: () -> Unit, modifier: Modifi
             Modifier
                 .size(52.dp, 70.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFFE9E5DF)),
+                .background(Color(0xFFEAEAEA)),
         ) {
             if (item.coverUrl.isNotEmpty()) {
                 AsyncImage(
@@ -143,14 +143,14 @@ internal fun NovelRow(item: DiscoveryItem, onClick: () -> Unit, modifier: Modifi
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item.title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.extra.isNotEmpty()) {
                 Spacer(Modifier.height(3.dp))
-                Text(item.extra, color = Sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.extra, color = Sub, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (item.updatedText.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
-                Text("更新 " + item.updatedText, color = Sub, fontSize = 11.sp)
+                Text("更新 " + item.updatedText, color = Sub, fontSize = 11.5.sp)
             }
         }
     }
