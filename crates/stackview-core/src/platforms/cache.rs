@@ -237,3 +237,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+#[cfg(test)]
+mod m24_hash_probe {
+    #[test]
+    fn print_chapter_cache_filename() {
+        let f = super::key_to_filename("jiuai:chapter:/html/96458/35407857.html");
+        eprintln!("KEYFILE={f}");
+        let g = super::key_to_filename("jiuai:chapter:/html/96458/35407858.html");
+        eprintln!("KEYFILE2={g}");
+    }
+}

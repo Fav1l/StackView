@@ -64,6 +64,8 @@ fun TextReaderScreen(
     var showPageModes by remember { mutableStateOf(false) }
     var showToc by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var tocTab by remember { mutableIntStateOf(0) }
     var scrub by remember { mutableStateOf<Float?>(null) }
 
@@ -77,12 +79,12 @@ fun TextReaderScreen(
 
     val tone = readerToneFor(state.style)
     val isDarkTone = tone.bg.luminance() < 0.5f
-    val anyOverlay = chromeVisible || subpage != null || showPageModes || showToc || showMore
+    val anyOverlay = chromeVisible || subpage != null || showPageModes || showToc || showMore || showSearch
 
-    BackHandler(enabled = subpage != null || showPageModes || showToc || showMore) {
-        subpage = null; showPageModes = false; showToc = false; showMore = false
+    BackHandler(enabled = subpage != null || showPageModes || showToc || showMore || showSearch) {
+        subpage = null; showPageModes = false; showToc = false; showMore = false; showSearch = false
     }
-    BackHandler(enabled = subpage == null && !showPageModes && !showToc && !showMore && chromeVisible) {
+    BackHandler(enabled = subpage == null && !showPageModes && !showToc && !showMore && !showSearch && chromeVisible) {
         chromeVisible = false; chromePanel = 0
     }
 
@@ -395,6 +397,13 @@ fun TextReaderScreen(
                         Text("更多操作", color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
                         Text(
+                            "全文搜索（已缓存章节）",
+                            color = tone.fg, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                                showMore = false; searchQuery = ""; viewModel.clearSearch(); showSearch = true
+                            }.padding(vertical = 12.dp, horizontal = 8.dp),
+                        )
+                        Text(
                             "添加书签（当前这一句）",
                             color = tone.fg, fontSize = 15.sp,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
@@ -415,6 +424,20 @@ fun TextReaderScreen(
                         )
                     }
                 }
+            }
+            if (showSearch) {
+                SearchCachedSheet(
+                    state = state,
+                    query = searchQuery,
+                    onQuery = { searchQuery = it },
+                    onSearch = { viewModel.searchCached(searchQuery) },
+                    onDismiss = { showSearch = false; viewModel.clearSearch() },
+                    onPick = { hit ->
+                        showSearch = false
+                        viewModel.navigateTo(hit.chapterIndex, charOffset = hit.offset)
+                    },
+                    tone = tone,
+                )
             }
         }
     }
@@ -510,6 +533,68 @@ private fun TocBookmarksSheet(
                                 }
                                 Text("删除", color = tone.accentText, fontSize = 12.sp, modifier = Modifier.clickable { onDeleteBookmark(bm.id) }.padding(8.dp))
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** 全文搜索面板（只搜已缓存章节）：输入关键词 → 命中列表（章名 + 摘要）→ 点击跳转。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchCachedSheet(
+    state: TextReaderUiState,
+    query: String,
+    onQuery: (String) -> Unit,
+    onSearch: () -> Unit,
+    onDismiss: () -> Unit,
+    onPick: (SearchHit) -> Unit,
+    tone: ReadingTone,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tone.bg, contentColor = tone.fg,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text("全文搜索", color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("只搜索已缓存的章节", color = tone.secondary, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = tone.fg, fontSize = 15.sp),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(tone.line.copy(alpha = 0.4f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("输入关键词…", color = tone.secondary, fontSize = 15.sp)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "搜索",
+                    color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onSearch() }.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            when {
+                state.searching -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = tone.accent, strokeWidth = 2.dp)
+                }
+                state.searchDone && state.searchResults.isEmpty() -> Text("没有命中（只搜索已缓存的章节）", color = tone.secondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+                else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    items(state.searchResults.size) { i ->
+                        val h = state.searchResults[i]
+                        Column(Modifier.fillMaxWidth().clickable { onPick(h) }.padding(vertical = 8.dp)) {
+                            Text("第 " + (h.chapterIndex + 1) + " 章 · " + h.chapterTitle, color = tone.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(2.dp))
+                            Text(h.snippet, color = tone.fg, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

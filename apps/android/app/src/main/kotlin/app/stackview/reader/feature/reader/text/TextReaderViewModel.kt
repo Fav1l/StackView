@@ -24,6 +24,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class SearchHit(
+    val chapterIndex: Int,
+    val chapterTitle: String,
+    val snippet: String,
+    val offset: Int,
+)
+
 data class TextReaderUiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -41,6 +48,10 @@ data class TextReaderUiState(
     val chapterLoading: Boolean = false,
     /** 在线章节加载失败（显示重试；null = 无错）。 */
     val chapterError: String? = null,
+    /** 全文搜索（已缓存章节）：状态与结果。 */
+    val searching: Boolean = false,
+    val searchDone: Boolean = false,
+    val searchResults: List<SearchHit> = emptyList(),
 )
 
 /** @param onlineItemId 非空 = 在线阅读（就爱文学书源按需取章）；空 = 本地导入书。两者同用这一个阅读器。 */
@@ -305,6 +316,31 @@ class TextReaderViewModel(
                 _state.update { it.copy(loading = false, error = e.message ?: "打开在线书籍失败") }
             }
         }
+    }
+
+    /** 全文搜索（只搜已缓存章节）：online.search_cached → path 映射回章索引。 */
+    fun searchCached(q: String) {
+        val query = q.trim()
+        if (query.isEmpty()) return
+        _state.update { it.copy(searching = true, searchDone = false, searchResults = emptyList()) }
+        viewModelScope.launch {
+            val o = runCatching {
+                repo.platformVerb("online.search_cached", org.json.JSONObject().put("q", query).put("limit", 50))
+            }.getOrNull()
+            val arr = o?.optJSONArray("items")
+            val hits = buildList {
+                for (i in 0 until (arr?.length() ?: 0)) {
+                    val h = arr!!.optJSONObject(i) ?: continue
+                    val idx = onlinePaths.indexOf(h.optString("path"))
+                    if (idx >= 0) add(SearchHit(idx, _state.value.chapters.getOrNull(idx)?.title ?: "", h.optString("snippet"), h.optInt("offset", 0)))
+                }
+            }
+            _state.update { it.copy(searching = false, searchDone = true, searchResults = hits) }
+        }
+    }
+
+    fun clearSearch() {
+        _state.update { it.copy(searching = false, searchDone = false, searchResults = emptyList()) }
     }
 
     /** 重试当前在线章节（清错 → 取正文 → 成功清错 / 仍空保留错误）。 */

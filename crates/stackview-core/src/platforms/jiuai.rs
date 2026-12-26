@@ -369,7 +369,7 @@ pub fn search_cached_chapters(
             break;
         }
         let fname = e.file_name().to_string_lossy().into_owned();
-        let path = format!("/{}", fname.trim_end_matches(".txt").replace('_', "/"));
+        let path = fname.trim_end_matches(".txt").replace('_', "/");
         let Ok(bytes) = std::fs::read(e.path()) else {
             continue;
         };
@@ -385,7 +385,7 @@ pub fn search_cached_chapters(
                 .iter()
                 .collect::<String>()
                 .replace('\n', " ");
-            out.push(serde_json::json!({ "path": path, "snippet": snippet }));
+            out.push(serde_json::json!({ "path": path, "snippet": snippet, "offset": ci }));
         }
     }
     out

@@ -1578,6 +1578,37 @@ mod tests {
         }
     }
     #[test]
+    fn online_search_cached_works() {
+        let tmp = TempDirGuard::new("online-search-cached");
+        let eng = CoreEngine::open(tmp.path()).unwrap();
+        let dir = tmp.path().join("cache").join("chapters");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("_html_96458_35407858.html.txt"),
+            "第2章 动静相合\n\n大运1452年，蛰龙府。关键词：StackViewSearch",
+        )
+        .unwrap();
+        let out = eng.invoke(
+            &json!({"v":1,"verb":"online.search_cached","args":{"q":"StackViewSearch"}})
+                .to_string(),
+        );
+        let data = call_ok(out);
+        let items = data.get("items").and_then(Value::as_array).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            items[0].get("path").and_then(Value::as_str),
+            Some("/html/96458/35407858.html")
+        );
+        assert!(
+            items[0]
+                .get("snippet")
+                .and_then(Value::as_str)
+                .unwrap()
+                .contains("StackViewSearch")
+        );
+        assert!(items[0].get("offset").and_then(Value::as_u64).unwrap() > 0);
+    }
+    #[test]
     fn online_history_round_trip_filter_and_cascade() {
         let tmp = TempDirGuard::new("online-history");
         let root = tmp.path().to_path_buf();
