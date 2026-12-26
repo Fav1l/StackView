@@ -956,6 +956,14 @@ impl CoreEngine {
                     crate::platforms::lizi::chapter_images(&chapter_id).map_err(EngineError::Io)?;
                 Ok(json!({ "images": images }))
             }
+            "online.search_cached" => {
+                // 全文搜索：只检索已缓存的章节（cache/chapters）。
+                let q = req_str(args, "q")?;
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50) as usize;
+                let items =
+                    crate::platforms::jiuai::search_cached_chapters(&self.storage_root, &q, limit);
+                Ok(json!({ "items": items }))
+            }
             "online.record_open" => {
                 let online_id = req_str(args, "online_id")?;
                 let kind = req_str(args, "kind")?;

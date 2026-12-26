@@ -327,6 +327,11 @@ pub fn novel_chapter_content_cached(
     match novel_chapter_content(&path) {
         Ok(text) => {
             let _ = super::cache::write_cache(storage_root, &cache_key, text.as_bytes());
+            // 同时落一份「可检索副本」：cache/chapters/<path 把 / 换成 _>.txt（全文搜索只检索这里）。
+            let dir = storage_root.join("cache").join("chapters");
+            let _ = std::fs::create_dir_all(&dir);
+            let fname = format!("{}.txt", path.replace('/', "_"));
+            let _ = std::fs::write(dir.join(fname), text.as_bytes());
             Ok(text)
         }
         Err(e) => {
@@ -336,6 +341,54 @@ pub fn novel_chapter_content_cached(
             Err(e)
         }
     }
+}
+
+/// 全文搜索（用户指令：只做已缓存章节的检索）：扫描 cache/chapters/*.txt，
+/// 命中返回 [{ path, snippet }]（path 如 /html/96458/35407857.html；snippet 为命中处上下文）。
+pub fn search_cached_chapters(
+    storage_root: &std::path::Path,
+    q: &str,
+    limit: usize,
+) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    let query = q.trim();
+    if query.is_empty() {
+        return out;
+    }
+    let dir = storage_root.join("cache").join("chapters");
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return out;
+    };
+    let mut files: Vec<_> = rd
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().map(|x| x == "txt").unwrap_or(false))
+        .collect();
+    files.sort_by_key(|e| std::fs::metadata(e.path()).and_then(|m| m.modified()).ok());
+    for e in files.into_iter().rev() {
+        if out.len() >= limit {
+            break;
+        }
+        let fname = e.file_name().to_string_lossy().into_owned();
+        let path = format!("/{}", fname.trim_end_matches(".txt").replace('_', "/"));
+        let Ok(bytes) = std::fs::read(e.path()) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        if let Some(pos) = text.find(query) {
+            // 命中处前后各取 28 个字符作摘要（按字符边界安全截断）
+            let chars: Vec<char> = text.chars().collect();
+            let byte_to_char = |b: usize| text[..b].chars().count();
+            let ci = byte_to_char(pos);
+            let start = ci.saturating_sub(28);
+            let end = (ci + query.chars().count() + 42).min(chars.len());
+            let snippet: String = chars[start..end]
+                .iter()
+                .collect::<String>()
+                .replace('\n', " ");
+            out.push(serde_json::json!({ "path": path, "snippet": snippet }));
+        }
+    }
+    out
 }
 
 /// 手机版首页五区解析结果（含 banner 轮播）。
