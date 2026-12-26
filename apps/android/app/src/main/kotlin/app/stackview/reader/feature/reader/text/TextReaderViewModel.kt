@@ -39,10 +39,16 @@ data class TextReaderUiState(
     val bookmarks: List<BookmarkItem> = emptyList(),
 )
 
+/** @param onlineItemId 非空 = 在线阅读（就爱文学书源按需取章）；空 = 本地导入书。两者同用这一个阅读器。 */
 class TextReaderViewModel(
     private val repo: LibraryRepository,
     val bookId: String,
+    val onlineItemId: String? = null,
+    val onlineTitle: String? = null,
+    val onlineCover: String? = null,
 ) : ViewModel() {
+    /** 在线章节目录（与 chapters 同序）：url_path 列表，正文按需取。 */
+    private var onlinePaths: List<String> = emptyList()
     private val _state = MutableStateFlow(TextReaderUiState(bookId = bookId))
     val state: StateFlow<TextReaderUiState> = _state.asStateFlow()
 
@@ -59,6 +65,7 @@ class TextReaderViewModel(
     fun load() {
         if (loadStarted) return
         loadStarted = true
+        if (onlineItemId != null) { loadOnline(); return }
         viewModelScope.launch {
             runCatching {
                 val book = repo.getBook(bookId) ?: throw IllegalStateException("书籍不在书架中（可能已被移除）")
@@ -115,7 +122,7 @@ class TextReaderViewModel(
             if (idx !in chapters.indices) continue
             if (_state.value.bodies.containsKey(idx) || prefetchJobs.containsKey(idx)) continue
             prefetchJobs[idx] = viewModelScope.launch {
-                val text = runCatching { repo.getChapter(bookId, idx, includeText = true)?.text.orEmpty() }.getOrDefault("")
+                val text = chapterText(idx)
                 _state.update { it.copy(bodies = (_state.value.bodies + (idx to text)).filterKeys { kotlin.math.abs(it - center) <= 3 }) }
                 prefetchJobs.remove(idx)
             }
@@ -123,14 +130,14 @@ class TextReaderViewModel(
     }
 
     suspend fun getBodyForPageCount(index: Int): String {
-        return repo.getChapter(bookId, index, includeText = true)?.text.orEmpty()
+        return chapterText(index)
     }
 
     fun setPageAnchor(charOffset: Int) {
         val s = _state.value
         if (s.loading || charOffset == s.anchorCharOffset) return
         _state.update { it.copy(anchorCharOffset = charOffset) }
-        viewModelScope.launch { runCatching { repo.saveTextProgress(bookId, s.chapterIndex, charOffset) } }
+        viewModelScope.launch { persistProgress(s.chapterIndex, charOffset) }
     }
 
     /** Called after an animated cross-chapter turn finishes (PTQ or NonPTQ). */
@@ -142,10 +149,10 @@ class TextReaderViewModel(
         _state.update { it.copy(chapterIndex = target, anchorCharOffset = offset) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(target)) {
-                val text = runCatching { repo.getChapter(bookId, target, true)?.text.orEmpty() }.getOrDefault("")
+                val text = chapterText(target)
                 _state.update { it.copy(bodies = _state.value.bodies + (target to text)) }
             }
-            runCatching { repo.saveTextProgress(bookId, target, offset) }
+            persistProgress(target, offset)
             prefetchAround(target)
         }
     }
@@ -165,10 +172,10 @@ class TextReaderViewModel(
         _state.update { it.copy(chapterIndex = chapterIndex, anchorCharOffset = offset, bodies = s.bodies.filterKeys { kotlin.math.abs(it - chapterIndex) <= 3 }) }
         viewModelScope.launch {
             if (!_state.value.bodies.containsKey(chapterIndex)) {
-                val text = runCatching { repo.getChapter(bookId, chapterIndex, true)?.text.orEmpty() }.getOrDefault("")
+                val text = chapterText(chapterIndex)
                 _state.update { it.copy(bodies = _state.value.bodies + (chapterIndex to text)) }
             }
-            runCatching { repo.saveTextProgress(bookId, chapterIndex, offset) }
+            persistProgress(chapterIndex, offset)
             prefetchAround(chapterIndex)
         }
     }
@@ -189,7 +196,7 @@ class TextReaderViewModel(
             // M2.3: style changes while reading update BOTH the global default and
             // this book's override row (reopening restores exactly what was tuned).
             runCatching { repo.setSettingString(STYLE_KEY, style.toJsonString()) }
-            runCatching { repo.saveBookStyleJson(bookId, style.toJsonString()) }
+            if (onlineItemId == null) runCatching { repo.saveBookStyleJson(bookId, style.toJsonString()) }
         }
     }
 
@@ -203,6 +210,7 @@ class TextReaderViewModel(
     }
 
     fun addBookmark(charOffset: Int, label: String, chapterIdx: Int = _state.value.chapterIndex) {
+        if (onlineItemId != null) return
         viewModelScope.launch {
             runCatching { repo.addBookmark(bookId, chapterIdx, ProgressLocator.CharOffset(charOffset), label) }
                 .onSuccess { bm ->
@@ -212,6 +220,7 @@ class TextReaderViewModel(
     }
 
     fun removeBookmark(id: String) {
+        if (onlineItemId != null) return
         viewModelScope.launch {
             runCatching { repo.deleteBookmark(id) }
             _state.update { it.copy(bookmarks = it.bookmarks.filterNot { b -> b.id == id }) }
@@ -219,6 +228,7 @@ class TextReaderViewModel(
     }
 
     fun refreshBookmarks() {
+        if (onlineItemId != null) return
         viewModelScope.launch {
             val list = repo.listBookmarks(bookId)
             _state.update { it.copy(bookmarks = list) }
@@ -228,9 +238,81 @@ class TextReaderViewModel(
     fun flushNow() {
         val s = _state.value
         if (s.chapters.isEmpty()) return
-        repo.flushTextProgress(bookId, s.chapterIndex, s.anchorCharOffset)
+        if (onlineItemId == null) repo.flushTextProgress(bookId, s.chapterIndex, s.anchorCharOffset)
         repo.flushSetting(STYLE_KEY, s.style.toJsonString())
         repo.flushSetting(EYE_CARE_KEY, serializeEyeCare(s.eyeCare))
+    }
+
+    // ---------------- 在线阅读（书源）：同一阅读器，只是正文来源改为书源按需逐章取 ----------------
+
+    private fun loadOnline() {
+        viewModelScope.launch {
+            try {
+                val itemId = onlineItemId!!
+                val toc = repo.platformVerb("online.novel.toc", org.json.JSONObject().put("item_id", itemId))
+                val arr = toc.optJSONArray("chapters") ?: throw IllegalStateException("目录为空")
+                val paths = buildList {
+                    for (i in 0 until arr.length()) { val c = arr.optJSONObject(i) ?: continue; add(c.optString("url_path")) }
+                }
+                val chapters = buildList {
+                    for (i in 0 until arr.length()) {
+                        val c = arr.optJSONObject(i) ?: continue
+                        add(ChapterSummary(index = i, title = c.optString("title"), charCount = 0L, pageCount = 0))
+                    }
+                }
+                if (chapters.isEmpty()) throw IllegalStateException("目录为空")
+                onlinePaths = paths
+                val onlineId = "jiuai:" + itemId
+                val prog = runCatching { repo.platformVerb("online.progress.get", org.json.JSONObject().put("online_id", onlineId)) }.getOrNull()
+                val saved = prog?.optJSONObject("progress")?.optInt("chapter_index") ?: 0
+                val initCh = saved.coerceIn(0, chapters.lastIndex)
+                val style = bookStyleFromJson(repo.getSettingString(STYLE_KEY))
+                val ecRaw = repo.getSettingString(EYE_CARE_KEY)
+                val eyeCare = if (ecRaw != null) parseEyeCare(ecRaw) else EyeCareSettings()
+                val bodies = fetchOnlineBodies(listOf(initCh))
+                _state.value = TextReaderUiState(
+                    loading = false, bookId = bookId, title = onlineTitle ?: "",
+                    chapters = chapters, chapterIndex = initCh, anchorCharOffset = 0,
+                    style = style, bodies = bodies, eyeCare = eyeCare, bookmarks = emptyList(),
+                )
+                runCatching {
+                    repo.platformVerb("online.record_open", org.json.JSONObject()
+                        .put("online_id", onlineId).put("kind", "text").put("platform", "jiuai")
+                        .put("platform_item_id", itemId).put("title", onlineTitle ?: "").put("cover_url", onlineCover ?: ""))
+                }
+                Log.i("TextReader", "online restored ch=" + initCh + " chapters=" + chapters.size)
+            } catch (e: Exception) {
+                Log.e("TextReader", "online load failed: " + e.message, e)
+                _state.update { it.copy(loading = false, error = e.message ?: "打开在线书籍失败") }
+            }
+        }
+    }
+
+    private suspend fun chapterText(idx: Int): String {
+        if (onlineItemId == null) return runCatching { repo.getChapter(bookId, idx, includeText = true)?.text.orEmpty() }.getOrDefault("")
+        return runCatching {
+            repo.platformVerb("platform.jiuai.content", org.json.JSONObject().put("chapter_path", onlinePaths.getOrNull(idx) ?: "")).optString("content")
+        }.getOrDefault("")
+    }
+
+    private suspend fun fetchOnlineBodies(indices: List<Int>): Map<Int, String> = coroutineScope {
+        val deferred: List<Pair<Int, Deferred<String>>> = indices.distinct().map { idx ->
+            idx to async(Dispatchers.IO) { chapterText(idx) }
+        }
+        deferred.associate { (idx, d) -> idx to d.await() }
+    }
+
+    private suspend fun persistProgress(chapter: Int, offset: Int) {
+        if (onlineItemId == null) {
+            runCatching { repo.saveTextProgress(bookId, chapter, offset) }
+            return
+        }
+        runCatching {
+            repo.platformVerb("online.progress.save", org.json.JSONObject()
+                .put("online_id", "jiuai:" + onlineItemId)
+                .put("chapter_index", chapter)
+                .put("in_chapter", org.json.JSONObject().put("char_offset", offset)))
+        }
     }
 
     private fun serializeEyeCare(ec: EyeCareSettings): String =
@@ -251,8 +333,15 @@ class TextReaderViewModel(
         )
     }.getOrDefault(EyeCareSettings())
 
-    class Factory(private val repo: LibraryRepository, private val bookId: String) : ViewModelProvider.Factory {
+    class Factory(
+        private val repo: LibraryRepository,
+        private val bookId: String,
+        private val onlineItemId: String? = null,
+        private val onlineTitle: String? = null,
+        private val onlineCover: String? = null,
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = TextReaderViewModel(repo, bookId) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            TextReaderViewModel(repo, bookId, onlineItemId, onlineTitle, onlineCover) as T
     }
 }

@@ -144,13 +144,21 @@ fun StackViewApp() {
         // M2.4-e3：在线小说阅读器（直接覆盖，onBack 回首页）
         val onlineNovel = nav.openOnlineNovel
         if (onlineNovel != null) {
-            app.stackview.reader.feature.discovery.OnlineNovelReaderScreen(
-                repo = repo,
-                platform = onlineNovel.platform,
-                platformItemId = onlineNovel.itemId,
-                bookTitle = onlineNovel.title,
-                coverUrl = onlineNovel.coverUrl,
+            // 在线阅读 = 与书架本地书同一个阅读器（TextReaderScreen），只是正文来源走书源按需取章。
+            val ovm: TextReaderViewModel = viewModel(
+                key = "text-vm-online-" + onlineNovel.platform + "-" + onlineNovel.itemId,
+                factory = TextReaderViewModel.Factory(
+                    repo,
+                    "online:" + onlineNovel.platform + ":" + onlineNovel.itemId,
+                    onlineItemId = onlineNovel.itemId,
+                    onlineTitle = onlineNovel.title,
+                    onlineCover = onlineNovel.coverUrl,
+                ),
+            )
+            TextReaderScreen(
+                viewModel = ovm,
                 onBack = {
+                    ovm.flushNow()
                     nav.closeOnlineNovel()
                     libraryVm.refresh()
                 },
