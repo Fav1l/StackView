@@ -299,6 +299,28 @@ fun TextReaderScreen(
                 }
             }
 
+            // 选区下划线（朱色）：在选中文本行底部画线（拖动/松手期间即可见）
+            if (selQuote != null) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val pg = pages.getOrNull(pageIndex) ?: return@Canvas
+                    var yy = topPadPx.toFloat()
+                    val leftPx = horizontalPadPx.toFloat()
+                    for (line in pg.lines) {
+                        yy += line.gapBeforePx
+                        val lineEnd = line.start + line.text.length
+                        if (lineEnd > selStart && line.start < selEnd) {
+                            drawLine(
+                                Color(0xFFC84B2C),
+                                androidx.compose.ui.geometry.Offset(leftPx, yy + line.heightPx - 4f),
+                                androidx.compose.ui.geometry.Offset(size.width - leftPx, yy + line.heightPx - 4f),
+                                strokeWidth = 3.dp.toPx(),
+                            )
+                        }
+                        yy += line.heightPx
+                    }
+                }
+            }
+
             val safeTopInsetPx = WindowInsets.safeDrawing.getTop(density).toFloat()
             val safeBottomInsetPx = WindowInsets.safeDrawing.getBottom(density).toFloat()
             if (style.showPageEdges && subpage == null && !showPageModes) {
