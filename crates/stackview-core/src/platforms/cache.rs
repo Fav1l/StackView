@@ -246,5 +246,7 @@ mod m24_hash_probe {
         eprintln!("KEYFILE={f}");
         let g = super::key_to_filename("jiuai:chapter:/html/96458/35407858.html");
         eprintln!("KEYFILE2={g}");
+        let h = super::key_to_filename("jiuai:toc:96458");
+        eprintln!("KEYFILE3={h}");
     }
 }

@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,6 +68,11 @@ fun TextReaderScreen(
     var showMore by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var selQuote by remember { mutableStateOf<String?>(null) }
+    var selStart by remember { mutableIntStateOf(0) }
+    var selEnd by remember { mutableIntStateOf(0) }
+    var thoughtMode by remember { mutableStateOf(false) }
+    var thoughtText by remember { mutableStateOf("") }
     var tocTab by remember { mutableIntStateOf(0) }
     var scrub by remember { mutableStateOf<Float?>(null) }
 
@@ -231,7 +238,21 @@ fun TextReaderScreen(
         val bookTotal = bookPageMap?.values?.sum() ?: 0
         val progressLabel = buildProgressLabel(style, chapterIndex, chapters.size, chapterFraction, pageIndex, pages.size, bookBefore, bookTotal)
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages.size) {
+            detectTapGestures(onLongPress = { pos ->
+                android.util.Log.i("TextReader", "longpress at y=" + pos.y)
+                val ls = pages.getOrNull(pageIndex)?.lines ?: return@detectTapGestures
+                var y = topPadPx.toFloat()
+                for (line in ls) {
+                    y += line.gapBeforePx
+                    if (pos.y >= y && pos.y < y + line.heightPx) {
+                        selQuote = line.text; selStart = line.start; selEnd = line.start + line.text.length
+                        break
+                    }
+                    y += line.heightPx
+                }
+            })
+        }) {
             key(chapterIndex) {
                 if (style.pageMode == 0) {
                     PtqMode0Reader(
@@ -438,6 +459,55 @@ fun TextReaderScreen(
                     },
                     tone = tone,
                 )
+            }
+        }
+
+        // 长按选中句 → 划线 / 想法 底部操作条
+        val pickedQuote = selQuote
+        if (pickedQuote != null) {
+            ModalBottomSheet(
+                onDismissRequest = { selQuote = null; thoughtMode = false; thoughtText = "" },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = tone.bg, contentColor = tone.fg,
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                    Text("已选中", color = tone.secondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(pickedQuote, color = tone.fg, fontSize = 15.sp, maxLines = 4)
+                    Spacer(Modifier.height(10.dp))
+                    if (!thoughtMode) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("划线", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                    viewModel.addHighlight(selStart, selEnd, pickedQuote, "underline")
+                                    selQuote = null
+                                    Toast.makeText(context, "已划线", Toast.LENGTH_SHORT).show()
+                                }.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Text("写想法", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Text("取消", color = tone.secondary, fontSize = 15.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selQuote = null }.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
+                    } else {
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = thoughtText, onValueChange = { thoughtText = it },
+                            textStyle = androidx.compose.ui.text.TextStyle(color = tone.fg, fontSize = 15.sp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tone.line.copy(alpha = 0.4f)).padding(12.dp),
+                            decorationBox = { inner -> if (thoughtText.isEmpty()) Text("写下你的想法…", color = tone.secondary, fontSize = 15.sp); inner() },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("保存想法", color = tone.accentText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                    viewModel.addHighlight(selStart, selEnd, pickedQuote, "thought", thoughtText)
+                                    selQuote = null; thoughtMode = false; thoughtText = ""
+                                    Toast.makeText(context, "已记录想法", Toast.LENGTH_SHORT).show()
+                                }.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Text("取消", color = tone.secondary, fontSize = 15.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { thoughtMode = false }.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
+                    }
+                }
             }
         }
     }

@@ -24,6 +24,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class HighlightItem(
+    val id: String,
+    val chapterIndex: Int,
+    val charStart: Int,
+    val charEnd: Int,
+    val quote: String,
+    val kind: String,
+    val thought: String,
+)
+
 data class SearchHit(
     val chapterIndex: Int,
     val chapterTitle: String,
@@ -52,6 +62,8 @@ data class TextReaderUiState(
     val searching: Boolean = false,
     val searchDone: Boolean = false,
     val searchResults: List<SearchHit> = emptyList(),
+    /** 划线/想法（highlight）列表。 */
+    val highlights: List<HighlightItem> = emptyList(),
 )
 
 /** @param onlineItemId 非空 = 在线阅读（就爱文学书源按需取章）；空 = 本地导入书。两者同用这一个阅读器。 */
@@ -115,6 +127,7 @@ class TextReaderViewModel(
                     bookmarks = repo.listBookmarks(bookId),
                 )
                 Log.i("TextReader", "restored ch=" + initCh + " charOffset=" + initOffset + " fontSp=" + style.fontSize + " pageMode=" + style.pageMode)
+                loadHighlights()
             }.onFailure { e ->
                 Log.e("TextReader", "load failed: " + e.message, e)
                 _state.update { it.copy(loading = false, error = e.message ?: "打开书籍失败") }
@@ -347,6 +360,7 @@ class TextReaderViewModel(
                         .put("platform_item_id", itemId).put("title", onlineTitle ?: "").put("cover_url", onlineCover ?: ""))
                 }
                 Log.i("TextReader", "online restored ch=" + initCh + " chapters=" + chapters.size)
+                loadHighlights()
                 refreshBookmarks()
             } catch (e: Exception) {
                 Log.e("TextReader", "online load failed: " + e.message, e)
@@ -373,6 +387,36 @@ class TextReaderViewModel(
                 }
             }
             _state.update { it.copy(searching = false, searchDone = true, searchResults = hits) }
+        }
+    }
+
+    /** 载入本书划线/想法（highlight.list）。 */
+    fun loadHighlights() {
+        val key = if (onlineItemId != null) "jiuai:" + onlineItemId else bookId
+        viewModelScope.launch {
+            val o = runCatching { repo.platformVerb("highlight.list", org.json.JSONObject().put("book_key", key)) }.getOrNull()
+            val arr = o?.optJSONArray("items") ?: return@launch
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val h = arr.optJSONObject(i) ?: continue
+                    add(HighlightItem(h.optString("id"), h.optInt("chapter_index"), h.optInt("char_start"), h.optInt("char_end"), h.optString("quote"), h.optString("kind"), h.optString("thought")))
+                }
+            }
+            _state.update { it.copy(highlights = list) }
+        }
+    }
+
+    /** 保存划线（kind=underline）或想法（kind=thought）。 */
+    fun addHighlight(charStart: Int, charEnd: Int, quote: String, kind: String, thought: String = "") {
+        val key = if (onlineItemId != null) "jiuai:" + onlineItemId else bookId
+        viewModelScope.launch {
+            runCatching {
+                repo.platformVerb("highlight.save", org.json.JSONObject()
+                    .put("book_key", key).put("chapter_index", _state.value.chapterIndex)
+                    .put("char_start", charStart).put("char_end", charEnd)
+                    .put("quote", quote).put("kind", kind).put("thought", thought))
+            }
+            loadHighlights()
         }
     }
 

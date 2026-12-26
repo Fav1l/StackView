@@ -886,17 +886,47 @@ impl CoreEngine {
             }
             "online.novel.toc" => {
                 let id = req_str(args, "item_id")?;
-                let chs = crate::platforms::jiuai::novel_toc(&id).map_err(EngineError::Io)?;
-                let items: Vec<serde_json::Value> = chs
-                    .iter()
-                    .map(|ch| {
-                        json!({
-                            "url_path": ch.url_path,
-                            "title": ch.title,
-                        })
-                    })
-                    .collect();
-                Ok(json!({ "chapters": items, "total": items.len() }))
+                let refresh = args
+                    .get("refresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                // 目录磁盘缓存（TTL 24h）：站不稳时仍能打开目录。
+                let key = format!("jiuai:toc:{id}");
+                if !refresh
+                    && let Some(cc) = crate::platforms::cache::read_cache(&self.storage_root, &key)
+                    && crate::platforms::cache::cache_is_fresh(cc.fetched_at_ms, crate::platforms::cache::HOME_TTL_MS)
+                    && let Ok(v) = serde_json::from_slice::<Value>(&cc.body)
+                {
+                    return Ok(v);
+                }
+                match crate::platforms::jiuai::novel_toc(&id) {
+                    Ok(chs) => {
+                        let items: Vec<serde_json::Value> = chs
+                            .iter()
+                            .map(|ch| {
+                                json!({
+                                    "url_path": ch.url_path,
+                                    "title": ch.title,
+                                })
+                            })
+                            .collect();
+                        let out = json!({ "chapters": items, "total": items.len() });
+                        let _ = crate::platforms::cache::write_cache(
+                            &self.storage_root,
+                            &key,
+                            &serde_json::to_vec(&out).unwrap_or_default(),
+                        );
+                        Ok(out)
+                    }
+                    Err(e) => {
+                        if let Some(cc) = crate::platforms::cache::read_cache(&self.storage_root, &key)
+                            && let Ok(v) = serde_json::from_slice::<Value>(&cc.body)
+                        {
+                            return Ok(v);
+                        }
+                        Err(EngineError::Io(e))
+                    }
+                }
             }
             "platform.jiuai.content" => {
                 let path = req_str(args, "chapter_path")?;
