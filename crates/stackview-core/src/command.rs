@@ -894,7 +894,10 @@ impl CoreEngine {
                 let key = format!("jiuai:toc:{id}");
                 if !refresh
                     && let Some(cc) = crate::platforms::cache::read_cache(&self.storage_root, &key)
-                    && crate::platforms::cache::cache_is_fresh(cc.fetched_at_ms, crate::platforms::cache::HOME_TTL_MS)
+                    && crate::platforms::cache::cache_is_fresh(
+                        cc.fetched_at_ms,
+                        crate::platforms::cache::HOME_TTL_MS,
+                    )
                     && let Ok(v) = serde_json::from_slice::<Value>(&cc.body)
                 {
                     return Ok(v);
@@ -919,7 +922,8 @@ impl CoreEngine {
                         Ok(out)
                     }
                     Err(e) => {
-                        if let Some(cc) = crate::platforms::cache::read_cache(&self.storage_root, &key)
+                        if let Some(cc) =
+                            crate::platforms::cache::read_cache(&self.storage_root, &key)
                             && let Ok(v) = serde_json::from_slice::<Value>(&cc.body)
                         {
                             return Ok(v);
