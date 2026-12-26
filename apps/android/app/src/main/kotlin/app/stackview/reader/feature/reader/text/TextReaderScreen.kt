@@ -290,7 +290,11 @@ fun TextReaderScreen(
                         onPageAnchor = { idx -> viewModel.setPageAnchor(pages.getOrNull(idx)?.startOffset ?: state.anchorCharOffset) },
                         onChapter = { target, fraction -> viewModel.crossChapterFromTurn(target, fraction) },
                         onToggleChrome = { chromeVisible = !chromeVisible; if (!chromeVisible) chromePanel = 0 },
-                        onLongPress = { pos -> handleLongPress(pos) },
+                        onTextSelect = { a, b ->
+                            val body = state.bodies[chapterIndex].orEmpty()
+                            val aa = a.coerceIn(0, body.length); val bb = b.coerceIn(aa, body.length)
+                            selStart = aa; selEnd = bb; selQuote = body.substring(aa, bb)
+                        },
                     )
                 }
             }
