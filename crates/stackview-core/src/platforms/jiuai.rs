@@ -709,15 +709,29 @@ pub fn mobile_home_cached(
         }
     }
 }
-/// Pure toc parser: /html/{book_id}/{chapter_id}.html anchors (全目录页 4000+ 章实测).
+/// 目录解析（对齐书源 ruleToc.chapterList = `.ccss`）：只取 `<table class="acss">` 里的
+/// `td.ccss > a[href=/html/{book_id}/{cid}.html]` 章节格，按页面顺序（第1章起）。
+/// 页面其它位置（头部「最新章节」快捷链接，例如「第54章」）不是目录——此前按整页取锚，
+/// 导致新书一打开直接落在最新章、目录也不是从第 1 章排起（2026-12-26 实测修正）。
+/// 找不到目录表时回退整页解析（兼容其它版式/测试夹具）。
 pub fn parse_toc_html(html: &str, book_id: &str) -> Vec<NovelChapter> {
     let re = regex::Regex::new(&format!(
         r#"<a[^>]+href="/html/{book_id}/(\d+)\.html"[^>]*>([^<]{{1,120}})</a>"#
     ))
     .unwrap();
+    let region = match html.find("class=\"acss\"") {
+        Some(t) => {
+            let end = html[t..]
+                .find("</table>")
+                .map(|x| t + x + "</table>".len())
+                .unwrap_or(html.len());
+            &html[t..end]
+        }
+        None => html,
+    };
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for cap in re.captures_iter(html) {
+    for cap in re.captures_iter(region) {
         let cid = cap[1].to_string();
         let title = cap[2].trim().to_string();
         if title.is_empty() {
@@ -810,6 +824,19 @@ mod tests {
     </li>
     <li bookname="测试书二" bookid="28191" class="rankpage_list_box"> <span class="rankpage_list2" >[都市小说]</span> <span class="rankpage_list3" title="测试书二"><a href="/book/28191.html" target="_blank">测试书二</a></span> <span class="rankpage_list5">987654</span> <span class="rankpage_list7">作者乙</span> <span class="rankpage_list8">2026-12-20</span></li>
     </ul>"#;
+    #[test]
+    fn toc_uses_ccss_table_only_and_starts_from_chapter_one() {
+        let html = r#"<div class="head"><a href="/html/862/51884442.html">第54章</a></div>
+        <table border="0" class="acss"><tr><td class="ccss"><a href="/html/862/35407857.html">第1章 黎渊</a></td>
+        <td class="ccss"><a href="/html/862/35407858.html">第2章 动静相合</a></td></tr></table>
+        <div class="foot"><a href="/html/862/51884442.html">第54章</a></div>"#;
+        let chs = parse_toc_html(html, "862");
+        assert_eq!(chs.len(), 2);
+        assert_eq!(chs[0].title, "第1章 黎渊");
+        assert_eq!(chs[0].url_path, "/html/862/35407857.html");
+        assert_eq!(chs[1].title, "第2章 动静相合");
+    }
+
     #[test]
     fn chapter_clean_strips_center_tip_script_and_cfoot_nav() {
         let html = r#"<div class="cread" id="cread"><h1 class="ctitle">第54章</h1><div id="ccontent"><div id="center_tip"><b>最新网址：www.92xs.info</b></div>&nbsp;&nbsp;&nbsp;&nbsp;第一段正文。<br /><br />&nbsp;&nbsp;&nbsp;&nbsp;第二段正文。<div id="center_tip"><b>最新网址：www.92xs.info</b></div></div> <script>read3();</script> <div class="cfoot"> <a class="btnlink" href="/x">上一页</a> &nbsp; <a class="btnlink" href="/t">返回目录</a> &nbsp; <a class="btnlink" href="/y">下一页</a> <p>温馨提示：按 回车[Enter]键 返回书目。</p> </div></div>"#;
