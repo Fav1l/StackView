@@ -4,7 +4,7 @@
 
 > 状态：v1.0（菜单参考拆解）· 2026-12-24 · 负责人：ireader-menu-analyst（task-17）
 > 范围：只写本文件；只做截图 + 本地 APK 静态分析。**未安装/启动掌阅、未用 adb、未改应用代码**。
-> 来源：`C:/Users/LP-WIN-NXUNE/Downloads/S61224-195*.png`（11 张新图，2026-12-24 19:57–19:59）与 `C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk`（78,181,599 B）。
+> 来源：`C:/Users/USER/Downloads/S61224-195*.png`（11 张新图，2026-12-24 19:57–19:59）与 `C:/Users/USER/Downloads/掌阅.apk`（78,181,599 B）。
 > 关联：[ireader-reference-review.md](ireader-reference-review.md)（较早 4 图参考）、[immersive-reading.md](immersive-reading.md)（Android 原型已落地）、[novel-experience-charter.md](novel-experience-charter.md)、[novel-typography.md](novel-typography.md)。
 > 标记：**[S]** 截图事实；**[A]** APK 静态事实；**[U]** 用户本轮要求（由 lead 转述，不是截图观察）；**[I]** 推断；**[C]** 本稿建议；**[E]** 需真机/评审验证。**静态截图不能证明点击后的行为。**
 
@@ -21,7 +21,7 @@
 
 ### 1.1 新 11 张：文件 → 画面 → 编号
 
-完整文件名为 `S61224-<编号>_com.XuanJunly.iReader.png`，都在 `C:/Users/LP-WIN-NXUNE/Downloads/`。11 张均为 1080×2340 PNG；EXIF Software 为 `Android Flyme 10.5.0.0A`；时间取文件名（抽验与 EXIF 时间一致）。正文只作为背景，不逐字转录。
+完整文件名为 `S61224-<编号>_com.XuanJunly.iReader.png`，都在 `C:/Users/USER/Downloads/`。11 张均为 1080×2340 PNG；EXIF Software 为 `Android Flyme 10.5.0.0A`；时间取文件名（抽验与 EXIF 时间一致）。正文只作为背景，不逐字转录。
 
 | 编号 | 文件编号（时间） | 画面 | 一句话层级 |
 |---|---|---|---|
@@ -220,7 +220,7 @@
 
 | 项 | 值 |
 |---|---|
-| 文件 | `C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk`；78,181,599 字节 |
+| 文件 | `C:/Users/USER/Downloads/掌阅.apk`；78,181,599 字节 |
 | SHA-256 | `7dea3afcf8793e01f8b5cdea25ef1a72bf48bcd43ccd270331abcf8166675281` |
 | package | `com.chaozh.iReaderFree` |
 | versionName | **`8.7.5.2`** |

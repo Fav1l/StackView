@@ -38,7 +38,7 @@ cargo test -p stackview-windows --offline
 ## 运行时冒烟（不进 GitHub 托管 runner，必须本地或自托管跑并把产物归档）
 
 > **本机 Python 注意**：PATH 里的 `python` 是 JoyClaw 内置精简版，**缺 `_ctypes`**，所有 Win32 冒烟脚本都会在 `import ctypes` 处失败。必须用完整解释器：
-> `C:\Users\LP-WIN-NXUNE\AppData\Local\Programs\Python\Python312\python.exe`（已实测 3.12.10 带 ctypes）。
+> `C:\Users\USER\AppData\Local\Programs\Python\Python312\python.exe`（已实测 3.12.10 带 ctypes）。
 
 托管 runner 没有交互桌面、也没有 Android Studio Emulator（AVD），因此下列脚本**不**放进 `ci-gate`，但每次涉及窗口/列表/翻页的改动必须跑并把 JSON/截图路径写进 PR：
 

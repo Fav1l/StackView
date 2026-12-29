@@ -3,7 +3,7 @@
 > **后续更新（2026-12-24 23:00，lead）：** 第七轮已按本报告建议把主 `pageModes` 缩为掌阅同序 5 种（额外淡入/3D/缩放移出主选择器），「选择翻页方式」改为贴底五卡 overlay（选中 1.0 / 未选 0.4）；具体见 [round5 §12](../product/round5-design-sync.md)。native 时长/曲线/阈值仍未恢复，现有 420/280ms、≥18% 仍是我方自定值，不能称掌阅数值。
 
 > 任务：`ireader-turn-analyst`（lead 委派） · 2026-12-24
-> 对象：`C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk`，`com.chaozh.iReaderFree` 8.7.5.2，78,181,599 B。
+> 对象：`C:\Users\USER\Downloads\掌阅.apk`，`com.chaozh.iReaderFree` 8.7.5.2，78,181,599 B。
 > 范围：**只做静态分析**，不改 app 代码、不提交 git。所有“推断”与“证据”分开标注。
 > 关联：[page-turn-references.md](page-turn-references.md)（开源仿真实现调研/当前 8 模式改动方案）、[ireader-menu-reference.md](../product/ireader-menu-reference.md)（S10 五卡选择器截图证据）。
 >

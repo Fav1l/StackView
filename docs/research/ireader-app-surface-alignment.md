@@ -37,7 +37,7 @@
 
 ### 1.2 这轮实际读了什么
 
-- **APK**：`C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk`，78,181,599 B；badging 输出 `versionCode=80752`、`versionName=8.7.5.2`、`minSdkVersion=21`、`targetSdkVersion=30`、label `掌阅`。[A]
+- **APK**：`C:/Users/USER/Downloads/掌阅.apk`，78,181,599 B；badging 输出 `versionCode=80752`、`versionName=8.7.5.2`、`minSdkVersion=21`、`targetSdkVersion=30`、label `掌阅`。[A]
 - **Manifest**：启动页 `com.chaozh.iReader.ui.activity.WelcomeActivity`；另有 `com.zhangyue.iReader.bookshelf.ui.ActivityBookShelf`、`com.zhangyue.iReader.search.ui.SearchActivity`、`com.zhangyue.iReader.bookDetail.ui.activity.CartoonImageDetailActivity` 等。[A] 说明这些非阅读区域在 APK 内有独立入口，但**没有证明它们与本轮截图是同一安装包**（截图文件名包名仍是 `com.XuanJunly.iReader`；APK 内无 `XuanJunly` 字节，沿用 [ireader-menu-reference.md](../product/ireader-menu-reference.md) §4.4 的边界）。
 - **资源**：`E:/tools/scratch/zhangyue-resources.txt`（2,016,454 B，`aapt2 dump resources` 文本）；关键 layout 用 `aapt2 dump xmltree <apk> --file res/layout/<name>.xml` 单独 dump。资源 ID、默认字符串、dimen、color 均从这份 dump 读取。[A]
 - **图标**：只把 12 个小 PNG 解到 `E:/tools/scratch/ireader-icons/` 做视觉比对，拼了一张 `E:/tools/scratch/ireader-icons-sheet.png`；**没有写进仓库、没有复用**。测量尺寸与主色见 §2.3。[A]
@@ -320,7 +320,7 @@
 
 ```powershell
 $aapt = "E:/tools/android-sdk/build-tools/36.1.0/aapt2.exe"
-$apk = "C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk"
+$apk = "C:/Users/USER/Downloads/掌阅.apk"
 & $aapt dump badging $apk
 & $aapt dump xmltree $apk --file res/layout/preference_item_two_line.xml
 # 资源名/默认值：E:/tools/scratch/zhangyue-resources.txt（Select-String 查 setting_item_title_text_size 等）

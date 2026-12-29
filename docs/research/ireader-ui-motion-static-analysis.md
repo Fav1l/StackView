@@ -3,7 +3,7 @@
 > **后续更正（2026-12-24 23:00，lead）：** 本报告成稿时沿用旧稿的「更多背景 28 色 / 产品只保留 5 主题」范围；后经用户纠正确认：iReader 的 `custom_color_font_array` 与 `custom_color_bg_array` **各 19 色**（不是 28/14），第七轮已按 19+19 落地，见 [background §9](ireader-background-static-analysis.md)。§3.5 / §4.3 / §5 / §6 中“28 色 / 不扩色盘”的范围陈述作废；其余动效证据（200ms / 300ms / alpha / 选中态）仍成立。
 
 > 状态：v1.0（2026-12-24，静态分析） · 负责人：ireader-ui-motion-analyst
-> 范围：只读 `C:/Users/LP-WIN-NXUNE/Downloads/掌阅.apk`（`com.chaozh.iReaderFree` 8.7.5.2，78,181,599 B），不改应用代码、不安装、不录屏、不复制 APK 素材；只写本文件。
+> 范围：只读 `C:/Users/USER/Downloads/掌阅.apk`（`com.chaozh.iReaderFree` 8.7.5.2，78,181,599 B），不改应用代码、不安装、不录屏、不复制 APK 素材；只写本文件。
 > 上游：[ireader-menu-reference.md](../product/ireader-menu-reference.md)（截图与资源拆解）、[round5-design-sync.md](../product/round5-design-sync.md)（已定交互与 140–180 ms 约束）、[ireader-background-static-analysis.md](ireader-background-static-analysis.md)（底色/边缘）。
 > 标记：**[A]** APK/反汇编静态事实；**[S]** 已有截图事实（不是本轮重新截屏）；**[I]** 静态推断；**[C]** 移植建议；**[E]** 需真机或动态验证。
 

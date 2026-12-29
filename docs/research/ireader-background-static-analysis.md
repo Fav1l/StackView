@@ -1,7 +1,7 @@
 # iReader 默认阅读底 / UI 白 · 静态逆向分析
 
 > 任务日期：2026-12-24 · 分析者：ireader-texture-analyst（只做静态反编译 + 截图测量；**未改 app 代码、未 commit**）
-> 输入：`C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk`（78,181,599 B，SHA-256 `7DEA3AFCF8793E01F8B5CDEA25EF1A72BF48BCD43CCD270331ABCF8166675281`，包名 `com.chaozh.iReaderFree`，versionName 8.7.5.2 / versionCode 80752）与 `C:\Users\LP-WIN-NXUNE\Downloads\S61224-*.png`。
+> 输入：`C:\Users\USER\Downloads\掌阅.apk`（78,181,599 B，SHA-256 `7DEA3AFCF8793E01F8B5CDEA25EF1A72BF48BCD43CCD270331ABCF8166675281`，包名 `com.chaozh.iReaderFree`，versionName 8.7.5.2 / versionCode 80752）与 `C:\Users\USER\Downloads\S61224-*.png`。
 
 ## TL;DR（给设计 / 实现的结论）
 
@@ -264,7 +264,7 @@ APK 中真实存在的可选纹理特征（仅供程序化近似，不直接分�
 
 ```text
 # 资源解码（只解资源）
-java -jar apktool.jar d -s -f -o %TEMP%\ireader_apktool "C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk"
+java -jar apktool.jar d -s -f -o %TEMP%\ireader_apktool "C:\Users\USER\Downloads\掌阅.apk"
 
 # 主题表
 python -c "import zipfile,xml.etree.ElementTree as ET; z=zipfile.ZipFile(apk); ..."
@@ -345,7 +345,7 @@ resource 0x7f030026 array/custom_color_bg_array
 ### 9.4 复现命令
 
 ```powershell
-aapt2 dump resources 'C:\Users\LP-WIN-NXUNE\Downloads\掌阅.apk' > E:\tools\scratch\zhangyue-resources.txt
+aapt2 dump resources 'C:\Users\USER\Downloads\掌阅.apk' > E:\tools\scratch\zhangyue-resources.txt
 Select-String -Path E:\tools\scratch\zhangyue-resources.txt -Pattern 'custom_color_(bg|font)_array'
 # 然后在 559 行附近读 size=19 的两条数组
 ```

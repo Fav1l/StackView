@@ -44,3 +44,6 @@ Thumbs.db
 __pycache__/
 *.pyc
 uia_probe.obj
+
+# 第三方源清单（不入库，见 docs/samples/README.md）
+docs/samples/*.json

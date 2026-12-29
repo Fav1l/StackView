@@ -70,6 +70,7 @@ fun MyScreen(
     var history by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
     var historyFilter by remember { mutableStateOf("all") }
     var qqBound by remember { mutableStateOf(false) }
+    var qqUin by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
@@ -101,7 +102,7 @@ fun MyScreen(
     LaunchedEffect(Unit) {
         val o = runCatching { repo.platformVerb("settings.get", org.json.JSONObject().put("key", "qq_uin")) }.getOrNull()
         val uin = o?.optJSONObject("value")?.optString("value") ?: ""
-        if (uin.isNotEmpty()) qqBound = true
+        if (uin.isNotEmpty()) { qqBound = true; qqUin = uin }
     }
 
     Column(Modifier.fillMaxSize().background(PaperBg)) {        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)) {
@@ -109,7 +110,7 @@ fun MyScreen(
                 Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFEAEAEA))) {
                     if (qqBound) {
                         AsyncImage(
-                            model = "https://q.qlogo.cn/headimg_dl?dst_uin=501477230&spec=640",
+                            model = "https://q.qlogo.cn/headimg_dl?dst_uin=" + qqUin + "&spec=640",
                             contentDescription = "头像",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,

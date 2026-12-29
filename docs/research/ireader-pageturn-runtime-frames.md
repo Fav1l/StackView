@@ -34,7 +34,7 @@ Start-Sleep 2
 # 解码：ffmpeg -v error -i turn1.mp4 -vsync 0 turn1-frames/f%03d.png
 ```
 
-- 工具链：ffmpeg 9.0.2 在 `C:/Users/LP-WIN-NXUNE/AppData/Local/ApexToolkit/ffmpeg/bin/ffmpeg.exe`（该目录没有 ffprobe，所以 PTS 用 `showinfo` 取）；`pip install imageio-ffmpeg` 超时（120s）未成功，改用现成 ffmpeg。Pillow/numpy 用 DSH 自带 python。
+- 工具链：ffmpeg 9.0.2 在 `C:/Users/USER/AppData/Local/ApexToolkit/ffmpeg/bin/ffmpeg.exe`（该目录没有 ffprobe，所以 PTS 用 `showinfo` 取）；`pip install imageio-ffmpeg` 超时（120s）未成功，改用现成 ffmpeg。Pillow/numpy 用 DSH 自带 python。
 - **screenrecord 是 VFR**：默认 60fps，只把有变化的帧写进 mp4。`turn1.mp4` 8 秒只记到 **34 帧**（其中 n0 在 PTS 0，n1=1.986567s 起才进入动画）；动画期间相邻帧间隔 16.5–16.9ms（均值 16.67ms），**未见丢帧**。
 - 共三组手势（`-s 127.0.0.1:16384 shell input swipe …`）：
   - **turn1（主测量）**：`1000 1200 → 100 1200`，350ms，水平横划；34 帧 / 35 列 CSV。

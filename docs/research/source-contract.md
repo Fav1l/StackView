@@ -15,8 +15,8 @@
 
 **输入资料。**
 
-- [后续聚合漫画App_接口与源资料备忘.md](<C:/Users/LP-WIN-NXUNE/Documents/deepseek-harness/default-workspace/deliverables/后续聚合漫画App_接口与源资料备忘.md>)：记录了 10 个本地源适配器、直连源站/镜像的现状，以及栗子 v7 图片格式的观测：响应头 `x-amz-meta-image-enc-version: v7`、`seed` 为 uint32、默认加密前 65536 字节、xorshift32 参数 13/17/5。它是分析事实，不是代码授权或可复制许可。
-- [使用说明_栗子助手.txt](<C:/Users/LP-WIN-NXUNE/Documents/deepseek-harness/default-workspace/deliverables/使用说明_栗子助手.txt>)：给出防限流默认值：前方约 12 页的滑动预读、图片请求约 280ms 间隔（约 3 QPS）、限流冷却 5s→15s→30s、图片缓存 500 MB 按最旧修改时间清理，以及清理缓存不丢阅读进度。
+- [后续聚合漫画App_接口与源资料备忘.md](<C:/Users/USER/Documents/deepseek-harness/default-workspace/deliverables/后续聚合漫画App_接口与源资料备忘.md>)：记录了 10 个本地源适配器、直连源站/镜像的现状，以及栗子 v7 图片格式的观测：响应头 `x-amz-meta-image-enc-version: v7`、`seed` 为 uint32、默认加密前 65536 字节、xorshift32 参数 13/17/5。它是分析事实，不是代码授权或可复制许可。
+- [使用说明_栗子助手.txt](<C:/Users/USER/Documents/deepseek-harness/default-workspace/deliverables/使用说明_栗子助手.txt>)：给出防限流默认值：前方约 12 页的滑动预读、图片请求约 280ms 间隔（约 3 QPS）、限流冷却 5s→15s→30s、图片缓存 500 MB 按最旧修改时间清理，以及清理缓存不丢阅读进度。
 
 **从输入直接得到的约束。**
 
