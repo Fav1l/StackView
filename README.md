@@ -2,9 +2,9 @@
 
 > 一个 **flash、lite、低占用** 的原生 **漫画 + 小说** 双端阅读器：Windows（Win32 纯 Rust 自绘）+ Android（Kotlin + Compose），共享同一个 Rust 内核。
 
-> **⚠️ 项目状态：实验性 / 未完成 —— 2026-12-29 起暂停主动开发。**
-> 这个仓库是「当作一次手工作品交出来」的状态：能编译、能跑一部分功能、也有明确的已知缺陷。
-> 欢迎任何有缘人 fork / 接手 —— 请先读 [docs/roadmap.md](docs/roadmap.md) 与 [AGENTS.md](AGENTS.md)。
+> **⚠️ 已废弃（unmaintained / archived）—— This repository is no longer maintained.**
+> 这是一个未完成的学习型项目；代码按原样（as-is）保留，不再更新、不再接受 issue / PR。
+> 如想继续，请自行 fork。项目背景与遗留问题见 [docs/roadmap.md](docs/roadmap.md) 与 [AGENTS.md](AGENTS.md)。
 
 ![Android 首页：双轨发现](docs/assets/stackview-android-home.png)
 
@@ -27,7 +27,7 @@
 | 全文搜索（已缓存章节） | ✅ | ❌ |
 | 划线 / 想法（选区） | 🚧 有已知缺陷，见下 | ❌ |
 
-### 已知问题（接手前必读）
+### 已知问题
 
 - **M2.4 未完成**：在线漫画还走旧的 OnlineComicReaderScreen（与书架阅读器不一致）；书源搜索页未做；PTQ 仿真翻页没有长按；选区交互有 bug（拖动不实时、无起止手柄、浮条不跟随选区）。
 - **Windows 同构仅到 cargo check**：Screen::Discovery 只有 text-only 初版；频道页 / 在线阅读 / 搜索未接。
@@ -100,4 +100,4 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 
 ---
 
-*若你接手：先看 docs/roadmap.md 的「M2.4 未完成」清单和 AGENTS.md，再从那里继续。*
+*状态：已废弃（archived · unmaintained）。*
