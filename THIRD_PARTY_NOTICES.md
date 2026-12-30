@@ -1,5 +1,7 @@
 # 第三方开源与许可 / Third-Party Notices
 
+> 本项目自身代码采用 **MITNC-1.1**（source-available，见 [LICENSE](LICENSE)）。下面各第三方组件保持各自的原始许可，**不受本项目协议变更影响**。
+
 本仓库用到了以下开源项目。**完整许可文本**在 docs/licenses/ 目录。
 
 ## 直接移植 / 内嵌的代码与素材

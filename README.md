@@ -86,9 +86,9 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 
 ## 许可
 
-第三方开源与许可清单（必读）：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+第三方组件与许可清单（必读）：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（第三方代码/字体各自保持原许可，不随本项目协议变更）
 
-- 本项目代码：**MIT**，见 [LICENSE](LICENSE)。
+- 本项目代码：**MITNC-1.1（MIT + No Capture License，source-available，非 OSI 开源协议）**，见 [LICENSE](LICENSE) 与上游说明 [the-shop/mitnc](https://github.com/the-shop/mitnc)。
 - 第三方许可（随仓库保留，勿删）：
   - 霞鹜文楷 Lite 字体：OFL 1.1 —— [docs/licenses/LXGWWenKai-Lite-OFL.txt](docs/licenses/LXGWWenKai-Lite-OFL.txt)
   - PTQFlipper（仿真翻页移植来源）：MIT —— [docs/licenses/PTQFlipper-MIT.txt](docs/licenses/PTQFlipper-MIT.txt)
