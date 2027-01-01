@@ -1,115 +1,250 @@
 package app.stackview.reader.feature.discovery
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.kit.SvNoticeBar
+import app.stackview.reader.ui.kit.SvSectionHead
+import app.stackview.reader.ui.kit.SvStatePane
+import app.stackview.reader.ui.theme.SvTokens
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** 漫画首页（栗子）：banner + 分类 chips + 三大排行。独立界面，与小说首页互不影响。 */
+/**
+ * Comic discovery rail, V2 editorial ranking board. All ranking sections stay
+ * visible at once; tags are real filters backed by `platform.lizi.search`.
+ */
 @Composable
-fun ComicHomeContent(vm: ComicHomeViewModel, onOpenComic: (String, String) -> Unit) {
+fun ComicHomeContent(
+    vm: ComicHomeViewModel,
+    onOpenComic: (String, String) -> Unit,
+    listState: LazyListState,
+) {
     val s by vm.state.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth()) {
-        SectionHeader("漫画 · 栗子", "日漫排行 / 国漫排行 / 韩漫排行 + 分类")
-        if (s.loading && s.rankSections.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Accent, modifier = Modifier.padding(24.dp))
+    val busy = s.loading && s.rankSections.isEmpty()
+    val hasChips = s.tags.isNotEmpty() || s.activeTag != null
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = SvTokens.Space.Xl),
+    ) {
+        if (hasChips) {
+            item(key = "tags", contentType = "comic-tags") {
+                ComicTagRail(
+                    tags = s.tags,
+                    active = s.activeTag,
+                    enabled = !s.tagLoading,
+                    onAll = { vm.clearTag() },
+                    onPick = { vm.loadTag(it) },
+                )
             }
-            return
         }
-        BannerRow(s.swipers)
-        // 分类 chips（冒险/恋爱/校园/古风/爆笑/科幻/热血）
-        if (s.tags.isNotEmpty() || s.activeTag != null) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (s.activeTag != null) {
-                    item {
-                        Text(
-                            "‹ 全部排行",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Ink)
-                                .clickable { vm.clearTag() }
-                                .padding(horizontal = 13.dp, vertical = 7.dp),
-                        )
-                    }
+        if (s.stale && !busy) {
+            item(key = "stale", contentType = "notice") {
+                val time = s.cachedAtMs?.let {
+                    SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(it))
                 }
-                items(s.tags, key = { "tag-" + it }) { tag ->
-                    val active = s.activeTag == tag
-                    Text(
-                        tag,
-                        color = if (active) Color.White else Ink,
-                        fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) Accent else CardBg)
-                            .clickable { vm.loadTag(tag) }
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                SvNoticeBar(
+                    message = if (time != null) "显示上次榜单 · 更新于 $time" else "显示上次榜单",
+                    actionLabel = "刷新",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
+            }
+        }
+        if (busy) {
+            item(key = "loading", contentType = "state") {
+                SvStatePane(
+                    title = "正在翻这期榜单",
+                    message = "封面和榜单马上就来。",
+                    mark = false,
+                    busy = true,
+                )
+            }
+            return@LazyColumn
+        }
+        if (s.error != null && s.rankSections.isEmpty() && s.tagItems.isEmpty()) {
+            item(key = "failed", contentType = "state") {
+                SvStatePane(
+                    title = "这次没有取到榜单",
+                    message = s.error ?: "请检查网络后再试。",
+                    actionLabel = "重新加载",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
+            }
+            return@LazyColumn
+        }
+
+        val activeTag = s.activeTag
+        if (activeTag != null) {
+            item(key = "tag-head", contentType = "section") {
+                Spacer(Modifier.height(6.dp))
+                SvSectionHead(
+                    title = activeTag,
+                    index = "分类",
+                    subtitle = if (!s.tagLoading && s.tagItems.isNotEmpty()) "${s.tagItems.size} 部作品" else null,
+                )
+            }
+            if (s.tagLoading) {
+                item(key = "tag-loading", contentType = "state") {
+                    SvStatePane(
+                        title = "正在找这个分类",
+                        message = "稍等一下。",
+                        mark = false,
+                        busy = true,
                     )
                 }
-            }
-        }
-        if (s.activeTag != null) {
-            // 分类浏览结果
-            SectionTitle("分类 · " + s.activeTag)
-            if (s.tagLoading) {
-                Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Accent)
-                }
             } else if (s.tagItems.isEmpty()) {
-                Text(
-                    "该分类暂无结果",
-                    color = Sub,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                )
+                item(key = "tag-empty", contentType = "state") {
+                    SvStatePane(
+                        title = "这个分类暂时没有结果",
+                        message = "可以换一个标签，或者回到全部排行。",
+                        actionLabel = "回到全部排行",
+                        onAction = { vm.clearTag() },
+                        secondaryLabel = "重试",
+                        onSecondary = { vm.loadTag(activeTag) },
+                    )
+                }
             } else {
-                Column(Modifier.padding(horizontal = 12.dp)) {
-                    s.tagItems.take(12).forEach { item ->
-                        NovelRow(item, onClick = { onOpenComic(item.itemId, item.title) })
-                        Spacer(Modifier.height(6.dp))
+                val rows = s.tagItems.chunked(2)
+                itemsIndexed(
+                    items = rows,
+                    key = { rowIndex, row -> "tag-$activeTag-$rowIndex-${row.joinToString("-") { it.itemId }}" },
+                    contentType = { _, _ -> "comic-grid-row" },
+                ) { _, row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SvTokens.Size.Gutter, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Md),
+                    ) {
+                        row.forEach { item ->
+                            DiscoveryCoverCard(
+                                item = item,
+                                onClick = { onOpenComic(item.itemId, item.title) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
+        } else if (s.rankSections.isEmpty()) {
+            item(key = "empty", contentType = "state") {
+                SvStatePane(
+                    title = "榜单暂时是空的",
+                    message = "可以刷新一下，或者换个时间再来看看。",
+                    actionLabel = "重新加载",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
+            }
         } else {
-            // 三大排行（横滑卡片）
-            s.rankSections.forEach { sec ->
-                SectionTitle(sec.title)
-                CardRow(sec.items, onOpen = onOpenComic)
+            s.rankSections.forEachIndexed { index, section ->
+                item(key = "rank-head-${section.title}", contentType = "section") {
+                    if (index == 0) Spacer(Modifier.height(4.dp))
+                    SvSectionHead(
+                        title = section.title,
+                        index = (index + 1).toString().padStart(2, '0'),
+                        subtitle = "${section.items.size} 部上榜",
+                    )
+                }
+                item(key = "rank-row-${section.title}", contentType = "ranking-shelf") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = SvTokens.Size.Gutter),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        itemsIndexed(
+                            items = section.items,
+                            key = { _, item -> "${section.title}-${item.itemId}" },
+                            contentType = { _, _ -> "comic-rank-card" },
+                        ) { itemIndex, item ->
+                            ComicRankCard(
+                                item = item,
+                                rank = itemIndex + 1,
+                                onClick = { onOpenComic(item.itemId, item.title) },
+                            )
+                        }
+                    }
+                }
+                item(key = "rank-space-${section.title}", contentType = "gap") {
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
-        val err = s.error
-        if (err != null && s.rankSections.isEmpty()) {
-            Text(err, color = Sub, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun ComicTagRail(
+    tags: List<String>,
+    active: String?,
+    enabled: Boolean,
+    onAll: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+        contentPadding = PaddingValues(horizontal = SvTokens.Size.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Sm),
+    ) {
+        item(key = "tag-all", contentType = "comic-tag") {
+            ComicTagChip(label = "全部", active = active == null, enabled = enabled, onClick = onAll)
         }
-        Spacer(Modifier.height(8.dp))
+        itemsIndexed(
+            items = tags,
+            key = { _, tag -> "tag-$tag" },
+            contentType = { _, _ -> "comic-tag" },
+        ) { _, tag ->
+            ComicTagChip(label = tag, active = active == tag, enabled = enabled, onClick = { onPick(tag) })
+        }
+    }
+}
+
+@Composable
+private fun ComicTagChip(label: String, active: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+            .background(if (active) SvTokens.Colors.Ink else SvTokens.Colors.Panel)
+            .accessibleClick(
+                label = "分类 $label",
+                role = Role.Tab,
+                enabled = enabled,
+                selected = active,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (active) SvTokens.Colors.Canvas else SvTokens.Colors.Ink,
+            fontSize = SvTokens.Type.BodySize,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }

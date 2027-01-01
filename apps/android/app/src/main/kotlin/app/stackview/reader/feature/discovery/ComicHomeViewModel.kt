@@ -31,6 +31,7 @@ data class ComicHomeUiState(
     val tagItems: List<DiscoveryItem> = emptyList(),
     val tagLoading: Boolean = false,
     val stale: Boolean = false,
+    val cachedAtMs: Long? = null,
 )
 
 class ComicHomeViewModel(private val repo: LibraryRepository) : ViewModel() {
@@ -69,6 +70,10 @@ class ComicHomeViewModel(private val repo: LibraryRepository) : ViewModel() {
                             swipers = if (swipers.isEmpty()) cur.swipers else swipers,
                             tags = if (tags.isEmpty()) cur.tags else tags,
                             stale = (rank?.optBoolean("stale", false) ?: false) || (home?.optBoolean("stale", false) ?: false),
+                            cachedAtMs = listOfNotNull(
+                                rank?.optLong("cached_at_ms", 0L)?.takeIf { it > 0L },
+                                home?.optLong("cached_at_ms", 0L)?.takeIf { it > 0L },
+                            ).maxOrNull() ?: cur.cachedAtMs,
                             error = if (sections.isEmpty() && tags.isEmpty()) "漫画首页拉取失败，点刷新重试" else null,
                         )
                     }

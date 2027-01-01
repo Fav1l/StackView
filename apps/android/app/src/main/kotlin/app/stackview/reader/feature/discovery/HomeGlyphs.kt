@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import app.stackview.reader.ui.theme.SvTokens
 
 /**
  * StackView 自绘线稿家族（首页 chrome 五按钮 + 底栏三 tab）。
@@ -27,7 +28,7 @@ internal enum class HomeGlyph {
     TabHome, TabShelf, TabMe,
 }
 
-internal val GlyphVermilion = Color(0xFFD95C36)
+internal val GlyphVermilion = SvTokens.Colors.Accent
 
 /** 频道五按钮的图标：按平台按钮序（分类/排行榜/男生/女生/完本）逐一对应。 */
 internal fun channelNavGlyph(label: String, index: Int): HomeGlyph = when (label) {

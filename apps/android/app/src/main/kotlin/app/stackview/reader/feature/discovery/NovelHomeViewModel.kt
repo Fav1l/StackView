@@ -34,6 +34,7 @@ data class NovelHomeUiState(
     /** 频道导航五按钮（名称 + 图标 URL）：分类/排行榜/男生/女生/完本（子页面占位）。 */
     val nav: List<Pair<String, String>> = emptyList(),
     val stale: Boolean = false,
+    val cachedAtMs: Long? = null,
 )
 
 class NovelHomeViewModel(private val repo: LibraryRepository) : ViewModel() {
@@ -51,7 +52,17 @@ class NovelHomeViewModel(private val repo: LibraryRepository) : ViewModel() {
     /** 切换男生/女生频道。 */
     fun setChannel(channel: String) {
         if (channel == _state.value.channel) return
-        _state.update { it.copy(channel = channel) }
+        _state.update {
+            it.copy(
+                channel = channel,
+                channelLoading = true,
+                error = null,
+                guess = emptyList(),
+                hotTabs = emptyList(),
+                hotItems = emptyList(),
+                serialItems = emptyList(),
+            )
+        }
         loadChannel(channel, forceRefresh = false, initial = false)
     }
 
@@ -106,6 +117,7 @@ class NovelHomeViewModel(private val repo: LibraryRepository) : ViewModel() {
                     serialItems = parseArr("serial_items"),
                     nav = nav,
                     stale = o.optBoolean("stale", false),
+                    cachedAtMs = o.optLong("cached_at_ms", 0L).takeIf { at -> at > 0L },
                 )
             }
         }

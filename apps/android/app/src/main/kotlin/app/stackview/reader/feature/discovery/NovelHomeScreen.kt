@@ -1,7 +1,6 @@
 package app.stackview.reader.feature.discovery
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,170 +10,220 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stackview.reader.ui.accessibleClick
-import coil.compose.AsyncImage
-import android.widget.Toast
+import app.stackview.reader.ui.kit.SvHairline
+import app.stackview.reader.ui.kit.SvNoticeBar
+import app.stackview.reader.ui.kit.SvSectionHead
+import app.stackview.reader.ui.kit.SvStatePane
+import app.stackview.reader.ui.theme.SvTokens
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * 小说首页（wap.92xs.info 频道页布局，2026-12-25 用户指认）：
- * 男生/女生切换 → 五按钮导航（占位）→ 猜你喜欢 → 热门分类（tabs+更多占位）→ 火热连载（更多占位）。
+ * Novel discovery rail, V2 editorial layout. Only real platform data is shown:
+ * channel → lead → remainder → hot list → serial grid. No placeholder controls.
  */
 @Composable
-fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Unit) {
+fun NovelHomeContent(
+    vm: NovelHomeViewModel,
+    onOpenNovel: (String, String) -> Unit,
+    listState: LazyListState,
+) {
     val s by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth()) {
-        // 顶层：男生 / 女生 频道切换
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChannelTab("男生", s.channel == "boy", enabled = !s.channelLoading) { vm.setChannel("boy") }
-            ChannelTab("女生", s.channel == "girl", enabled = !s.channelLoading) { vm.setChannel("girl") }
+    val busy = s.channelLoading || (s.loading && s.guess.isEmpty())
+    val empty = s.guess.isEmpty() && s.hotItems.isEmpty() && s.serialItems.isEmpty()
+    val remainder = s.guess.drop(1)
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = SvTokens.Space.Xl),
+    ) {
+        item(key = "channel", contentType = "novel-channel") {
+            NovelChannelBar(
+                channel = s.channel,
+                enabled = !busy,
+                onPick = { vm.setChannel(it) },
+            )
         }
-        // 五按钮导航（占位：子页面暂不实现）
-        // 五按钮（分类/排行榜/男生/女生/完本）：图标全部本地自绘（HomeGlyphIcon），不再拉平台图标资源。
-        // 子页面占位，点击仅提示。
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            val navLabels = if (s.nav.isNotEmpty()) s.nav.map { it.first } else listOf("分类", "排行榜", "男生", "女生", "完本")
-            navLabels.forEachIndexed { idx, label ->
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .accessibleClick(label = label) { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    HomeGlyphIcon(
-                        glyph = channelNavGlyph(label, idx),
-                        color = Ink,
-                        modifier = Modifier.size(30.dp),
-                        strokeDp = 2.0f,
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(label, color = Sub, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        if (s.stale && !busy) {
+            item(key = "stale", contentType = "notice") {
+                val time = s.cachedAtMs?.let {
+                    SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(it))
                 }
+                SvNoticeBar(
+                    message = if (time != null) "显示上次内容 · 更新于 $time" else "显示上次内容",
+                    actionLabel = "刷新",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
             }
         }
-        if ((s.loading || s.channelLoading) && s.guess.isEmpty()) {
-            Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Accent, modifier = Modifier.padding(24.dp))
+        if (busy) {
+            item(key = "loading", contentType = "state") {
+                SvStatePane(
+                    title = "正在整理这一轨",
+                    message = "书单和封面马上就来。",
+                    mark = false,
+                    busy = true,
+                )
             }
-            return
+            return@LazyColumn
         }
-        // 小爱猜你喜欢
-        if (s.guess.isNotEmpty()) {
-            SectionTitle("猜你喜欢")
-            CardRow(s.guess, onOpen = onOpenNovel)
+        if (empty) {
+            item(key = "empty", contentType = "state") {
+                SvStatePane(
+                    title = if (s.error != null) "这次没有取到书单" else "这一轨暂时没有推荐",
+                    message = s.error ?: "可以点右上角刷新，或切换到另一轨看看。",
+                    actionLabel = "重新加载",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
+            }
+            return@LazyColumn
         }
-        // 热门分类（tabs 按书架/发现同一款朱色下划线语言 + 更多占位）
-        SectionTitleWithMore("热门分类")
-        if (s.hotTabs.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-            ) {
-                s.hotTabs.forEachIndexed { idx, tab ->
-                    val active = idx == 0
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .accessibleClick(label = "$tab 分类", role = Role.Tab, selected = active) {
-                                Toast.makeText(context, tab + "分类子页面建设中", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(vertical = 4.dp),
-                    ) {
-                        Text(
-                            tab,
-                            color = if (active) Ink else Sub,
-                            fontSize = if (active) 15.sp else 14.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Box(
-                            Modifier.width(22.dp).height(3.dp).background(if (active) Accent else Color.Transparent),
+
+        val lead = s.guess.firstOrNull()
+        if (lead != null) {
+            item(key = "lead", contentType = "lead") {
+                NovelLeadCard(item = lead) { onOpenNovel(lead.itemId, lead.title) }
+            }
+        }
+        if (remainder.isNotEmpty()) {
+            item(key = "guess-head", contentType = "section") {
+                Spacer(Modifier.height(SvTokens.Space.Md))
+                SvSectionHead(title = "猜你喜欢", index = "01", subtitle = "来自当前频道的推荐")
+            }
+            item(key = "guess-row", contentType = "row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = SvTokens.Size.Gutter),
+                    horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Md),
+                ) {
+                    items(
+                        items = remainder,
+                        key = { "guess-${it.itemId}" },
+                        contentType = { "guess-card" },
+                    ) { item ->
+                        DiscoveryCoverCard(
+                            item = item,
+                            onClick = { onOpenNovel(item.itemId, item.title) },
+                            modifier = Modifier.width(126.dp),
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            s.hotItems.forEach { item ->
-                NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
-                Spacer(Modifier.height(8.dp))
+        if (s.hotItems.isNotEmpty()) {
+            item(key = "hot-head", contentType = "section") {
+                Spacer(Modifier.height(SvTokens.Space.Lg))
+                SvSectionHead(title = "热门分类", index = if (lead != null) "02" else "01")
+            }
+            itemsIndexed(
+                items = s.hotItems,
+                key = { _, item -> "hot-${item.itemId}" },
+                contentType = { _, _ -> "novel-row" },
+            ) { index, item ->
+                NovelIndexRow(
+                    rank = index + 1,
+                    item = item,
+                    onClick = { onOpenNovel(item.itemId, item.title) },
+                    showRule = index < s.hotItems.lastIndex,
+                )
             }
         }
-        // 火热连载（更多占位）
-        SectionTitleWithMore("火热连载")
-        Column(Modifier.padding(horizontal = 12.dp)) {
-            s.serialItems.forEach { item ->
-                NovelRow(item, onClick = { onOpenNovel(item.itemId, item.title) })
-                Spacer(Modifier.height(8.dp))
+        if (s.serialItems.isNotEmpty()) {
+            item(key = "serial-head", contentType = "section") {
+                Spacer(Modifier.height(SvTokens.Space.Lg))
+                val idx = 1 + (if (lead != null) 1 else 0) + (if (s.hotItems.isNotEmpty()) 1 else 0)
+                SvSectionHead(title = "火热连载", index = idx.toString().padStart(2, '0'))
+            }
+            val rows = s.serialItems.chunked(2)
+            itemsIndexed(
+                items = rows,
+                key = { rowIndex, row -> "serial-$rowIndex-${row.joinToString("-") { it.itemId }}" },
+                contentType = { _, _ -> "serial-row" },
+            ) { _, row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SvTokens.Size.Gutter, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Md),
+                ) {
+                    row.forEach { item ->
+                        DiscoveryCoverCard(
+                            item = item,
+                            onClick = { onOpenNovel(item.itemId, item.title) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
-        if (s.error != null && s.guess.isEmpty()) {
-            Text(s.error!!, color = Sub, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        s.error?.let { error ->
+            item(key = "error-tail", contentType = "notice") {
+                Spacer(Modifier.height(SvTokens.Space.Sm))
+                SvNoticeBar(
+                    message = error,
+                    error = true,
+                    actionLabel = "重试",
+                    onAction = { vm.load(forceRefresh = true) },
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
     }
 }
 
-/** 区头 + 更多占位（子页面建设中）。 */
 @Composable
-internal fun SectionTitleWithMore(title: String) {
-    val context = LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, color = Ink, fontSize = 17.5.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            "更多 ›",
-            color = Sub,
-            fontSize = 12.sp,
-            modifier = Modifier
-                .accessibleClick(label = "更多 $title") {
-                    Toast.makeText(context, title + "子页面建设中", Toast.LENGTH_SHORT).show()
-                },
-        )
+private fun NovelChannelBar(
+    channel: String,
+    enabled: Boolean,
+    onPick: (String) -> Unit,
+) {
+    Column(Modifier.padding(horizontal = SvTokens.Size.Gutter, vertical = 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Sm)) {
+            listOf("boy" to "男生", "girl" to "女生").forEach { (key, label) ->
+                val active = key == channel
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+                        .background(if (active) SvTokens.Colors.Ink else SvTokens.Colors.Panel)
+                        .accessibleClick(
+                            label = label,
+                            role = Role.Tab,
+                            enabled = enabled,
+                            selected = active,
+                        ) { onPick(key) }
+                        .padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (active) SvTokens.Colors.Canvas else SvTokens.Colors.Ink,
+                        fontSize = SvTokens.Type.BodySize,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SvHairline()
     }
-}
-
-/** 频道切换 tab（男生/女生）。 */
-@Composable
-private fun ChannelTab(label: String, active: Boolean, enabled: Boolean, onPick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) Color.White else Ink,
-        fontSize = 16.sp,
-        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) Accent else CardBg)
-            .accessibleClick(label = "$label 频道", role = Role.Tab, enabled = enabled, selected = active) { onPick() }
-            .padding(horizontal = 30.dp, vertical = 11.dp),
-    )
 }

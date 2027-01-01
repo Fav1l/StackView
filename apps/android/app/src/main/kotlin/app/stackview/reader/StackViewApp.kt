@@ -38,6 +38,8 @@ import org.json.JSONObject
 import app.stackview.reader.feature.library.LibraryScreen
 import app.stackview.reader.feature.library.LibraryViewModel
 import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.kit.SvNoticeBar
+import app.stackview.reader.ui.theme.SvTokens
 import app.stackview.reader.feature.reader.comic.ComicReaderScreen
 import app.stackview.reader.feature.reader.comic.ComicReaderViewModel
 import app.stackview.reader.feature.reader.text.TextReaderScreen
@@ -57,10 +59,13 @@ class AppNavigationViewModel : ViewModel() {
         private set
     var openOnlineComic by mutableStateOf<OnlineCacheTarget?>(null)
         private set
+    var onlineError by mutableStateOf<String?>(null)
+        private set
 
     data class OnlineCacheTarget(val platform: String, val itemId: String, val title: String, val coverUrl: String)
 
     fun openOnline(target: OnlineCacheTarget, repo: LibraryRepository, onBookId: (String) -> Unit) {
+        onlineError = null
         onlineCaching = target
         viewModelScope.launch {
             val verb = if (target.platform == "jiuai") "online.cache_novel" else "online.cache_comic_chapter"
@@ -69,15 +74,19 @@ class AppNavigationViewModel : ViewModel() {
                 .put("item_id", target.itemId)
                 .put("title", target.title)
                 .put("cover_url", target.coverUrl)
-            val r = runCatching { repo.platformVerb(verb, args) }.getOrNull()
+            val r = runCatching { repo.platformVerb(verb, args) }
             onlineCaching = null
-            val bookId = r?.optString("book_id")
+            val bookId = r.getOrNull()?.optString("book_id")
             if (!bookId.isNullOrEmpty()) {
                 open(OpenReaderTarget(bookId, if (target.platform == "jiuai") ShelfKind.TEXT else ShelfKind.IMAGE))
                 onBookId(bookId)
+            } else {
+                onlineError = r.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                    ?: "无法打开这本书，请检查网络或在“来源状态”里刷新后重试"
             }
         }
     }
+    fun clearOnlineError() { onlineError = null }
     fun open(target: OpenReaderTarget) { openBook = target }
     fun openOnlineNovel(target: OnlineCacheTarget) { openOnlineNovel = target }
     fun closeOnlineNovel() { openOnlineNovel = null }
@@ -141,10 +150,10 @@ fun StackViewApp() {
         if (mode == "novel" || mode == "comic" || mode == "parallel") homeMode = mode
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().background(SvTokens.Colors.Canvas)) {
         // 源管理：全屏独占页（修 bug：此前与主壳同列叠加挤乱状态栏/底栏）
         if (showSources) {
-            app.stackview.reader.feature.sources.SourceScreen(onBack = { showSources = false })
+            app.stackview.reader.feature.sources.SourceScreen(repo = repo, onBack = { showSources = false })
             return
         }
         if (showNotes) {
@@ -189,20 +198,6 @@ fun StackViewApp() {
                 },
             )
             return
-        }
-        // M2.4-e：在线书缓存中遮罩（下载章节内容/页图）
-        val caching = nav.onlineCaching
-        if (caching != null) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x88000000)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    androidx.compose.material3.CircularProgressIndicator(color = androidx.compose.ui.graphics.Color(0xFFC84B2C))
-                    Spacer(Modifier.height(12.dp))
-                    Text("正在缓存《" + caching.title + "》…", color = androidx.compose.ui.graphics.Color.White, fontSize = 14.sp)
-                }
-            }
         }
         Box(modifier = Modifier.weight(1f)) {
         if (open == null) {
@@ -277,6 +272,34 @@ fun StackViewApp() {
                 }
             }
         }
+            val caching = nav.onlineCaching
+            if (caching != null) {
+                Box(
+                    modifier = Modifier.fillMaxSize().background(SvTokens.Colors.Scrim),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = SvTokens.Colors.Accent,
+                            strokeWidth = 2.5.dp,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "正在把《" + caching.title + "》放进栈里…",
+                            color = SvTokens.Colors.Canvas,
+                            fontSize = SvTokens.Type.BodySize,
+                        )
+                    }
+                }
+            }
+        }
+        nav.onlineError?.let { message ->
+            SvNoticeBar(
+                message = message,
+                error = true,
+                actionLabel = "知道了",
+                onAction = nav::clearOnlineError,
+            )
         }
         if (open == null) {
             ShellBottomBar(shellTab) { shellTab = it }
@@ -285,55 +308,46 @@ fun StackViewApp() {
     }
 }
 
-/** M2.3 底栏：书架 / 源 / 我的（自绘文字 + 朱点指示，贴壳层语言）。 */
+/** V2 底栏：发现 / 书架 / 我的；图标 + 标签，48dp 命中与语义 selected。 */
 @Composable
 private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
-    // 底栏与内容拼接：白底白栏，1px 发丝线分界（不用灰块底、保持轻量）
-    androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxWidth().height(1.dp).background(androidx.compose.ui.graphics.Color(0xFFDAD5CE)),
-    )
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Color(0xFFFFFFFF))
-            .navigationBarsPadding()
-            .padding(vertical = 10.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-    ) {
-        listOf("首页", "书架", "我的").forEachIndexed { idx, label ->
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier
-                    .accessibleClick(label = label, role = Role.Tab, selected = current == idx) { onPick(idx) }
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
-                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-            ) {
-                // 自绘线稿图标（HomeGlyphIcon，破格色盘）：本 tab 激活时带朱红点睛，未激活时水墨单色。
-                val activeColor = androidx.compose.ui.graphics.Color(0xFFC84B2C)
-                val idleColor = androidx.compose.ui.graphics.Color(0xFF7A7773)
-                HomeGlyphIcon(
-                    glyph = bottomTabGlyph(idx),
-                    color = if (current == idx) activeColor else idleColor,
-                    accent = if (current == idx) activeColor else idleColor,
-                    modifier = Modifier.size(32.dp),
-                    strokeDp = 2.35f,
-                )
-                androidx.compose.foundation.layout.Spacer(Modifier.height(1.dp))
-                Text(
-                    label,
-                    color = if (current == idx) activeColor else idleColor,
-                    fontSize = 11.5.sp,
-                    fontWeight = if (current == idx) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                androidx.compose.foundation.layout.Spacer(Modifier.height(4.dp))
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .width(20.dp)
-                        .height(2.dp)
-                        .background(if (current == idx) androidx.compose.ui.graphics.Color(0xFFC84B2C) else androidx.compose.ui.graphics.Color.Transparent),
-                )
+    Column(Modifier.fillMaxWidth().background(SvTokens.Colors.Surface)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(SvTokens.Colors.Hairline))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SvTokens.Colors.Surface)
+                .navigationBarsPadding(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+        ) {
+            listOf("发现", "书架", "我的").forEachIndexed { idx, label ->
+                val active = current == idx
+                val tint = if (active) SvTokens.Colors.Accent else SvTokens.Colors.Faint
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(58.dp)
+                        .accessibleClick(label = label, role = Role.Tab, selected = active) { onPick(idx) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    HomeGlyphIcon(
+                        glyph = bottomTabGlyph(idx),
+                        color = if (active) SvTokens.Colors.Ink else SvTokens.Colors.Faint,
+                        accent = tint,
+                        modifier = Modifier.size(24.dp),
+                        strokeDp = 1.9f,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        label,
+                        color = if (active) SvTokens.Colors.Ink else SvTokens.Colors.Faint,
+                        fontSize = SvTokens.Type.LabelSize,
+                        lineHeight = SvTokens.Type.LabelLine,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
             }
         }
-    }
     }
 }

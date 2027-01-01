@@ -230,63 +230,170 @@ internal fun QuickSettingsPanel(
     onPageModes: () -> Unit,
     onMoreSettings: () -> Unit,
 ) {
+    var showFonts by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             QuickPill("A−", tone, enabled = style.fontSize > 14) { onStyle(style.copy(fontSize = (style.fontSize - 1).coerceAtLeast(14))) }
-            Text("${style.fontSize}", color = tone.fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(34.dp))
+            Text(
+                "${style.fontSize}",
+                color = tone.fg,
+                fontSize = 18.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.width(34.dp),
+            )
             QuickPill("A+", tone, enabled = style.fontSize < 26) { onStyle(style.copy(fontSize = (style.fontSize + 1).coerceAtMost(26))) }
             Box(
-                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
-                    .accessibleClick(label = "切换字体，当前${fontFamilyName(style.fontFamily)}") {
-                        onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 4))
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(tone.selected)
+                    .accessibleClick(label = "字体，当前${fontFamilyName(style.fontFamily)}", role = Role.Button) {
+                        showFonts = !showFonts
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text(fontFamilyName(style.fontFamily), color = tone.fg, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            quickLinePresets.forEachIndexed { index, preset ->
-                val selected = abs(style.lineHeight - preset) < 0.06f
-                val fallback = if (index == 0) 1 else if (index == 3) 3 else if (style.lineHeight < 1.8f) 0 else 3
-                LineSpacingGlyph(if (selected) index else fallback, selected = selected, tone = tone) { onStyle(style.copy(lineHeight = preset)) }
+            ) {
+                Text(
+                    "字体 · ${fontFamilyName(style.fontFamily)} " + if (showFonts) "⌃" else "⌄",
+                    color = tone.fg,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
-            Spacer(Modifier.weight(1f))
-            QuickPill("更多间距", tone) { onMoreSpacing() }
         }
-        Spacer(Modifier.height(8.dp))
+        if (showFonts) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (0..3).forEach { index ->
+                    val active = style.fontFamily == index
+                    Box(
+                        Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (active) tone.selected else tone.bg)
+                            .border(1.dp, if (active) tone.accent else tone.line, RoundedCornerShape(12.dp))
+                            .accessibleClick(
+                                label = "选择字体 ${fontFamilyName(index)}",
+                                role = Role.RadioButton,
+                                selected = active,
+                            ) {
+                                onStyle(style.copy(fontFamily = index))
+                                showFonts = false
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            fontFamilyName(index),
+                            color = if (active) tone.fg else tone.secondary,
+                            fontFamily = if (index == 1) WenKaiFamily else readerFontFamily(index),
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            readingTones.forEachIndexed { index, item ->
-                val selected = style.tone == index && style.customBg == 0L && style.customFg == 0L
-                Box(
-                    Modifier.padding(end = 6.dp).size(width = 38.dp, height = 32.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(if (selected) 2.dp else 1.dp, if (selected) tone.fg else item.line, RoundedCornerShape(12.dp))
-                        .padding(if (selected) 2.dp else 1.dp)
-                        .clip(RoundedCornerShape(10.dp)).background(item.bg)
-                        .accessibleClick(
-                            label = "阅读背景 ${item.name}",
-                            role = Role.RadioButton,
-                            selected = selected,
-                        ) { onStyle(style.copy(tone = index, customBg = 0L, customFg = 0L)) },
-                ) {
-                    if (item.texture != 0) {
-                        Image(
-                            painter = painterResource(R.drawable.reader_paper_grain),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize(),
+            Text("行距", color = tone.secondary, fontSize = 12.sp, modifier = Modifier.width(34.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                quickLinePresets.forEach { preset ->
+                    val selected = abs(style.lineHeight - preset) < 0.06f
+                    Box(
+                        Modifier.height(44.dp).width(44.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) tone.selected else Color.Transparent)
+                            .border(1.dp, if (selected) tone.accent else tone.line, RoundedCornerShape(12.dp))
+                            .accessibleClick(
+                                label = "行距 ${preset}",
+                                role = Role.RadioButton,
+                                selected = selected,
+                            ) { onStyle(style.copy(lineHeight = preset)) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${preset}×",
+                            color = if (selected) tone.fg else tone.secondary,
+                            fontSize = 11.5.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         )
                     }
                 }
             }
             Spacer(Modifier.weight(1f))
-            QuickPill("更多背景", tone) { onMoreBackgrounds() }
+            QuickPill("更多间距", tone) { onMoreSpacing() }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("仿真翻页 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPageModes).padding(horizontal = 4.dp, vertical = 6.dp))
+            readingTones.forEachIndexed { index, item ->
+                val selected = style.tone == index && style.customBg == 0L && style.customFg == 0L
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .accessibleClick(
+                            label = "阅读背景 ${item.name}",
+                            role = Role.RadioButton,
+                            selected = selected,
+                        ) { onStyle(style.copy(tone = index, customBg = 0L, customFg = 0L)) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(item.bg)
+                            .border(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) item.fg else item.line,
+                                RoundedCornerShape(10.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (item.texture != 0) {
+                            Image(
+                                painter = painterResource(R.drawable.reader_paper_grain),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        if (selected) {
+                            Text("✓", color = item.fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        item.name,
+                        color = if (selected) tone.fg else tone.secondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "翻页方式 · ${pageModes[style.pageMode.coerceIn(0, pageModes.lastIndex)]}",
+                color = tone.fg,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .accessibleClick(label = "翻页方式", onClick = onPageModes)
+                    .padding(horizontal = 8.dp, vertical = 15.dp),
+            )
             Spacer(Modifier.weight(1f))
-            Text("更多设置 ▸", color = tone.fg, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMoreSettings).padding(horizontal = 4.dp, vertical = 6.dp))
+            Text(
+                "更多设置 ›",
+                color = tone.fg,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .accessibleClick(label = "更多设置", onClick = onMoreSettings)
+                    .padding(horizontal = 8.dp, vertical = 15.dp),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            QuickPill("更多背景", tone) { onMoreBackgrounds() }
         }
     }
 }
@@ -294,7 +401,7 @@ internal fun QuickSettingsPanel(
 @Composable
 internal fun QuickPill(label: String, tone: ReadingTone, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
+        Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(tone.selected)
             .accessibleClick(label = label, enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,

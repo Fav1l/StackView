@@ -1,30 +1,53 @@
 package app.stackview.reader.feature.library
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,28 +57,42 @@ import app.stackview.reader.core.model.ShelfBook
 import app.stackview.reader.core.model.ShelfKind
 import app.stackview.reader.feature.reader.comic.ComicImageLoaderHolder
 import app.stackview.reader.ui.StackViewMark
+import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.kit.SvBadge
+import app.stackview.reader.ui.kit.SvHairline
+import app.stackview.reader.ui.kit.SvMasthead
+import app.stackview.reader.ui.kit.SvNoticeBar
+import app.stackview.reader.ui.kit.SvPrimaryButton
+import app.stackview.reader.ui.kit.SvStatePane
+import app.stackview.reader.ui.kit.SvTabs
+import app.stackview.reader.ui.kit.SvTextAction
+import app.stackview.reader.ui.theme.SvTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val ShelfBg = Color(0xFFF7F7F7)
-private val ShelfCard = Color(0xFFFCFCFC)
-private val InkStrong = Color(0xFF1D1F1D)
-private val InkSub = Color(0xFF666A62)
-private val Hairline = Color(0xFFE5E4E0)
-private val Vermilion = Color(0xFFD95C36)
-private val DeepVermilion = Color(0xFFB54725)
-
 private val CoverPalette = listOf(
-    Color(0xFFC95B3A), Color(0xFF2E5B54), Color(0xFF3A4A63), Color(0xFF7A5A43), Color(0xFF584B63), Color(0xFF405547),
+    SvTokens.Colors.Cover1,
+    SvTokens.Colors.Cover2,
+    SvTokens.Colors.Cover3,
+    SvTokens.Colors.Cover4,
+    SvTokens.Colors.Cover5,
+    SvTokens.Colors.Cover6,
 )
 
+/**
+ * V2 shelf: one editorial scroll with masthead, continue strip, filters and
+ * an adaptive cover grid. Import is one real "入栈" sheet; removal is explicit
+ * (整理 mode + undo), never a permanently hovered × on every cover.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onOpenBook: (String, ShelfKind) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-
+    var showImport by rememberSaveable { mutableStateOf(false) }
+    var managing by rememberSaveable { mutableStateOf(false) }
     val txtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.importTxt(uri)
     }
@@ -65,6 +102,27 @@ fun LibraryScreen(
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) viewModel.importComicTree(uri)
     }
+    if (showImport) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showImport = false },
+            sheetState = sheetState,
+            containerColor = SvTokens.Colors.Surface,
+            shape = RoundedCornerShape(topStart = SvTokens.Radius.Lg, topEnd = SvTokens.Radius.Lg),
+        ) {
+            ImportSheet(
+                onDismiss = { showImport = false },
+                onImport = { mode ->
+                    showImport = false
+                    when (mode) {
+                        ImportMode.TXT -> txtLauncher.launch(arrayOf("*/*"))
+                        ImportMode.CBZ -> cbzLauncher.launch(arrayOf("*/*"))
+                        ImportMode.FOLDER -> folderLauncher.launch(null)
+                    }
+                },
+            )
+        }
+    }
 
     val textCount = state.books.count { it.kind == ShelfKind.TEXT }
     val imageCount = state.books.count { it.kind == ShelfKind.IMAGE }
@@ -72,227 +130,356 @@ fun LibraryScreen(
     val activeBooks = state.books.filter { it.id != pendingId }
     val filtered = activeBooks.filter { b -> state.filter.kind?.let { it == b.kind } ?: true }
     val continueBook = activeBooks.firstOrNull()
+    val busy = state.loading && state.books.isEmpty()
 
-    Column(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         modifier = Modifier
             .fillMaxSize()
-            .background(ShelfBg)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .background(SvTokens.Colors.Canvas)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Brand header: user-selected A「破格 OFF-GRID」+ 50/50 subtitle.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StackViewMark(modifier = Modifier.size(44.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("栈View", color = InkStrong, fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-                Text("STACKVIEW · 漫画与小说", color = Color(0xFF7B786F), fontSize = 10.5.sp, letterSpacing = 1.5.sp)
+        item(span = { GridItemSpan(maxLineSpan) }, key = "masthead", contentType = "masthead") {
+            SvMasthead(
+                eyebrow = "STACKVIEW · 私人书桌",
+                trailing = { SvBadge("小说 $textCount · 漫画 $imageCount", accent = true) },
+            )
+        }
+        if (state.importingLabel != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "importing", contentType = "banner") {
+                ImportBanner(label = state.importingLabel ?: "正在入栈…")
             }
-            Spacer(Modifier.weight(1f))
-            Text(
-                "小说 " + textCount + " · 漫画 " + imageCount,
-                color = DeepVermilion, fontSize = 11.sp,
-                modifier = Modifier.background(Color(0xFFF3ECE6), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
+        }
+        if (state.pendingRemoval != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "removed", contentType = "notice") {
+                SvNoticeBar(
+                    message = "已从书架移除《${state.pendingRemoval?.title ?: ""}》",
+                    actionLabel = "撤销",
+                    onAction = { viewModel.undoRemove() },
+                )
+            }
+        } else if (state.notice != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "notice", contentType = "notice") {
+                SvNoticeBar(
+                    message = state.notice ?: "",
+                    error = state.noticeIsError,
+                    actionLabel = "知道了",
+                    onAction = { viewModel.clearNotice() },
+                )
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "filters", contentType = "tabs") {
+            SvTabs(
+                options = ShelfFilter.entries.map { it.name },
+                labels = listOf(
+                    "全部 ${activeBooks.size}",
+                    "小说 $textCount",
+                    "漫画 $imageCount",
+                ),
+                selected = ShelfFilter.entries.indexOf(state.filter),
+                onSelect = { index ->
+                    managing = false
+                    viewModel.setFilter(ShelfFilter.entries[index])
+                },
+                modifier = Modifier.padding(horizontal = SvTokens.Size.Gutter),
             )
         }
 
-        // Background import banner (never blocks list interaction).
-        if (state.importingLabel != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
-                    .background(Color(0xFFFFF4EE), RoundedCornerShape(12.dp)).padding(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Vermilion)
-                    Spacer(Modifier.width(10.dp))
-                    Text(state.importingLabel ?: "正在导入…", color = InkStrong, fontSize = 12.5.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text("后台解析中", color = InkSub, fontSize = 11.sp)
-                }
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp), color = Vermilion, trackColor = Color(0xFFF0D8CE))
+        if (busy) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "loading", contentType = "state") {
+                SvStatePane(
+                    title = "正在打开书桌",
+                    message = "书架马上就好。",
+                    mark = false,
+                    busy = true,
+                )
             }
-        }
-
-        // Notice banner with dismiss / undo.
-        if (state.pendingRemoval != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
-                    .background(Color(0xFFEFEFEB), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("已从书架移除《" + (state.pendingRemoval?.title ?: "") + "》", color = InkStrong, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text("撤销", color = DeepVermilion, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { viewModel.undoRemove() }.padding(6.dp))
-            }
-        } else if (state.notice != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
-                    .background(if (state.noticeIsError) Color(0xFFFBEDEA) else Color(0xFFEFF3EE), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(state.notice ?: "", color = if (state.noticeIsError) Color(0xFF9E341E) else Color(0xFF345341), fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text("知道了", color = InkSub, fontSize = 12.sp, modifier = Modifier.clickable { viewModel.clearNotice() }.padding(4.dp))
-            }
-        }
-
-        // Original 「页签滑轨」 type filter (50/50 equal tracks, vermilion index block).
-        IndexRailFilter(
-            selected = state.filter,
-            counts = Triple(state.books.size, textCount, imageCount),
-            onSelect = { viewModel.setFilter(it) },
-        )
-
-        if (state.loading && state.books.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Vermilion, modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
-            }
-            return@Column
+            return@LazyVerticalGrid
         }
 
         if (activeBooks.isEmpty()) {
-            EmptyShelfState(
-                onImportTxt = { txtLauncher.launch(arrayOf("*/*")) },
-                onImportComic = { cbzLauncher.launch(arrayOf("*/*")) },
-                onImportFolder = { folderLauncher.launch(null) },
-            )
-            return@Column
+            item(span = { GridItemSpan(maxLineSpan) }, key = "empty", contentType = "state") {
+                EmptyShelfState(onOpenImport = { showImport = true })
+            }
+            return@LazyVerticalGrid
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (continueBook != null && state.filter.kind == null) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-                    ContinueHero(book = continueBook, onClick = { onOpenBook(continueBook.id, continueBook.kind) })
-                }
+        if (continueBook != null && state.filter == ShelfFilter.ALL) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "continue", contentType = "continue") {
+                ContinueHero(book = continueBook, onClick = { onOpenBook(continueBook.id, continueBook.kind) })
             }
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (state.filter == ShelfFilter.ALL) "在栈里" else if (state.filter == ShelfFilter.NOVEL) "小说栈" else "漫画栈",
-                        color = InkStrong, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(filtered.size.toString(), color = InkSub, fontSize = 12.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "+ TXT",
-                        color = InkStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFEDECE8)).clickable { txtLauncher.launch(arrayOf("*/*")) }.padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "+ CBZ",
-                        color = InkStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFEDECE8)).clickable { cbzLauncher.launch(arrayOf("*/*")) }.padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "+ 文件夹",
-                        color = InkStrong, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFEDECE8)).clickable { folderLauncher.launch(null) }.padding(horizontal = 11.dp, vertical = 6.dp),
-                    )
-                }
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }, key = "shelf-head", contentType = "section") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SvTokens.Size.Gutter)
+                    .padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    when (state.filter) {
+                        ShelfFilter.ALL -> "在栈里"
+                        ShelfFilter.NOVEL -> "小说栈"
+                        ShelfFilter.COMIC -> "漫画栈"
+                    },
+                    color = SvTokens.Colors.Ink,
+                    fontSize = SvTokens.Type.SectionTitleSize,
+                    lineHeight = SvTokens.Type.SectionTitleLine,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(SvTokens.Space.Sm))
+                Text(
+                    filtered.size.toString(),
+                    color = SvTokens.Colors.Faint,
+                    fontSize = SvTokens.Type.MetaSize,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Spacer(Modifier.weight(1f))
+                SvTextAction(
+                    label = if (managing) "完成" else "整理",
+                    onClick = { managing = !managing },
+                    color = SvTokens.Colors.Muted,
+                )
+                SvPrimaryButton(label = "＋ 入栈", onClick = { showImport = true })
             }
-            if (filtered.isEmpty()) {
-                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 44.dp), contentAlignment = Alignment.Center) {
-                        Text("这一类栈里还没有书，点上方按钮导入。", color = InkSub, fontSize = 13.sp)
-                    }
-                }
-            }
-            items(items = filtered, key = { it.id }) { book ->
-                ShelfBookCard(
-                    book = book,
-                    onClick = { onOpenBook(book.id, book.kind) },
-                    onRemove = { viewModel.requestRemove(book) },
+        }
+
+        if (filtered.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "filter-empty", contentType = "state") {
+                SvStatePane(
+                    title = "这一格还空着",
+                    message = if (state.filter == ShelfFilter.COMIC) "导入 CBZ 或图片文件夹，漫画就会出现在这里。" else "导入 TXT，小说就会出现在这里。",
+                    mark = false,
+                    actionLabel = "入栈",
+                    onAction = { showImport = true },
                 )
             }
+            return@LazyVerticalGrid
+        }
+
+        itemsIndexed(
+            items = filtered,
+            key = { _, book -> book.id },
+            span = { _, _ -> GridItemSpan(1) },
+            contentType = { _, book -> book.kind.name },
+        ) { index, book ->
+            ShelfBookCard(
+                book = book,
+                managing = managing,
+                modifier = Modifier.padding(
+                    start = if (index % 2 == 0) SvTokens.Size.Gutter else 0.dp,
+                    end = if (index % 2 == 1) SvTokens.Size.Gutter else 0.dp,
+                ),
+                onClick = { if (!managing) onOpenBook(book.id, book.kind) },
+                onRemove = { viewModel.requestRemove(book) },
+            )
         }
     }
 }
 
+private enum class ImportMode { TXT, CBZ, FOLDER }
+
 @Composable
-private fun IndexRailFilter(
-    selected: ShelfFilter,
-    counts: Triple<Int, Int, Int>,
-    onSelect: (ShelfFilter) -> Unit,
+private fun ImportSheet(
+    onDismiss: () -> Unit,
+    onImport: (ImportMode) -> Unit,
 ) {
-    val tabs = ShelfFilter.values()
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 8.dp)) {
-        Column {
-            Row(modifier = Modifier.fillMaxWidth().height(38.dp)) {
-                tabs.forEach { tab ->
-                    val active = tab == selected
-                    val num = when (tab) { ShelfFilter.ALL -> counts.first; ShelfFilter.NOVEL -> counts.second; ShelfFilter.COMIC -> counts.third }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight().clickable { onSelect(tab) }, contentAlignment = Alignment.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tab.label, color = if (active) InkStrong else InkSub, fontSize = 14.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                            Spacer(Modifier.width(5.dp))
-                            Text(num.toString(), color = if (active) Vermilion else Color(0xFFA8A69E), fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            val targetFraction = tabs.indexOf(selected).toFloat()
-            val anim by androidx.compose.animation.core.animateFloatAsState(targetValue = targetFraction, animationSpec = androidx.compose.animation.core.tween(200), label = "rail")
-            Canvas(modifier = Modifier.fillMaxWidth().height(6.dp)) {
-                drawLine(color = Hairline, start = Offset(0f, size.height - 1.dp.toPx()), end = Offset(size.width, size.height - 1.dp.toPx()), strokeWidth = 1.dp.toPx())
-                val third = size.width / 3f
-                val cx = third * (anim + 0.5f)
-                // Vermilion index tab + tiny off-grid square echoing brand A.
-                drawRoundRect(
-                    color = Vermilion,
-                    topLeft = Offset(cx - 18.dp.toPx(), size.height - 3.dp.toPx()),
-                    size = Size(36.dp.toPx(), 3.dp.toPx()),
-                    cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
-                )
-                drawRect(
-                    color = Vermilion,
-                    topLeft = Offset(cx + 14.dp.toPx(), size.height - 8.dp.toPx()),
-                    size = Size(5.dp.toPx(), 5.dp.toPx()),
-                )
-            }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SvTokens.Size.Gutter)
+            .padding(bottom = 28.dp)
+            .navigationBarsPadding(),
+    ) {
+        Text(
+            "把书放进栈里",
+            color = SvTokens.Colors.Ink,
+            fontSize = SvTokens.Type.PageTitleSize,
+            lineHeight = SvTokens.Type.PageTitleLine,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "原文件只读；解析与拆包都在本机完成，不会移动或改写你的书。",
+            color = SvTokens.Colors.Muted,
+            fontSize = SvTokens.Type.MetaSize,
+            lineHeight = SvTokens.Type.MetaLine,
+        )
+        Spacer(Modifier.height(16.dp))
+        ImportOption("TXT", "小说 TXT", "自动识别编码并按章节切分", onClick = { onImport(ImportMode.TXT) })
+        ImportOption("CBZ", "漫画 CBZ / ZIP", "保留自然页序，流式解包到导入区", onClick = { onImport(ImportMode.CBZ) })
+        ImportOption("DIR", "漫画图片文件夹", "读取原文件夹里的图片，不复制原件", onClick = { onImport(ImportMode.FOLDER) })
+        Spacer(Modifier.height(8.dp))
+        SvHairline()
+        Spacer(Modifier.height(8.dp))
+        SvTextAction(label = "取消", onClick = onDismiss, color = SvTokens.Colors.Muted)
+    }
+}
+
+@Composable
+private fun ImportOption(code: String, title: String, description: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(SvTokens.Radius.Md))
+            .accessibleClick(label = "$title，$description", onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(SvTokens.Radius.Sm)).background(SvTokens.Colors.Panel),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                code,
+                color = SvTokens.Colors.AccentText,
+                fontSize = SvTokens.Type.LabelSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.width(SvTokens.Space.Md))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = SvTokens.Colors.Ink,
+                fontSize = SvTokens.Type.ItemTitleSize,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                description,
+                color = SvTokens.Colors.Muted,
+                fontSize = SvTokens.Type.MetaSize,
+                lineHeight = SvTokens.Type.MetaLine,
+            )
+        }
+        Text("›", color = SvTokens.Colors.Muted, fontSize = 20.sp)
+    }
+}
+
+@Composable
+private fun ImportBanner(label: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SvTokens.Size.Gutter, vertical = 4.dp)
+            .clip(RoundedCornerShape(SvTokens.Radius.Md))
+            .background(SvTokens.Colors.AccentSoft)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                label,
+                color = SvTokens.Colors.Ink,
+                fontSize = SvTokens.Type.MetaSize,
+                lineHeight = SvTokens.Type.MetaLine,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "后台解析中",
+                color = SvTokens.Colors.Muted,
+                fontSize = SvTokens.Type.LabelSize,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(SvTokens.Colors.PanelStrong),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(0.38f)
+                    .height(2.dp)
+                    .background(SvTokens.Colors.Accent),
+            )
         }
     }
 }
 
 @Composable
 private fun ContinueHero(book: ShelfBook, onClick: () -> Unit) {
+    val kind = if (book.kind == ShelfKind.IMAGE) "漫画" else "小说"
+    val caption = progressCaption(book)
     Column(
         modifier = Modifier
+            .padding(horizontal = SvTokens.Size.Gutter)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(ShelfCard)
-            .border(1.dp, Hairline, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(18.dp),
+            .clip(RoundedCornerShape(SvTokens.Radius.Lg))
+            .background(SvTokens.Colors.Surface)
+            .accessibleClick(label = "继续读《${book.title}》，$kind，$caption", onClick = onClick)
+            .padding(16.dp),
     ) {
-        Text("继续读 · " + if (book.kind == ShelfKind.IMAGE) "漫画" else "小说", color = Vermilion, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "继续读 · $kind",
+                color = SvTokens.Colors.AccentText,
+                fontSize = SvTokens.Type.LabelSize,
+                lineHeight = SvTokens.Type.LabelLine,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text("→", color = SvTokens.Colors.Action, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BookCoverThumb(book, modifier = Modifier.width(84.dp).aspectRatio(0.75f))
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(book.title, color = InkStrong, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BookCoverThumb(book, Modifier.width(84.dp).aspectRatio(SvTokens.Size.CoverRatio))
+            Spacer(Modifier.width(SvTokens.Space.Lg))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    book.title,
+                    color = SvTokens.Colors.Ink,
+                    fontSize = SvTokens.Type.PageTitleSize,
+                    lineHeight = SvTokens.Type.PageTitleLine,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(5.dp))
                 val sub = when (book.kind) {
                     ShelfKind.TEXT -> (book.author ?: "本地小说") + " · " + book.chapterCount + " 章"
                     ShelfKind.IMAGE -> "漫画 · " + book.chapterCount + " 话 · " + (book.pageCountTotal ?: 0L) + " 页"
                 }
-                Text(sub, color = InkSub, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                Text(progressCaption(book), color = Vermilion, fontSize = 12.5.sp)
-                Spacer(Modifier.height(12.dp))
+                Text(
+                    sub,
+                    color = SvTokens.Colors.Muted,
+                    fontSize = SvTokens.Type.MetaSize,
+                    lineHeight = SvTokens.Type.MetaLine,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(10.dp))
+                val total = book.chapterCount.coerceAtLeast(1)
+                val done = (book.progress?.chapterIndex ?: 0).coerceIn(0, total)
                 Box(
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(DeepVermilion).padding(horizontal = 20.dp, vertical = 9.dp),
-                ) { Text("继续读  →", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                    Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(SvTokens.Colors.PanelStrong),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth((done.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            .height(2.dp)
+                            .background(SvTokens.Colors.Accent),
+                    )
+                }
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    caption,
+                    color = SvTokens.Colors.Action,
+                    fontSize = SvTokens.Type.MetaSize,
+                    lineHeight = SvTokens.Type.MetaLine,
+                )
             }
         }
     }
@@ -307,25 +494,77 @@ private fun progressCaption(book: ShelfBook): String {
 }
 
 @Composable
-private fun ShelfBookCard(book: ShelfBook, onClick: () -> Unit, onRemove: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.75f)) {
-            BookCoverThumb(book, modifier = Modifier.fillMaxSize())
-            // Small track tag + remove affordance at corners.
-            Box(
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(Color(0xCC1E1E1C), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            ) { Text(if (book.kind == ShelfKind.IMAGE) "漫画" else "小说", color = Color.White, fontSize = 10.sp) }
-            Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(28.dp)
-                    .clip(RoundedCornerShape(50)).background(Color(0x99FFFFFF)).clickable(onClick = onRemove),
-                contentAlignment = Alignment.Center,
-            ) { Text("×", color = InkStrong, fontSize = 15.sp) }
+private fun ShelfBookCard(
+    book: ShelfBook,
+    managing: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val caption = progressCaption(book)
+    val kind = if (book.kind == ShelfKind.IMAGE) "漫画" else "小说"
+    Box(modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(SvTokens.Radius.Sm))
+                .accessibleClick(
+                    label = "${book.title}，$kind，$caption" + if (managing) "，整理模式" else "",
+                    enabled = !managing,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 1.dp),
+        ) {
+            BookCoverThumb(book, Modifier.fillMaxWidth().aspectRatio(SvTokens.Size.CoverRatio))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                book.title,
+                color = SvTokens.Colors.Ink,
+                fontSize = SvTokens.Type.ItemTitleSize,
+                lineHeight = SvTokens.Type.ItemTitleLine,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    kind,
+                    color = SvTokens.Colors.AccentText,
+                    fontSize = SvTokens.Type.LabelSize,
+                    lineHeight = SvTokens.Type.LabelLine,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    caption,
+                    color = SvTokens.Colors.Muted,
+                    fontSize = SvTokens.Type.LabelSize,
+                    lineHeight = SvTokens.Type.LabelLine,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(book.title, color = InkStrong, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
-        Spacer(Modifier.height(3.dp))
-        Text(progressCaption(book), color = InkSub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (managing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(SvTokens.Colors.Surface.copy(alpha = 0.94f))
+                    .accessibleClick(label = "移除《${book.title}》", role = Role.Button) { onRemove() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "移除",
+                    color = SvTokens.Colors.Danger,
+                    fontSize = SvTokens.Type.LabelSize,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
@@ -341,46 +580,80 @@ private fun BookCoverThumb(book: ShelfBook, modifier: Modifier) {
         val image = bmp
         if (image != null) {
             Image(
-                bitmap = image, contentDescription = book.title,
-                modifier = modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, Hairline, RoundedCornerShape(12.dp)),
+                bitmap = image,
+                contentDescription = null,
+                modifier = modifier.clip(RoundedCornerShape(SvTokens.Radius.Sm)),
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
             )
             return
         }
     }
-    // Text cover or fallback: M1 color block + initial glyph + small slot circle (M1 cover language).
     val paletteIndex = kotlin.math.abs(book.title.hashCode()) % CoverPalette.size
     val bg = CoverPalette[paletteIndex]
     val glyph = book.title.trim('《', '》').firstOrNull()?.toString() ?: "栈"
-    Box(modifier = modifier.clip(RoundedCornerShape(12.dp)).background(bg)) {
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(14.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f)))
-        Text(glyph, color = Color(0xFFF7F3EA), fontSize = 44.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.Center))
-        Text("STACKVIEW", color = Color.White.copy(alpha = 0.72f), fontSize = 8.5.sp, letterSpacing = 1.4.sp, maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 12.dp))
+    Box(modifier.clip(RoundedCornerShape(SvTokens.Radius.Sm)).background(bg)) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 12.dp)
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(SvTokens.Colors.Canvas.copy(alpha = 0.22f)),
+        )
+        Text(
+            glyph,
+            color = SvTokens.Colors.OnAction,
+            fontSize = 42.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.Center),
+        )
+        Text(
+            "STACKVIEW",
+            color = SvTokens.Colors.OnAction.copy(alpha = 0.74f),
+            fontSize = 8.sp,
+            letterSpacing = 1.4.sp,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 10.dp),
+        )
     }
 }
 
 @Composable
-private fun EmptyShelfState(onImportTxt: () -> Unit, onImportComic: () -> Unit, onImportFolder: () -> Unit) {
+private fun EmptyShelfState(onOpenImport: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 36.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        StackViewMark(modifier = Modifier.size(72.dp))
-        Spacer(Modifier.height(20.dp))
-        Text("你的栈还空着", color = InkStrong, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        StackViewMark(Modifier.size(64.dp))
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "你的栈还空着",
+            color = SvTokens.Colors.Ink,
+            fontSize = SvTokens.Type.PageTitleSize,
+            lineHeight = SvTokens.Type.PageTitleLine,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(8.dp))
-        Text("小说与漫画各占一半的书桌。导入自己的 TXT、CBZ 漫画包或图片文件夹，全部离线可读。", color = InkSub, fontSize = 13.sp, lineHeight = 20.sp)
-        Spacer(Modifier.height(26.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(modifier = Modifier.clip(RoundedCornerShape(50)).background(DeepVermilion).clickable(onClick = onImportTxt).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("导入小说 TXT", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-            Box(modifier = Modifier.clip(RoundedCornerShape(50)).background(InkStrong).clickable(onClick = onImportComic).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("导入漫画 CBZ", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("或导入漫画图片文件夹", color = DeepVermilion, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable(onClick = onImportFolder).padding(8.dp))
+        Text(
+            "小说与漫画各占一半的书桌。\n导入自己的 TXT、CBZ 漫画包或图片文件夹，全部离线可读。",
+            color = SvTokens.Colors.Muted,
+            fontSize = SvTokens.Type.BodySize,
+            lineHeight = SvTokens.Type.BodyLine,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        SvPrimaryButton(label = "入栈", onClick = onOpenImport, modifier = Modifier.width(148.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "TXT · CBZ · 图片文件夹 · 原文件只读",
+            color = SvTokens.Colors.Faint,
+            fontSize = SvTokens.Type.LabelSize,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }

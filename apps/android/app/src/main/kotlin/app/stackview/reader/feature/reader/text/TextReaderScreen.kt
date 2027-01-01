@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -518,23 +519,45 @@ fun TextReaderScreen(
         // 选区浮条（掌阅式）：深色小工具条贴近选区，不是弹窗
         val pickedQuote = selQuote
         if (pickedQuote != null) {
+            val pageForSelection = pages.getOrNull(pageIndex)
+            val toolbarTop = with(density) {
+                var firstY = topPadPx.toFloat()
+                if (pageForSelection != null) {
+                    var yy = topPadPx.toFloat()
+                    var found = false
+                    for (line in pageForSelection.lines) {
+                        yy += line.gapBeforePx
+                        if (line.start + line.text.length > selStart && line.start < selEnd) {
+                            if (!found) {
+                                firstY = yy
+                                found = true
+                            }
+                        }
+                        yy += line.heightPx
+                    }
+                }
+                (firstY - 58.dp.toPx()).coerceIn(
+                    8.dp.toPx(),
+                    (constraints.maxHeight - 220.dp.toPx()).coerceAtLeast(8.dp.toPx()),
+                ).toInt()
+            }
             Column(
-                Modifier.align(Alignment.Center).offset(y = (-110).dp)
+                Modifier.align(Alignment.TopCenter).offset { IntOffset(0, toolbarTop) }
                     .clip(RoundedCornerShape(22.dp)).background(Color(0xFF2B2A29)).padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (!thoughtMode) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("划线", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable {
+                            modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable {
                                 viewModel.addHighlight(selStart, selEnd, pickedQuote, "underline")
                                 selQuote = null
                                 Toast.makeText(context, "已划线", Toast.LENGTH_SHORT).show()
-                            }.padding(horizontal = 14.dp, vertical = 9.dp))
+                            }.padding(horizontal = 14.dp, vertical = 11.dp))
                         Text("想法", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 9.dp))
+                            modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 11.dp))
                         Text("取消", color = Color(0xFFB9B4AC), fontSize = 13.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { selQuote = null }.padding(horizontal = 10.dp, vertical = 9.dp))
+                            modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { selQuote = null }.padding(horizontal = 10.dp, vertical = 12.dp))
                     }
                 } else {
                     Column(Modifier.padding(8.dp)) {
@@ -547,13 +570,13 @@ fun TextReaderScreen(
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("保存", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable {
+                                modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable {
                                     viewModel.addHighlight(selStart, selEnd, pickedQuote, "thought", thoughtText)
                                     selQuote = null; thoughtMode = false; thoughtText = ""
                                     Toast.makeText(context, "已记录想法", Toast.LENGTH_SHORT).show()
-                                }.padding(horizontal = 12.dp, vertical = 8.dp))
+                                }.padding(horizontal = 12.dp, vertical = 11.dp))
                             Text("取消", color = Color(0xFFB9B4AC), fontSize = 13.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = false }.padding(horizontal = 10.dp, vertical = 8.dp))
+                                modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = false }.padding(horizontal = 10.dp, vertical = 11.dp))
                         }
                     }
                 }

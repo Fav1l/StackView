@@ -38,13 +38,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.ui.theme.SvTokens
 
-private val ReaderBg = Color(0xFFF6F5F3)
-private val ReaderFg = Color(0xFF2B2A29)
-private val ReaderSub = Color(0xFF7A7773)
-private val ReaderAccent = Color(0xFFC84B2C)
-private val ReaderSheet = Color(0xFFFFFFFF)
-private val ReaderActive = Color(0xFFEBE6DF)
+private val ReaderBg = SvTokens.Colors.ReaderPaper
+private val ReaderFg = SvTokens.Colors.ReaderInk
+private val ReaderSub = SvTokens.Colors.ReaderMuted
+private val ReaderAccent = SvTokens.Colors.AccentText
+private val ReaderSheet = SvTokens.Colors.Surface
+private val ReaderActive = SvTokens.Colors.Panel
 
 /**
  * M2.4-e4 在线漫画阅读器（Legado 式按需取页）：detail 拉章节列表，
@@ -133,7 +134,7 @@ fun OnlineComicReaderScreen(
                         AsyncImage(
                             model = url,
                             contentDescription = "第 ${index + 1} 页",
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFFEAEAEA)),
+                            modifier = Modifier.fillMaxWidth().background(SvTokens.Colors.Panel),
                             contentScale = ContentScale.FillWidth,
                         )
                     }

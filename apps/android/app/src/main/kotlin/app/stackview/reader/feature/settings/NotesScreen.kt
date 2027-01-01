@@ -1,9 +1,8 @@
 package app.stackview.reader.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,96 +17,256 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.data.LibraryRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.kit.SvHairline
+import app.stackview.reader.ui.kit.SvStatePane
+import app.stackview.reader.ui.kit.SvSubpageHeader
+import app.stackview.reader.ui.theme.SvTokens
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-private val NPaper = Color(0xFFFFFFFF)
-private val NInk = Color(0xFF111411)
-private val NSub = Color(0xFF5C5853)
-private val NAccent = Color(0xFFC84B2C)
-private val NCard = Color(0xFFF4F4F4)
+data class NoteBook(val key: String, val title: String, val count: Int)
 
-/** 我的 · 笔记：划线与想法按书聚合（图4 样式：书名 + 更新时间 + 条数），点入看列表（最新在前）。 */
-@Composable
-fun NotesScreen(repo: LibraryRepository, onBack: () -> Unit) {
-    var books by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var selectedKey by remember { mutableStateOf<String?>(null) }
-    var selectedTitle by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
+data class NoteItem(
+    val kind: String,
+    val chapterIndex: Int,
+    val quote: String,
+    val thought: String,
+)
 
-    LaunchedEffect(Unit) {
-        val o = withContext(Dispatchers.IO) { runCatching { repo.platformVerb("highlight.books") }.getOrNull() }
-        val arr = o?.optJSONArray("books")
-        books = buildList { for (i in 0 until (arr?.length() ?: 0)) (arr!!.optJSONObject(i))?.let { add(it) } }
-        loaded = true
+data class NotesUiState(
+    val loading: Boolean = true,
+    val books: List<NoteBook> = emptyList(),
+    val selectedKey: String? = null,
+    val selectedTitle: String = "",
+    val items: List<NoteItem> = emptyList(),
+    val itemsLoading: Boolean = false,
+)
+
+class NotesViewModel(private val repo: LibraryRepository) : ViewModel() {
+    private val _state = MutableStateFlow(NotesUiState())
+    val state: StateFlow<NotesUiState> = _state.asStateFlow()
+
+    fun load() {
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            val o = runCatching { repo.platformVerb("highlight.books") }.getOrNull()
+            val arr = o?.optJSONArray("books")
+            val books = buildList {
+                for (i in 0 until (arr?.length() ?: 0)) {
+                    val b = arr!!.optJSONObject(i) ?: continue
+                    val key = b.optString("book_key")
+                    val title = b.optString("title").ifBlank { "未命名书籍" }
+                    if (key.isNotBlank()) add(NoteBook(key, title, b.optInt("count")))
+                }
+            }
+            _state.update { it.copy(loading = false, books = books) }
+        }
     }
 
-    Column(Modifier.fillMaxSize().background(NPaper).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("←", color = NInk, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { if (selectedKey != null) selectedKey = null else onBack() }.padding(10.dp))
-            Text(if (selectedKey == null) "笔记" else selectedTitle, color = NInk, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    fun open(book: NoteBook) {
+        _state.update { it.copy(selectedKey = book.key, selectedTitle = book.title, itemsLoading = true, items = emptyList()) }
+        viewModelScope.launch {
+            val o = runCatching {
+                repo.platformVerb("highlight.list", JSONObject().put("book_key", book.key))
+            }.getOrNull()
+            val arr = o?.optJSONArray("items")
+            val list = buildList {
+                for (i in 0 until (arr?.length() ?: 0)) {
+                    val h = arr!!.optJSONObject(i) ?: continue
+                    add(
+                        NoteItem(
+                            kind = h.optString("kind"),
+                            chapterIndex = h.optInt("chapter_index"),
+                            quote = h.optString("quote"),
+                            thought = h.optString("thought"),
+                        ),
+                    )
+                }
+            }
+            if (_state.value.selectedKey == book.key) {
+                _state.update { it.copy(itemsLoading = false, items = list) }
+            }
         }
-        if (selectedKey == null) {
-            if (loaded && books.isEmpty()) {
-                Text("还没有划线和想法\n长按正文选中句子即可划线或写想法", color = NSub, fontSize = 14.sp, modifier = Modifier.padding(24.dp))
-            }
-            LazyColumn(Modifier.fillMaxWidth()) {
-                items(books.size) { i ->
-                    val b = books[i]
-                    val title = b.optString("title")
-                    val cnt = b.optInt("count")
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(10.dp)).background(NCard)
-                            .clickable {
-                                selectedKey = b.optString("book_key"); selectedTitle = title
-                            }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, color = NInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Spacer(Modifier.height(3.dp))
-                            Text("划线/想法 " + cnt + " 条", color = NSub, fontSize = 12.sp)
-                        }
-                        Text(cnt.toString(), color = NAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(" ›", color = NSub, fontSize = 18.sp)
+    }
+
+    fun close() {
+        _state.update { it.copy(selectedKey = null, selectedTitle = "", items = emptyList(), itemsLoading = false) }
+    }
+
+    class Factory(private val repo: LibraryRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = NotesViewModel(repo) as T
+    }
+}
+
+@Composable
+fun NotesScreen(repo: LibraryRepository, onBack: () -> Unit) {
+    val vm: NotesViewModel = viewModel(factory = NotesViewModel.Factory(repo))
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(SvTokens.Colors.Canvas)
+            .statusBarsPadding(),
+    ) {
+        SvSubpageHeader(
+            title = state.selectedKey?.let { state.selectedTitle } ?: "笔记",
+            onBack = { if (state.selectedKey != null) vm.close() else onBack() },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 28.dp),
+        ) {
+            if (state.selectedKey == null) {
+                if (state.loading) {
+                    item(key = "loading", contentType = "state") {
+                        SvStatePane(title = "正在翻笔记", message = "划线与想法马上就好。", mark = false, busy = true)
+                    }
+                } else if (state.books.isEmpty()) {
+                    item(key = "empty", contentType = "state") {
+                        SvStatePane(
+                            title = "还没有划线和想法",
+                            message = "阅读时长按正文选中句子，就可以划线或写下想法。这里会按书收好。",
+                        )
+                    }
+                } else {
+                    item(key = "section", contentType = "header") {
+                        Text(
+                            "按书聚合 · ${state.books.size} 本",
+                            color = SvTokens.Colors.Muted,
+                            fontSize = SvTokens.Type.MetaSize,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = SvTokens.Size.Gutter, vertical = 8.dp),
+                        )
+                    }
+                    items(state.books, key = { it.key }, contentType = { "note-book" }) { book ->
+                        NoteBookRow(book, onClick = { vm.open(book) })
+                    }
+                }
+            } else {
+                if (state.itemsLoading) {
+                    item(key = "items-loading", contentType = "state") {
+                        SvStatePane(title = "正在整理这本书的划线", message = "", mark = false, busy = true)
+                    }
+                } else if (state.items.isEmpty()) {
+                    item(key = "items-empty", contentType = "state") {
+                        SvStatePane(
+                            title = "这本书还没有笔记",
+                            message = "回到阅读页，长按正文即可添加第一处划线或想法。",
+                            secondaryLabel = "返回笔记列表",
+                            onSecondary = { vm.close() },
+                        )
+                    }
+                } else {
+                    items(state.items, key = { "${it.kind}-${it.chapterIndex}-${it.quote.hashCode()}-${it.thought.hashCode()}" }, contentType = { "note-item" }) { item ->
+                        NoteCard(item)
                     }
                 }
             }
-        } else {
-            LaunchedEffect(selectedKey) {
-                val o = withContext(Dispatchers.IO) { runCatching { repo.platformVerb("highlight.list", JSONObject().put("book_key", selectedKey!!)) }.getOrNull() }
-                val arr = o?.optJSONArray("items")
-                items = buildList { for (i in 0 until (arr?.length() ?: 0)) (arr!!.optJSONObject(i))?.let { add(it) } }
+        }
+    }
+}
+
+@Composable
+private fun NoteBookRow(book: NoteBook, onClick: () -> Unit) {
+    Column(Modifier.padding(horizontal = SvTokens.Size.Gutter)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(SvTokens.Radius.Sm))
+                .accessibleClick(label = "打开《${book.title}》的笔记，共 ${book.count} 条", onClick = onClick)
+                .padding(vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    book.title,
+                    color = SvTokens.Colors.Ink,
+                    fontSize = SvTokens.Type.ItemTitleSize,
+                    lineHeight = SvTokens.Type.ItemTitleLine,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "划线 / 想法 ${book.count} 条",
+                    color = SvTokens.Colors.Muted,
+                    fontSize = SvTokens.Type.MetaSize,
+                    lineHeight = SvTokens.Type.MetaLine,
+                )
             }
-            LazyColumn(Modifier.fillMaxWidth()) {
-                items(items.size) { i ->
-                    val h = items[i]
-                    val isThought = h.optString("kind") == "thought"
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(10.dp)).background(NCard).padding(14.dp)) {
-                        Text((if (isThought) "想法 · " else "划线 · ") + "第 " + (h.optInt("chapter_index") + 1) + " 章", color = NAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(4.dp))
-                        Text(h.optString("quote"), color = NInk, fontSize = 15.sp)
-                        if (isThought && h.optString("thought").isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(h.optString("thought"), color = NSub, fontSize = 14.sp)
-                        }
-                    }
-                }
-            }
+            Text(
+                book.count.toString().padStart(2, '0'),
+                color = SvTokens.Colors.AccentText,
+                fontSize = SvTokens.Type.SectionTitleSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+            Text("›", color = SvTokens.Colors.Muted, fontSize = 20.sp)
+        }
+        SvHairline()
+    }
+}
+
+@Composable
+private fun NoteCard(item: NoteItem) {
+    val isThought = item.kind == "thought"
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SvTokens.Size.Gutter, vertical = 6.dp)
+            .clip(RoundedCornerShape(SvTokens.Radius.Md))
+            .background(SvTokens.Colors.Surface)
+            .padding(16.dp),
+    ) {
+        Text(
+            (if (isThought) "想法" else "划线") + " · 第 ${item.chapterIndex + 1} 章",
+            color = SvTokens.Colors.AccentText,
+            fontSize = SvTokens.Type.LabelSize,
+            lineHeight = SvTokens.Type.LabelLine,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            item.quote.ifBlank { "（无摘录）" },
+            color = SvTokens.Colors.Ink,
+            fontSize = SvTokens.Type.BodyStrongSize,
+            lineHeight = SvTokens.Type.BodyStrongLine,
+        )
+        if (isThought && item.thought.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            SvHairline()
+            Spacer(Modifier.height(8.dp))
+            Text(
+                item.thought,
+                color = SvTokens.Colors.Muted,
+                fontSize = SvTokens.Type.BodySize,
+                lineHeight = SvTokens.Type.BodyLine,
+            )
         }
     }
 }

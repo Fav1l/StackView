@@ -1,12 +1,13 @@
 package app.stackview.reader.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,49 +15,38 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.ui.StackViewMark
+import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.kit.SvBadge
+import app.stackview.reader.ui.kit.SvHairline
+import app.stackview.reader.ui.kit.SvMasthead
+import app.stackview.reader.ui.kit.SvNoticeBar
+import app.stackview.reader.ui.kit.SvSectionHead
+import app.stackview.reader.ui.kit.SvStatePane
+import app.stackview.reader.ui.kit.SvTextAction
+import app.stackview.reader.ui.theme.SvTokens
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
-import org.json.JSONObject
 
-private val PaperBg = Color(0xFFFFFFFF)
-private val Ink = Color(0xFF111411)
-private val Sub = Color(0xFF5C5853)
-private val Accent = Color(0xFFC84B2C)
-private val Line = Color(0xFFDAD5CE)
-private val CardBg = Color(0xFFF4F4F4)
-data class HistoryEntry(
-    val onlineId: String,
-    val kind: String,
-    val platform: String,
-    val title: String,
-    val coverUrl: String,
-    val chapterIndex: Int,
-    val visitedAtMs: Long,
-)
-/**
- * M2.4 我的页：QQ 头像（q.qlogo.cn 直链）、源一级按钮、历史记录（合并+筛选）、内核状态、清缓存。
- */
 @Composable
 fun MyScreen(
     repo: LibraryRepository,
@@ -66,250 +56,373 @@ fun MyScreen(
     onOpenNotes: () -> Unit = {},
     onOpenOnline: (platform: String, itemId: String, title: String, cover: String) -> Unit = { _, _, _, _ -> },
 ) {
-    var health by remember { mutableStateOf<JSONObject?>(null) }
-    var cacheMsg by remember { mutableStateOf<String?>(null) }
-    var clearing by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf<List<HistoryEntry>>(emptyList()) }
-    var historyFilter by remember { mutableStateOf("all") }
-    var qqBound by remember { mutableStateOf(false) }
-    var qqUin by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
+    val vm: MyViewModel = viewModel(factory = MyViewModel.Factory(repo))
+    val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refresh() }
 
-    LaunchedEffect(Unit) {
-        health = repo.coreHealth()
-        val o = runCatching { repo.platformVerb("settings.get", org.json.JSONObject().put("key", "qq_uin")) }.getOrNull()
-        val uin = o?.optJSONObject("value")?.optString("value") ?: ""
-        if (uin.isNotEmpty()) { qqBound = true; qqUin = uin }
-    }
-
-    LaunchedEffect(historyFilter) {
-        val filter = historyFilter
-        val o = runCatching {
-            repo.platformVerb("history.list", org.json.JSONObject().put("kind", filter).put("limit", 50))
-        }.getOrNull()
-        val arr = o?.optJSONArray("items")
-        val list = buildList {
-            for (i in 0 until (arr?.length() ?: 0)) {
-                val it2 = arr!!.optJSONObject(i) ?: continue
-                add(HistoryEntry(
-                    onlineId = it2.optString("online_id"),
-                    kind = it2.optString("kind"),
-                    platform = it2.optString("platform"),
-                    title = it2.optString("title"),
-                    coverUrl = it2.optString("cover_url"),
-                    chapterIndex = it2.optInt("chapter_index", 0),
-                    visitedAtMs = it2.optLong("visited_at_ms", 0),
-                ))
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(SvTokens.Colors.Canvas)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+    ) {
+        item(key = "masthead", contentType = "masthead") {
+            SvMasthead(eyebrow = "阅读档案 · LOCAL READER")
+        }
+        state.notice?.let { notice ->
+            item(key = "notice", contentType = "notice") {
+                SvNoticeBar(
+                    message = notice,
+                    error = true,
+                    actionLabel = "知道了",
+                    onAction = { vm.clearNotice() },
+                )
             }
         }
-        if (historyFilter == filter) history = list
-    }
-
-    Column(Modifier.fillMaxSize().background(PaperBg).statusBarsPadding().verticalScroll(rememberScrollState())) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFEAEAEA))) {
-                    if (qqBound) {
-                        AsyncImage(
-                            model = "https://q.qlogo.cn/headimg_dl?dst_uin=" + qqUin + "&spec=640",
-                            contentDescription = "头像",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize().background(Color(0xFFC84B2C)), contentAlignment = Alignment.Center) {
-                            Text("栈", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(if (qqBound) "已绑定 QQ" else "栈View 读者", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(3.dp))
+        item(key = "identity", contentType = "identity") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SvTokens.Size.Gutter, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(56.dp).clip(RoundedCornerShape(SvTokens.Radius.Md)).background(SvTokens.Colors.Panel),
+                    contentAlignment = Alignment.Center,
+                ) { StackViewMark(Modifier.size(34.dp)) }
+                Spacer(Modifier.width(SvTokens.Space.Md))
+                Column(Modifier.weight(1f)) {
                     Text(
-                        if (qqBound) "QQ 头像已加载" else "本地阅读 · 数据只在本机",
-                        color = if (qqBound) Accent else Sub,
-                        fontSize = 12.sp,
+                        "本地读者",
+                        color = SvTokens.Colors.Ink,
+                        fontSize = SvTokens.Type.PageTitleSize,
+                        lineHeight = SvTokens.Type.PageTitleLine,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        state.schemaLine.ifBlank { "正在读取本地库…" },
+                        color = SvTokens.Colors.Muted,
+                        fontSize = SvTokens.Type.MetaSize,
+                        lineHeight = SvTokens.Type.MetaLine,
                     )
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).clickable { onOpenSources() }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("源管理", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(3.dp))
-                Text("漫画图源 / 小说书源，双轨分离", color = Sub, fontSize = 12.sp)
-            }
-            Text("›", color = Sub, fontSize = 18.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        // 笔记：划线与想法（按书聚合）
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).clickable { onOpenNotes() }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("笔记", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(3.dp))
-                Text("划线与想法 · 按书聚合", color = Sub, fontSize = 12.sp)
-            }
-            Text("›", color = Sub, fontSize = 18.sp)
-        }
-        Spacer(Modifier.height(10.dp))
-        // 历史记录（合并 + 筛选）
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("历史记录", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(3.dp))
-                Text("漫画与小说合并显示", color = Sub, fontSize = 12.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("全部" to "all", "漫画" to "image", "小说" to "text").forEach { (label, key) ->
-                    val active = historyFilter == key
-                    Text(
-                        label,
-                        color = if (active) Color.White else Sub,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) Accent else Color.Transparent)
-                            .clickable { historyFilter = key }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
+        item(key = "stats", contentType = "stats") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SvTokens.Size.Gutter, vertical = 10.dp)
+                    .clip(RoundedCornerShape(SvTokens.Radius.Md))
+                    .background(SvTokens.Colors.Surface)
+                    .padding(vertical = 14.dp),
+            ) {
+                StatCell("小说", state.novelCount, Modifier.weight(1f))
+                StatCell("漫画", state.comicCount, Modifier.weight(1f))
+                StatCell("最近记录", state.history.size, Modifier.weight(1f))
             }
         }
-        Spacer(Modifier.height(8.dp))
-        if (history.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(50.dp), contentAlignment = Alignment.Center) {
-                Text("还没有阅读记录", color = Sub, fontSize = 12.sp)
-            }
-        } else {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                history.forEach { entry ->
-                    Row(
-                        Modifier.fillMaxWidth().background(CardBg, RoundedCornerShape(10.dp)).clickable {
-                            onOpenOnline(entry.platform, entry.onlineId.split(":").last(), entry.title, entry.coverUrl)
-                        }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(44.dp, 58.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFEAEAEA))) {
-                            if (entry.coverUrl.isNotEmpty()) {
-                                AsyncImage(
-                                    model = entry.coverUrl,
-                                    contentDescription = entry.title,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                (if (entry.kind == "image") "漫画" else "小说") + " · 第 " + (entry.chapterIndex + 1) + " 章",
-                                color = Sub,
-                                fontSize = 11.sp,
-                            )
-                        }
-                        Text(
-                            if (entry.kind == "image") "漫" else "文",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            modifier = Modifier.background(
-                                if (entry.kind == "image") Color(0xFF7B9AC8) else Color(0xFFB8846C),
-                                RoundedCornerShape(4.dp),
-                            ).padding(horizontal = 5.dp, vertical = 2.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).padding(14.dp),
-        ) {
-            Column {
-                Text("内核状态", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                val h = health
-                val schema = h?.optInt("schema_version", -1) ?: -1
-                val counts = h?.optJSONObject("counts")
-                val line = if (h == null) "读取中…" else "schema v$schema · 小说 " + (counts?.optInt("text_books", 0) ?: 0) + " · 漫画 " + (counts?.optInt("image_books", 0) ?: 0)
-                Text(line, color = Sub, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        // 首页自定义（用户指令 2026-12-25）：默认并列；独占时另一侧首页不加载。
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .background(CardBg, RoundedCornerShape(10.dp))
-                .padding(14.dp),
-        ) {
-            Text("首页自定义", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        item(key = "history-head", contentType = "section") {
             Spacer(Modifier.height(4.dp))
-            Text("并行预载小说与漫画两轨首页，在首页顶部切换；独占后只加载所选一轨", color = Sub, fontSize = 11.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("parallel" to "并列", "novel" to "仅小说", "comic" to "仅漫画").forEach { (key, label) ->
-                    val active = homeMode == key
-                    Text(
-                        label,
-                        color = if (active) Color.White else Ink,
-                        fontSize = 14.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) Accent else CardBg)
-                            .clickable { onSetHomeMode(key) }
-                            .padding(horizontal = 18.dp, vertical = 9.dp),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).padding(14.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("清缓存", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(cacheMsg ?: "只清可再生缓存；书架、进度、历史不动", color = Sub, fontSize = 12.sp)
-            }
-            Text(
-                if (clearing) "清理中" else "清理",
-                color = if (clearing) Sub else Accent,
-                fontSize = 13.sp,
-                modifier = Modifier.clickable(enabled = !clearing) {
-                    clearing = true
-                    scope.launch {
-                        val n = repo.clearCacheOnly()
-                        cacheMsg = if (n != null) "已清 " + n.first + " 条页清单 · " + n.second + " 条图片索引" else "清理失败"
-                        clearing = false
-                        health = repo.coreHealth()
+            SvSectionHead(
+                title = "阅读记录",
+                index = "01",
+                trailing = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HistoryFilterChip("全部", "all", state.historyFilter, vm::setHistoryFilter)
+                        HistoryFilterChip("漫画", "image", state.historyFilter, vm::setHistoryFilter)
+                        HistoryFilterChip("小说", "text", state.historyFilter, vm::setHistoryFilter)
                     }
-                }.padding(8.dp),
+                },
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(CardBg, RoundedCornerShape(10.dp)).padding(14.dp)) {
-            Column {
-                Text("开源许可", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text("霞鹜文楷 Lite（OFL 1.1，可选字体）· PTQFlipper（MIT）", color = Sub, fontSize = 12.sp)
+        if (state.historyLoading && state.history.isEmpty()) {
+            item(key = "history-loading", contentType = "state") {
+                SvStatePane(title = "正在翻阅读记录", message = "本地记录马上就好。", mark = false, busy = true)
+            }
+        } else if (state.history.isEmpty()) {
+            item(key = "history-empty", contentType = "state") {
+                SvStatePane(
+                    title = "还没有阅读记录",
+                    message = "从首页打开一本书，读到哪里都会记在这里。",
+                    mark = false,
+                )
+            }
+        } else {
+            items(
+                items = state.history,
+                key = { it.onlineId + "-" + it.kind },
+                contentType = { "history-row" },
+            ) { entry ->
+                HistoryRow(entry) {
+                    val itemId = entry.onlineId.substringAfterLast(':')
+                    if (entry.platform.isNotBlank() && itemId.isNotBlank()) {
+                        onOpenOnline(entry.platform, itemId, entry.title, entry.coverUrl)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(30.dp))
+        item(key = "library-head", contentType = "section") {
+            Spacer(Modifier.height(SvTokens.Space.Sm))
+            SvSectionHead(title = "我的资料", index = "02")
+        }
+        item(key = "notes", contentType = "entry") {
+            SettingsEntry(
+                title = "笔记",
+                subtitle = "划线与想法 · 按书聚合",
+                onClick = onOpenNotes,
+            )
+        }
+        item(key = "sources", contentType = "entry") {
+            SettingsEntry(
+                title = "来源状态",
+                subtitle = "小说与漫画的当前来源、缓存与可执行动作",
+                onClick = onOpenSources,
+            )
+        }
+        item(key = "home-mode", contentType = "section") {
+            Spacer(Modifier.height(SvTokens.Space.Sm))
+            SvSectionHead(title = "首页轨道", index = "03")
+        }
+        item(key = "home-mode-controls", contentType = "setting") {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SvTokens.Size.Gutter)
+                    .clip(RoundedCornerShape(SvTokens.Radius.Md))
+                    .background(SvTokens.Colors.Surface)
+                    .padding(14.dp),
+            ) {
+                Text(
+                    when (homeMode) {
+                        "novel" -> "当前只加载小说；漫画首页不发请求。"
+                        "comic" -> "当前只加载漫画；小说首页不发请求。"
+                        else -> "双轨预载小说与漫画；在首页顶部切换，另一侧不重复请求。"
+                    },
+                    color = SvTokens.Colors.Muted,
+                    fontSize = SvTokens.Type.MetaSize,
+                    lineHeight = SvTokens.Type.MetaLine,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(SvTokens.Space.Sm)) {
+                    listOf("parallel" to "双轨预载", "novel" to "仅小说", "comic" to "仅漫画").forEach { (key, label) ->
+                        val active = key == homeMode
+                        Box(
+                            Modifier
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+                                .background(if (active) SvTokens.Colors.Ink else SvTokens.Colors.Panel)
+                                .accessibleClick(
+                                    label = label,
+                                    role = Role.RadioButton,
+                                    selected = active,
+                                ) { onSetHomeMode(key) }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                color = if (active) SvTokens.Colors.Canvas else SvTokens.Colors.Ink,
+                                fontSize = SvTokens.Type.BodySize,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "cache", contentType = "setting") {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SvTokens.Size.Gutter)
+                    .clip(RoundedCornerShape(SvTokens.Radius.Md))
+                    .background(SvTokens.Colors.Surface)
+                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text(
+                        "清缓存",
+                        color = SvTokens.Colors.Ink,
+                        fontSize = SvTokens.Type.ItemTitleSize,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        state.cacheMessage ?: "只清理可再生缓存；书架、进度、笔记、历史不会动。",
+                        color = SvTokens.Colors.Muted,
+                        fontSize = SvTokens.Type.MetaSize,
+                        lineHeight = SvTokens.Type.MetaLine,
+                    )
+                }
+                SvTextAction(
+                    label = if (state.clearing) "清理中" else "清理",
+                    onClick = { vm.clearCache() },
+                    enabled = !state.clearing,
+                )
+            }
+        }
+        item(key = "license", contentType = "footer") {
+            Column(Modifier.padding(horizontal = SvTokens.Size.Gutter, vertical = 18.dp)) {
+                SvHairline()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "开源许可",
+                    color = SvTokens.Colors.Ink,
+                    fontSize = SvTokens.Type.MetaSize,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "霞鹜文楷 Lite（OFL 1.1，可选字体） · PTQFlipper（MIT）",
+                    color = SvTokens.Colors.Faint,
+                    fontSize = SvTokens.Type.LabelSize,
+                    lineHeight = SvTokens.Type.LabelLine,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: Int, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value.toString().padStart(2, '0'),
+            color = SvTokens.Colors.Ink,
+            fontSize = SvTokens.Type.PageTitleSize,
+            lineHeight = SvTokens.Type.PageTitleLine,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            color = SvTokens.Colors.Muted,
+            fontSize = SvTokens.Type.LabelSize,
+            lineHeight = SvTokens.Type.LabelLine,
+        )
+    }
+}
+
+@Composable
+private fun HistoryFilterChip(
+    label: String,
+    key: String,
+    activeKey: String,
+    onPick: (String) -> Unit,
+) {
+    val active = key == activeKey
+    Box(
+        Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+            .background(if (active) SvTokens.Colors.Ink else SvTokens.Colors.Panel)
+            .accessibleClick(
+                label = "筛选 $label",
+                role = Role.Tab,
+                selected = active,
+            ) { onPick(key) }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (active) SvTokens.Colors.Canvas else SvTokens.Colors.Muted,
+            fontSize = SvTokens.Type.MetaSize,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
+private fun HistoryRow(entry: HistoryEntry, onClick: () -> Unit) {
+    val kind = if (entry.kind == "image") "漫画" else "小说"
+    val label = "继续读《${entry.title}》，$kind，第 ${entry.chapterIndex + 1} 章"
+    Column(Modifier.padding(horizontal = SvTokens.Size.Gutter)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(SvTokens.Radius.Sm))
+                .accessibleClick(label = label, onClick = onClick)
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.width(44.dp).aspectRatio(SvTokens.Size.CoverRatio).clip(RoundedCornerShape(6.dp))
+                    .background(SvTokens.Colors.Panel),
+            ) {
+                if (entry.coverUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = entry.coverUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Text(
+                        if (entry.kind == "image") "漫" else "文",
+                        color = SvTokens.Colors.AccentText,
+                        fontSize = SvTokens.Type.MetaSize,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+            Spacer(Modifier.width(SvTokens.Space.Md))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.title,
+                    color = SvTokens.Colors.Ink,
+                    fontSize = SvTokens.Type.ItemTitleSize,
+                    lineHeight = SvTokens.Type.ItemTitleLine,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "$kind · 第 ${entry.chapterIndex + 1} 章",
+                    color = SvTokens.Colors.Muted,
+                    fontSize = SvTokens.Type.MetaSize,
+                    lineHeight = SvTokens.Type.MetaLine,
+                )
+            }
+            Text("→", color = SvTokens.Colors.Faint, fontSize = 18.sp)
+        }
+        SvHairline(color = SvTokens.Colors.Hairline.copy(alpha = 0.72f))
+    }
+}
+
+@Composable
+private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SvTokens.Size.Gutter, vertical = 3.dp)
+            .clip(RoundedCornerShape(SvTokens.Radius.Md))
+            .background(SvTokens.Colors.Surface)
+            .accessibleClick(label = "$title，$subtitle", onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                color = SvTokens.Colors.Ink,
+                fontSize = SvTokens.Type.ItemTitleSize,
+                lineHeight = SvTokens.Type.ItemTitleLine,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle,
+                color = SvTokens.Colors.Muted,
+                fontSize = SvTokens.Type.MetaSize,
+                lineHeight = SvTokens.Type.MetaLine,
+            )
+        }
+        Text("›", color = SvTokens.Colors.Muted, fontSize = 22.sp)
     }
 }
