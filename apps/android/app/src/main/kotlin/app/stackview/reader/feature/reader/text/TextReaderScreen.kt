@@ -86,9 +86,15 @@ fun TextReaderScreen(
     var toolbarRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var toolbarHeightPx by remember { mutableIntStateOf(0) }
 
-    // 选区取消后必须清掉旧矩形，否则那块区域会变成点不动的死区。
-    LaunchedEffect(selQuote) {
-        if (selQuote == null) toolbarRect = null
+    // 沉浸式选取：长按起选与拖动全程只显示高亮和手柄，松手才展开操作条。
+    var selRevealed by remember { mutableStateOf(false) }
+
+    // 操作条收起后清掉旧矩形与旧高度，否则那块区域会变成点不动的死区。
+    LaunchedEffect(selQuote, selRevealed) {
+        if (selQuote == null || !selRevealed) {
+            toolbarRect = null
+            toolbarHeightPx = 0
+        }
     }
 
     LaunchedEffect(Unit) { viewModel.load() }
@@ -312,6 +318,7 @@ fun TextReaderScreen(
                         val grabEnd = endKnob != null && (downPos - endKnob).getDistance() <= knobHitPx
                         if (grabStart || grabEnd) {
                             down.consume()
+                            selRevealed = false
                             var moving = curSel
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -328,9 +335,11 @@ fun TextReaderScreen(
                                 }
                                 if (!c.pressed) break
                             }
+                            selRevealed = true
                         } else {
                             // 点选区外收起选区；这一下不再翻页。
                             selQuote = null
+                            selRevealed = false
                             down.consume()
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -367,6 +376,7 @@ fun TextReaderScreen(
                     val picked = seed
                     if (aborted || picked == null) continue
 
+                    selRevealed = false
                     commit(picked.first)
                     val anchor = picked.first
                     val anchorAt = picked.second
@@ -381,6 +391,8 @@ fun TextReaderScreen(
                         }
                         if (!c.pressed) break
                     }
+                    // 松手才弹出操作条，拖动过程不遮视线。
+                    selRevealed = true
                 }
             }
         }) {
@@ -630,25 +642,7 @@ fun TextReaderScreen(
         val pickedQuote = selQuote
         if (pickedQuote != null) {
             val currentSel = Sel(selStart, selEnd)
-            val selRects = selGeom.rects(currentSel)
-            val selTop = selRects.firstOrNull()?.top ?: topPadPx.toFloat()
-            val selBottom = selRects.lastOrNull()?.bottom ?: selTop
-            // 浮条贴着选区出现：优先放上方（不压住刚选中的字），上方不够才翻到下方。
-            // 用户此刻焦点就在选区上，浮条压住旁边几行属阅读器常规做法，不做整屏避让。
-            val toolbarTop = with(density) {
-                val gap = 10.dp.toPx()
-                val h = if (toolbarHeightPx > 0) {
-                    toolbarHeightPx.toFloat()
-                } else {
-                    (if (thoughtMode) 116.dp.toPx() else 52.dp.toPx())
-                }
-                val topLimit = WindowInsets.safeDrawing.getTop(density).toFloat() + 4.dp.toPx()
-                val bottomLimit = (constraints.maxHeight - WindowInsets.safeDrawing.getBottom(density).toFloat() - h - 4.dp.toPx())
-                    .coerceAtLeast(topLimit)
-                val above = selTop - gap - h
-                (if (above >= topLimit) above else selBottom + gap).coerceIn(topLimit, bottomLimit).toInt()
-            }
-            // 起止手柄贴着真实首尾字符；拖动由外层 Initial-pass 手势统一接管（字符级）。
+            // 起止手柄贴着真实首尾字符，拖动全程可见。
             val knobs = listOfNotNull(selGeom.startKnob(currentSel), selGeom.endKnob(currentSel))
             for (knob in knobs) {
                 Box(
@@ -664,7 +658,29 @@ fun TextReaderScreen(
                     }
                 }
             }
-            Column(
+            // 操作条只在松手后浮出；拖动过程不遮视线（沉浸式选取）。
+            val selRects = selGeom.rects(currentSel)
+            val selTop = selRects.firstOrNull()?.top ?: topPadPx.toFloat()
+            val selBottom = selRects.lastOrNull()?.bottom ?: selTop
+            // 浮条贴着选区出现：默认落在选区下方，不遮挡刚读完的上文；
+            // 只有选区进入页面下方四分之一、或下方确实放不下时，才翻到上方。
+            val toolbarTop = with(density) {
+                val gap = 10.dp.toPx()
+                val h = if (toolbarHeightPx > 0) {
+                    toolbarHeightPx.toFloat()
+                } else {
+                    (if (thoughtMode) 116.dp.toPx() else 52.dp.toPx())
+                }
+                val topLimit = WindowInsets.safeDrawing.getTop(density).toFloat() + 4.dp.toPx()
+                val bottomLimit = (constraints.maxHeight - WindowInsets.safeDrawing.getBottom(density).toFloat() - h - 4.dp.toPx())
+                    .coerceAtLeast(topLimit)
+                val above = selTop - gap - h
+                val below = selBottom + gap
+                val lowerQuarter = constraints.maxHeight * 0.75f
+                val preferBelow = selBottom < lowerQuarter && below <= bottomLimit
+                (if (preferBelow) below else above).coerceIn(topLimit, bottomLimit).toInt()
+            }
+            if (selRevealed) Column(
                 Modifier.align(Alignment.TopCenter).offset { IntOffset(0, toolbarTop) }
                     .onGloballyPositioned {
                         toolbarRect = it.boundsInParent()
