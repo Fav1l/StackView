@@ -25,8 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.platform.LocalContext
@@ -426,13 +431,16 @@ fun TextReaderScreen(
             // 因此不会再出现"选一个字、线却画到页面最上面"的情况。
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val accent = Color(0xFFC84B2C)
+                val underlineInset = 7.dp.toPx()
+                val underlineThickness = 2.5.dp.toPx()
                 for (h in state.highlights) {
                     if (h.chapterIndex != chapterIndex) continue
-                    for (r in selGeom.rects(Sel(h.charStart, h.charEnd))) {
+                    val rects = selGeom.rects(Sel(h.charStart, h.charEnd))
+                    for (r in rects) {
                         drawRect(
                             color = accent.copy(alpha = 0.85f),
-                            topLeft = androidx.compose.ui.geometry.Offset(r.left, r.bottom - 7.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size(r.width, 2.5.dp.toPx()),
+                            topLeft = Offset(r.left, r.bottom - underlineInset),
+                            size = Size(r.width, underlineThickness),
                         )
                     }
                 }
@@ -441,7 +449,7 @@ fun TextReaderScreen(
                         drawRect(
                             color = accent.copy(alpha = 0.18f),
                             topLeft = androidx.compose.ui.geometry.Offset(r.left, r.top),
-                            size = androidx.compose.ui.geometry.Size(r.width, r.height),
+                            size = Size(r.width, r.height),
                         )
                     }
                 }
@@ -454,6 +462,35 @@ fun TextReaderScreen(
                     Modifier.fillMaxSize(),
                     extendTop = if (!chromeVisible) safeTopInsetPx else 0f,
                     extendBottom = if (!chromeVisible) safeBottomInsetPx else 0f,
+                )
+            }
+
+            // 「有想法」标记：朱线末端的一枚小笔。
+            //
+            // 两个坑都踩过了，写在这里免得再犯：
+            // ① 必须放在 ReaderPaperEdges 之后组合。纸页边是覆盖层，先画的记号会被边缘纹理压灰；
+            // ② 图形必须是“带平底笔尖的铅笔”，不能是“三角 + 长条”——后者在 40px 上就是播放键 / 箭头。
+            //    这里用 Material 的 edit 字形：笔尖是一个小方块面（不是尖角），方向感因此消失。
+            val markSize = 13.dp
+            for (h in state.highlights) {
+                if (h.chapterIndex != chapterIndex) continue
+                if (h.thought.isBlank() && h.kind != "thought") continue
+                val tail = selGeom.rects(Sel(h.charStart, h.charEnd)).lastOrNull() ?: continue
+                Icon(
+                    imageVector = ThoughtPenMark,
+                    contentDescription = "这条划线有想法",
+                    tint = Color(0xFFC84B2C).copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .offset {
+                            val m = markSize.toPx()
+                            // 横向：紧跟朱线终点，但不越过正文列右界。
+                            val columnRight = horizontalPadPx + pageWidthPx
+                            val x = (tail.right + 1.dp.toPx()).coerceAtMost(columnRight - m)
+                            // 纵向：在该行内垂直居中，笔尖朝下、压在朱线上方。
+                            val y = tail.top + (tail.height - m) / 2f
+                            IntOffset(x.toInt(), y.toInt())
+                        }
+                        .size(markSize),
                 )
             }
 
@@ -732,6 +769,33 @@ fun TextReaderScreen(
             }
         }
     }
+}
+
+/**
+ * 「有想法」标记用的铅笔字形。
+ *
+ * 字形取自 Android 官方 Material Icons 的 Edit（Apache License 2.0）。
+ * 自绘的笔形在这里全部失败过：斜杆像箭头、竖笔像感叹号、三角加长条像播放键。
+ * 关键差别是 Material 这支铅笔的笔尖被画成一个**小方块面**而不是尖角，
+ * 所以它在 40px 上下也不产生方向感，仍读得出是笔。
+ * 路径以字符串内联，不引入 material-icons 依赖（全项目只用这一枚）。
+ * 授权与出处见 docs/licenses/MaterialIcons-Apache-2.0.txt 与 THIRD_PARTY_NOTICES.md。
+ */
+private val ThoughtPenMark: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ThoughtPenMark",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = PathParser().parsePathString(
+            "M3 17.25 V21 h3.75 L17.81 9.94 l-3.75 -3.75 L3 17.25 z " +
+                "M20.71 7.04 c0.39 -0.39 0.39 -1.02 0 -1.41 l-2.34 -2.34 " +
+                "c-0.39 -0.39 -1.02 -0.39 -1.41 0 l-1.83 1.83 l3.75 3.75 l1.83 -1.83 z",
+        ).toNodes(),
+        fill = SolidColor(Color.Black),
+    ).build()
 }
 
 private fun pageIndexForOffset(pages: List<ReaderPage>, charOffset: Int): Int {

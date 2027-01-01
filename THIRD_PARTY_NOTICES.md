@@ -11,6 +11,7 @@
 | **PTQFlipper**（ptq.mpga.ptqbookpageview，© 2023 MPGA） | Android 小说「仿真翻页」5 个源文件整库移植（原包名保留） | MIT | apps/android/app/src/main/java/ptq/mpga/ptqbookpageview/widget/ · docs/licenses/PTQFlipper-MIT.txt |
 | **PlayLikeCurl / GoogleCurl**（karankalsi/PlayLikeCurl @915a5a33 → AzukiReader-Next @5a09708b） | 卷页网格波浪几何（已归档页面 PageCurlWave） | MIT | apps/android/app/src/main/kotlin/app/stackview/reader/ui/archive/PageCurlWave.kt · docs/licenses/PlayLikeCurl-MIT.txt |
 | **霞鹜文楷 Lite（LXGW WenKai Lite）** | 内置可选阅读字体（OFL 1.1） | SIL Open Font License 1.1 | apps/android/app/src/main/res/font/lxgw_wenkai_lite_regular.ttf · docs/licenses/LXGWWenKai-Lite-OFL.txt |
+| **Material Icons**（© Google LLC） | 「有想法」标记的铅笔字形（仅内联 1 枚 edit 字形的 path data，未引入 material-icons 依赖） | Apache-2.0 | apps/android/app/src/main/kotlin/app/stackview/reader/feature/reader/text/TextReaderScreen.kt · docs/licenses/MaterialIcons-Apache-2.0.txt |
 
 ## Rust 依赖（Cargo）
 

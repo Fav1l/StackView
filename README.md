@@ -102,6 +102,7 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 - 第三方许可（随仓库保留，勿删）：
   - 霞鹜文楷 Lite 字体：OFL 1.1 —— [docs/licenses/LXGWWenKai-Lite-OFL.txt](docs/licenses/LXGWWenKai-Lite-OFL.txt)
   - PTQFlipper（仿真翻页移植来源）：MIT —— [docs/licenses/PTQFlipper-MIT.txt](docs/licenses/PTQFlipper-MIT.txt)
+  - Material Icons（「有想法」标记的铅笔字形）：Apache 2.0 —— [docs/licenses/MaterialIcons-Apache-2.0.txt](docs/licenses/MaterialIcons-Apache-2.0.txt)
 
 ## 免责声明
 
