@@ -47,6 +47,10 @@ internal data class ReaderLine(
     /** Character offset in stored chapter content_text (database ground truth). */
     val start: Int,
     val heightPx: Int,
+    /** Body offset just past this line's last character; equals [start] for synthetic lines. */
+    val end: Int = start,
+    /** Measured characters before body content on this line (paragraph indent). */
+    val prefixChars: Int = 0,
 )
 
 internal data class ReaderPage(val lines: List<ReaderLine>, val startOffset: Int)
@@ -75,7 +79,14 @@ internal fun paginateChapterText(
         cursor += piece.length + 1
     }
 
-    fun addBlockMapped(text: String, textStyle: TextStyle, kind: Int, gapBeforeDp: Dp, srcMapper: (Int) -> Int) {
+    fun addBlockMapped(
+        text: String,
+        textStyle: TextStyle,
+        kind: Int,
+        gapBeforeDp: Dp,
+        prefixChars: Int = 0,
+        srcMapper: (Int) -> Int,
+    ) {
         if (text.isEmpty()) return
         val layout = measurer.measure(
             text = AnnotatedString(text),
@@ -88,12 +99,16 @@ internal fun paginateChapterText(
             val lineStart = layout.getLineStart(lineIndex)
             val lineEnd = layout.getLineEnd(lineIndex, visibleEnd = true)
             if (lineEnd <= lineStart) continue
+            val srcStartLine = srcMapper(lineStart).coerceIn(0, bodyText.length)
+            val srcEndLine = srcMapper(lineEnd).coerceIn(srcStartLine, bodyText.length)
             lines += ReaderLine(
                 text = text.substring(lineStart, lineEnd),
                 kind = kind,
                 gapBeforePx = if (lineIndex == 0) gapBeforePx else 0,
-                start = srcMapper(lineStart).coerceIn(0, bodyText.length),
+                start = srcStartLine,
                 heightPx = lineHeight,
+                end = srcEndLine,
+                prefixChars = if (lineIndex == 0) prefixChars else 0,
             )
         }
     }
@@ -113,7 +128,7 @@ internal fun paginateChapterText(
         val prefix = if (style.indent) "\u3000\u3000" else ""
         val text = prefix + raw
         val gap = if (firstParagraph) 20.dp else with(density) { (style.fontSize * style.paragraphSpacing).sp.toDp() }
-        addBlockMapped(text, bodyTextStyle(style, tone).copy(textIndent = null), PAGE_BODY, gap) { lineStartInMeasured ->
+        addBlockMapped(text, bodyTextStyle(style, tone).copy(textIndent = null), PAGE_BODY, gap, prefix.length) { lineStartInMeasured ->
             val inParagraph = (lineStartInMeasured - prefix.length).coerceIn(0, raw.length)
             srcStart + inParagraph
         }

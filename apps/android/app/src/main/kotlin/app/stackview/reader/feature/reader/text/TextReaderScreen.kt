@@ -11,9 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.foundation.layout.*
@@ -26,8 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -81,6 +82,14 @@ fun TextReaderScreen(
     var thoughtText by remember { mutableStateOf("") }
     var tocTab by remember { mutableIntStateOf(0) }
     var scrub by remember { mutableStateOf<Float?>(null) }
+    // 选区浮条的实际位置：手势层要跳过它，否则按钮会被 Initial-pass 吃掉。
+    var toolbarRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var toolbarHeightPx by remember { mutableIntStateOf(0) }
+
+    // 选区取消后必须清掉旧矩形，否则那块区域会变成点不动的死区。
+    LaunchedEffect(selQuote) {
+        if (selQuote == null) toolbarRect = null
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
     LaunchedEffect(state.loading, state.style.immersive) {
@@ -244,46 +253,132 @@ fun TextReaderScreen(
         val bookTotal = bookPageMap?.values?.sum() ?: 0
         val progressLabel = buildProgressLabel(style, chapterIndex, chapters.size, chapterFraction, pageIndex, pages.size, bookBefore, bookTotal)
 
-        val handleLongPress: (androidx.compose.ui.geometry.Offset) -> Unit = { pos ->
-            val ls = pages.getOrNull(pageIndex)?.lines ?: emptyList()
-            var yy = topPadPx.toFloat()
-            for (line in ls) {
-                yy += line.gapBeforePx
-                if (pos.y >= yy && pos.y < yy + line.heightPx) {
-                    selQuote = line.text; selStart = line.start; selEnd = line.start + line.text.length
-                    break
-                }
-                yy += line.heightPx
-            }
-        }
+        val pageForSel = pages.getOrNull(pageIndex)
+        val selGeom = rememberSelectionGeometry(
+            page = pageForSel,
+            style = style,
+            tone = tone,
+            measurer = measurer,
+            topPadPx = topPadPx,
+            leftPadPx = horizontalPadPx,
+            maxWidthPx = pageWidthPx,
+        )
+        val selNow = rememberUpdatedState(Sel(selStart, selEnd))
+        val selLive = rememberUpdatedState(selQuote != null)
 
-        // 长按选区必须抢在翻页组件之前拿到指针：PTQ 在 Main pass 就消费事件，
-        // 父层的 detectTapGestures 永远收不到长按。这里在 Initial pass 自己计时，
-        // 长按命中后消费后续事件，避免松手时又被当成一次翻页或开关菜单。
-        Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages) {
+        // 字符级选区：长按起选、按住直接拖动扩选、手柄按字符拖动。
+        // PTQ 在 Main pass 消费指针，父层必须在 Initial pass 抢在它之前。
+        Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages, selGeom) {
             val longPressMs = viewConfiguration.longPressTimeoutMillis
             val slop = viewConfiguration.touchSlop
+            val knobHitPx = 28.dp.toPx()
+            val bodyText = state.bodies[chapterIndex].orEmpty()
+
+            fun commit(range: Sel) {
+                val a = range.start.coerceIn(0, bodyText.length)
+                val b = range.end.coerceIn(a, bodyText.length)
+                selStart = a
+                selEnd = b
+                selQuote = if (b > a) bodyText.substring(a, b) else null
+            }
+
+            // 命中点 -> (起选词, 命中偏移)。合成行（章号/标题/页脚）返回 null，
+            // 因为它们的正文区间为空，永远不该进入选区。
+            fun seedAt(pos: androidx.compose.ui.geometry.Offset): Pair<Sel, Int>? {
+                val hit = selGeom.charAt(pos) ?: return null
+                val host = pageForSel?.lines?.firstOrNull {
+                    it.kind == PAGE_BODY && hit >= it.start && hit < it.end
+                } ?: return null
+                val word = TextSelectionRules.wordRangeAt(bodyText, hit, host.start, host.end)
+                    ?: Sel(hit, (hit + 1).coerceAtMost(bodyText.length))
+                return word to hit
+            }
+
             awaitPointerEventScope {
                 while (true) {
-                    val first = awaitPointerEvent(PointerEventPass.Initial)
-                    val down = first.changes.firstOrNull {
-                        it.changedToDownIgnoreConsumed()
-                    } ?: continue
-                    if (first.changes.size != 1) continue
-                    val startPos = down.position
-                    val startTime = down.uptimeMillis
-                    var moved = false
-                    var fired = false
+                    val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+                    val down = downEvent.changes.firstOrNull { it.changedToDownIgnoreConsumed() } ?: continue
+                    if (downEvent.changes.size != 1) continue
+                    val downPos = down.position
+                    val downAt = down.uptimeMillis
+                    // 点在浮条上时完全不拦，交给按钮自己处理。
+                    if (toolbarRect?.contains(downPos) == true) continue
+
+                    if (selLive.value) {
+                        val curSel = selNow.value
+                        val startKnob = selGeom.startKnob(curSel)
+                        val endKnob = selGeom.endKnob(curSel)
+                        val grabStart = startKnob != null && (downPos - startKnob).getDistance() <= knobHitPx
+                        val grabEnd = endKnob != null && (downPos - endKnob).getDistance() <= knobHitPx
+                        if (grabStart || grabEnd) {
+                            down.consume()
+                            var moving = curSel
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                val hit = selGeom.charAt(c.position)
+                                if (hit != null) {
+                                    moving = if (grabStart) {
+                                        TextSelectionRules.moveStart(moving, hit, bodyText.length)
+                                    } else {
+                                        TextSelectionRules.moveEnd(moving, hit + 1, bodyText.length)
+                                    }
+                                    commit(moving)
+                                }
+                                if (!c.pressed) break
+                            }
+                        } else {
+                            // 点选区外收起选区；这一下不再翻页。
+                            selQuote = null
+                            down.consume()
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                if (!c.pressed) break
+                            }
+                        }
+                        continue
+                    }
+
+                    // 手指静止时不会有新指针事件；必须用超时把“按住不动”也算成长按，
+                    // 否则长按要等手指移动才会触发（原来的实际表现）。
+                    var seed: Pair<Sel, Int>? = null
+                    var aborted = false
+                    var pointer = down
+                    while (true) {
+                        val remaining = (longPressMs - (pointer.uptimeMillis - downAt)).coerceAtLeast(1L)
+                        val ev = withTimeoutOrNull(remaining) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
+                        if (ev == null) {
+                            seed = seedAt(downPos)
+                            break
+                        }
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if ((c.position - downPos).getDistance() > slop) {
+                            aborted = true
+                            break
+                        }
+                        if (!c.pressed) break
+                        pointer = c
+                    }
+                    val picked = seed
+                    if (aborted || picked == null) continue
+
+                    commit(picked.first)
+                    val anchor = picked.first
+                    val anchorAt = picked.second
+                    // 同一个手势继续拖动即扩选；期间消费事件，避免松手被当成翻页。
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if ((c.position - startPos).getDistance() > slop) moved = true
-                        if (!fired && !moved && c.uptimeMillis - startTime >= longPressMs) {
-                            fired = true
-                            android.util.Log.i("TextReader", "longpress(initial) at y=" + startPos.y)
-                            handleLongPress(startPos)
+                        c.consume()
+                        val hit = selGeom.charAt(c.position)
+                        if (hit != null) {
+                            commit(TextSelectionRules.extend(anchor, anchorAt, hit, bodyText.length))
                         }
-                        if (fired) c.consume()
                         if (!c.pressed) break
                     }
                 }
@@ -313,39 +408,33 @@ fun TextReaderScreen(
                         onPageAnchor = { idx -> viewModel.setPageAnchor(pages.getOrNull(idx)?.startOffset ?: state.anchorCharOffset) },
                         onChapter = { target, fraction -> viewModel.crossChapterFromTurn(target, fraction) },
                         onToggleChrome = { chromeVisible = !chromeVisible; if (!chromeVisible) chromePanel = 0 },
-                        onTextSelect = { a, b ->
-                            val body = state.bodies[chapterIndex].orEmpty()
-                            val aa = a.coerceIn(0, body.length); val bb = b.coerceIn(aa, body.length)
-                            selStart = aa; selEnd = bb; selQuote = body.substring(aa, bb)
-                        },
                     )
                 }
             }
 
-            // 划线渲染：已保存的 highlight（本章）+ 当前拖动选区，统一按行底部朱线。
+            // 划线渲染：只覆盖真实字符区间。章号 / 标题 / 页脚是合成行，不参与选区，
+            // 因此不会再出现"选一个字、线却画到页面最上面"的情况。
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val pg = pages.getOrNull(pageIndex) ?: return@Canvas
-                fun drawRange(a: Int, b: Int) {
-                    var yy = topPadPx.toFloat()
-                    val leftPx = horizontalPadPx.toFloat()
-                    for (line in pg.lines) {
-                        yy += line.gapBeforePx
-                        val lineEnd = line.start + line.text.length
-                        if (lineEnd > a && line.start < b) {
-                            drawLine(
-                                Color(0xFFC84B2C),
-                                androidx.compose.ui.geometry.Offset(leftPx, yy + line.heightPx - 4f),
-                                androidx.compose.ui.geometry.Offset(size.width - leftPx, yy + line.heightPx - 4f),
-                                strokeWidth = 3.dp.toPx(),
-                            )
-                        }
-                        yy += line.heightPx
+                val accent = Color(0xFFC84B2C)
+                for (h in state.highlights) {
+                    if (h.chapterIndex != chapterIndex) continue
+                    for (r in selGeom.rects(Sel(h.charStart, h.charEnd))) {
+                        drawRect(
+                            color = accent.copy(alpha = 0.85f),
+                            topLeft = androidx.compose.ui.geometry.Offset(r.left, r.bottom - 7.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(r.width, 2.5.dp.toPx()),
+                        )
                     }
                 }
-                for (h in state.highlights) {
-                    if (h.chapterIndex == chapterIndex) drawRange(h.charStart, h.charEnd)
+                if (selQuote != null) {
+                    for (r in selGeom.rects(Sel(selStart, selEnd))) {
+                        drawRect(
+                            color = accent.copy(alpha = 0.18f),
+                            topLeft = androidx.compose.ui.geometry.Offset(r.left, r.top),
+                            size = androidx.compose.ui.geometry.Size(r.width, r.height),
+                        )
+                    }
                 }
-                if (selQuote != null) drawRange(selStart, selEnd)
             }
 
             val safeTopInsetPx = WindowInsets.safeDrawing.getTop(density).toFloat()
@@ -537,146 +626,51 @@ fun TextReaderScreen(
             }
         }
 
-        // 选区浮条（掌阅式）：深色小工具条贴近选区，不是弹窗
+        // 选区浮条（掌阅式）：位置与手柄都由真实字符矩形决定，不再整行通栏。
         val pickedQuote = selQuote
         if (pickedQuote != null) {
-            val pageForSelection = pages.getOrNull(pageIndex)
-            val selLines = pageForSelection?.lines ?: emptyList()
-            var firstLineIdx = -1
-            var lastLineIdx = -1
-            var firstLineTop = 0f
-            var lastLineBottom = 0f
-            with(density) {
-                var yyScan = topPadPx.toFloat()
-                for ((i, line) in selLines.withIndex()) {
-                    yyScan += line.gapBeforePx
-                    if (line.start + line.text.length > selStart && line.start < selEnd) {
-                        if (firstLineIdx < 0) {
-                            firstLineIdx = i
-                            firstLineTop = yyScan
-                        }
-                        lastLineIdx = i
-                        lastLineBottom = yyScan + line.heightPx
-                    }
-                    yyScan += line.heightPx
-                }
-                if (firstLineIdx < 0) firstLineTop = topPadPx.toFloat()
-                if (lastLineIdx < 0) lastLineBottom = firstLineTop + 24.dp.toPx()
-            }
+            val currentSel = Sel(selStart, selEnd)
+            val selRects = selGeom.rects(currentSel)
+            val selTop = selRects.firstOrNull()?.top ?: topPadPx.toFloat()
+            val selBottom = selRects.lastOrNull()?.bottom ?: selTop
+            // 浮条贴着选区出现：优先放上方（不压住刚选中的字），上方不够才翻到下方。
+            // 用户此刻焦点就在选区上，浮条压住旁边几行属阅读器常规做法，不做整屏避让。
             val toolbarTop = with(density) {
-                (firstLineTop - 58.dp.toPx()).coerceIn(
-                    8.dp.toPx(),
-                    (constraints.maxHeight - 220.dp.toPx()).coerceAtLeast(8.dp.toPx()),
-                ).toInt()
-            }
-            // 真实行级起止手柄：上下拖动手柄按行扩展 / 收缩选区（不是只选整行不能调）。
-            fun startLineIndex(): Int =
-                selLines.indexOfLast { it.start <= selStart }.coerceAtLeast(0)
-            fun endLineIndex(): Int {
-                val i = selLines.indexOfFirst { it.start + it.text.length >= selEnd }
-                return if (i < 0) selLines.lastIndex.coerceAtLeast(0) else i
-            }
-            fun rebuildQuote() {
-                selQuote = selLines
-                    .filter { it.start < selEnd && it.start + it.text.length > selStart }
-                    .joinToString("\n") { it.text }
-            }
-            fun shiftSelection(fromStart: Boolean, delta: Int) {
-                if (selLines.isEmpty()) return
-                if (fromStart) {
-                    val idx = (startLineIndex() + delta).coerceIn(0, lastLineIdx.coerceAtLeast(0))
-                    selStart = selLines[idx].start
+                val gap = 10.dp.toPx()
+                val h = if (toolbarHeightPx > 0) {
+                    toolbarHeightPx.toFloat()
                 } else {
-                    val idx = (endLineIndex() + delta).coerceIn(firstLineIdx.coerceAtLeast(0), selLines.lastIndex)
-                    val line = selLines[idx]
-                    selEnd = line.start + line.text.length
+                    (if (thoughtMode) 116.dp.toPx() else 52.dp.toPx())
                 }
-                rebuildQuote()
+                val topLimit = WindowInsets.safeDrawing.getTop(density).toFloat() + 4.dp.toPx()
+                val bottomLimit = (constraints.maxHeight - WindowInsets.safeDrawing.getBottom(density).toFloat() - h - 4.dp.toPx())
+                    .coerceAtLeast(topLimit)
+                val above = selTop - gap - h
+                (if (above >= topLimit) above else selBottom + gap).coerceIn(topLimit, bottomLimit).toInt()
             }
-            var handleDragAccum by remember(pageIndex) { mutableFloatStateOf(0f) }
-            if (selLines.isNotEmpty()) {
+            // 起止手柄贴着真实首尾字符；拖动由外层 Initial-pass 手势统一接管（字符级）。
+            val knobs = listOfNotNull(selGeom.startKnob(currentSel), selGeom.endKnob(currentSel))
+            for (knob in knobs) {
                 Box(
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .offset { IntOffset(0, (firstLineTop - 22.dp.toPx()).toInt()) }
-                        .padding(horizontal = 8.dp),
+                        .offset { IntOffset((knob.x - 9.dp.toPx()).toInt(), (knob.y - 9.dp.toPx()).toInt()) }
+                        .size(18.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .accessibleClick(label = "选区起点，上下拖动按行调整") {}
-                            .pointerInput(pageIndex, selStart, selEnd) {
-                                detectDragGestures(
-                                    onDragStart = { handleDragAccum = 0f },
-                                    onDrag = { change, drag ->
-                                        change.consume()
-                                        handleDragAccum += drag.y
-                                        val step = 26.dp.toPx()
-                                        while (handleDragAccum > step) {
-                                            handleDragAccum -= step
-                                            shiftSelection(true, 1)
-                                        }
-                                        while (handleDragAccum < -step) {
-                                            handleDragAccum += step
-                                            shiftSelection(true, -1)
-                                        }
-                                    },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(Modifier.size(22.dp)) {
-                            val r = size.minDimension / 2f
-                            drawCircle(Color.White, radius = r)
-                            drawCircle(Color(0xFF2B2A29), radius = r - 1.5.dp.toPx())
-                        }
-                    }
-                }
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .offset { IntOffset(0, (lastLineBottom - 22.dp.toPx()).toInt()) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .accessibleClick(label = "选区终点，上下拖动按行调整") {}
-                            .pointerInput(pageIndex, selStart, selEnd) {
-                                detectDragGestures(
-                                    onDragStart = { handleDragAccum = 0f },
-                                    onDrag = { change, drag ->
-                                        change.consume()
-                                        handleDragAccum += drag.y
-                                        val step = 26.dp.toPx()
-                                        while (handleDragAccum > step) {
-                                            handleDragAccum -= step
-                                            shiftSelection(false, 1)
-                                        }
-                                        while (handleDragAccum < -step) {
-                                            handleDragAccum += step
-                                            shiftSelection(false, -1)
-                                        }
-                                    },
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(Modifier.size(22.dp)) {
-                            val r = size.minDimension / 2f
-                            drawCircle(Color.White, radius = r)
-                            drawCircle(Color(0xFF2B2A29), radius = r - 1.5.dp.toPx())
-                        }
+                    Canvas(Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2f
+                        // 实心墨点 + 细白描边：纸白底上一眼可见，且不空心。
+                        drawCircle(Color.White, radius = r)
+                        drawCircle(Color(0xFF2B2A29), radius = r - 1.5.dp.toPx())
                     }
                 }
             }
             Column(
                 Modifier.align(Alignment.TopCenter).offset { IntOffset(0, toolbarTop) }
+                    .onGloballyPositioned {
+                        toolbarRect = it.boundsInParent()
+                        toolbarHeightPx = it.size.height
+                    }
+                    .shadow(6.dp, RoundedCornerShape(22.dp))
                     .clip(RoundedCornerShape(22.dp)).background(Color(0xFF2B2A29)).padding(horizontal = 4.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -687,6 +681,13 @@ fun TextReaderScreen(
                                 viewModel.addHighlight(selStart, selEnd, pickedQuote, "underline")
                                 selQuote = null
                                 Toast.makeText(context, "已划线", Toast.LENGTH_SHORT).show()
+                            }.padding(horizontal = 14.dp, vertical = 11.dp))
+                        Text("复制", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable {
+                                val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("StackView", pickedQuote))
+                                selQuote = null
+                                Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
                             }.padding(horizontal = 14.dp, vertical = 11.dp))
                         Text("想法", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.height(44.dp).clip(RoundedCornerShape(18.dp)).clickable { thoughtMode = true }.padding(horizontal = 14.dp, vertical = 11.dp))

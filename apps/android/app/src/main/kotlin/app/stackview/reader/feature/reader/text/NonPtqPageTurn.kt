@@ -6,8 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +15,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import app.stackview.reader.core.input.VolumeKeyTurnGate
 import app.stackview.reader.feature.reader.common.BookStyle
@@ -44,30 +41,7 @@ internal fun NonPtqPageTurn(
     onPageAnchor: (Int) -> Unit,
     onChapter: (Int, Float?) -> Unit,
     onToggleChrome: () -> Unit,
-    onLongPress: (androidx.compose.ui.geometry.Offset) -> Unit = {},
-    onTextSelect: (Int, Int) -> Unit = { _, _ -> },
 ) {
-    val measurer = rememberTextMeasurer()
-    val nDensity = LocalDensity.current
-    var selecting by remember { mutableStateOf(false) }
-    var selA by remember { mutableIntStateOf(0) }
-    var selB by remember { mutableIntStateOf(0) }
-    fun charAt(pos: androidx.compose.ui.geometry.Offset): Int {
-        val page = pages.getOrNull(pageIndex) ?: return 0
-        var y = with(nDensity) { style.marginTopDp.dp.toPx() }
-        val left = with(nDensity) { style.marginHorizontalDp.dp.toPx() }
-        for (line in page.lines) {
-            y += line.gapBeforePx
-            if (pos.y < y + line.heightPx) {
-                val st = lineStyleFor(line.kind, style, tone)
-                val w = measurer.measure(line.text, st).size.width.toFloat().coerceAtLeast(1f)
-                val ratio = ((pos.x - left) / w).coerceIn(0f, 1f)
-                return line.start + (ratio * line.text.length).toInt().coerceIn(0, line.text.length)
-            }
-            y += line.heightPx
-        }
-        return page.lines.lastOrNull()?.let { it.start + it.text.length } ?: 0
-    }
     val scope = rememberCoroutineScope()
     val anim = remember { Animatable(0f) }
 
@@ -171,22 +145,7 @@ internal fun NonPtqPageTurn(
         }
     }
 
-    val selectModifier = Modifier.pointerInput(pageIndex, chapterIndex, pages.size) {
-        detectDragGesturesAfterLongPress(
-            onDragStart = { pos -> android.util.Log.i("TextReader", "selDrag start y=" + pos.y); selecting = true; selA = charAt(pos); selB = selA },
-            onDrag = { change, _ -> change.consume(); selB = charAt(change.position) },
-            onDragEnd = {
-                android.util.Log.i("TextReader", "selDrag end " + selA + ".." + selB)
-                selecting = false
-                val a = minOf(selA, selB); val b = maxOf(selA, selB)
-                if (b > a) onTextSelect(a, b + 1)
-            },
-            onDragCancel = { selecting = false },
-        )
-    }
-
-    val horizontalDragModifier = Modifier.pointerInput(style.pageMode, chapterIndex, pageIndex, pages.size, selecting) {
-        if (selecting) return@pointerInput
+    val horizontalDragModifier = Modifier.pointerInput(style.pageMode, chapterIndex, pageIndex, pages.size) {
         var towardNextPx = 0f
         var decided = false
         var dragDir = 1
@@ -195,7 +154,6 @@ internal fun NonPtqPageTurn(
                 towardNextPx = 0f; decided = false; dragDir = 1
             },
             onHorizontalDrag = { change, amount ->
-                if (selecting) return@detectHorizontalDragGestures
                 change.consume()
                 if (turning && !decided) return@detectHorizontalDragGestures
                 towardNextPx += -amount
@@ -284,7 +242,6 @@ internal fun NonPtqPageTurn(
         modifier = Modifier
             .fillMaxSize()
             .then(tapModifier)
-            .then(selectModifier)
             .then(if (style.pageMode == 2) verticalDragModifier else horizontalDragModifier),
     ) {
         if (targetPage == null || style.pageMode == 3) {
