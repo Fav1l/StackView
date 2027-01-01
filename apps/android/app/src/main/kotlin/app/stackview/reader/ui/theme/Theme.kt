@@ -3,41 +3,42 @@ package app.stackview.reader.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
-// M1 semantic tokens. Authority: docs/product/design-system.md.
-// Old M0 brand raw values stay available under distinct names.
-val Paper = Color(0xFFF7F7F7)
-val PaperDeep = Color(0xFFEFEFEF)
-val Card = Color(0xFFFCFCFC)
-val Ink = Color(0xFF1F211D)
-val Muted = Color(0xFF555A52)          // text.secondary, 6.22:1 on paper
-val Faint = Color(0xFF636860)          // text.tertiary, 5.02:1 on paper
-val Hairline = Color(0xFFE5E5E4)
-val Accent = Color(0xFFD95C36)         // accent.default: graphics/progress only
-val AccentDark = Color(0xFFAD4321)     // accent.text: 5.13:1 on paper
-val ActionPrimary = Color(0xFFB54725)  // primary button fill, 5.17:1 with on-accent
-val OnAccent = Color(0xFFFCFAF5)
-val Green = Color(0xFF3D7A59)
-val GreenSoft = Color(0xFFE2EDE2)
-val SuccessText = Color(0xFF2F6548)
-val Amber = Color(0xFF9A6A22)
-val AmberSoft = Color(0xFFF2E8CF)
-val WarningText = Color(0xFF7C5419)
-val RailText = Color(0xFFF2EEE4)
-val RailSoft = Color(0xFF2A2E29)
-val SelectionBg = Color(0xFFF0F0F0)
+/**
+ * V2 shell theme. Feature UI reads `SvTokens` directly; MaterialTheme exists
+ * only so low-level Material primitives inherit the same palette.
+ * Old M0 aliases below are kept as deprecated names for legacy code only;
+ * new code must use `SvTokens`.
+ */
+@Deprecated("V2 uses SvTokens") val Paper = SvTokens.Colors.Canvas
+@Deprecated("V2 uses SvTokens") val PaperDeep = SvTokens.Colors.Panel
+@Deprecated("V2 uses SvTokens") val Card = SvTokens.Colors.Surface
+@Deprecated("V2 uses SvTokens") val Ink = SvTokens.Colors.Ink
+@Deprecated("V2 uses SvTokens") val Muted = SvTokens.Colors.Muted
+@Deprecated("V2 uses SvTokens") val Faint = SvTokens.Colors.Faint
+@Deprecated("V2 uses SvTokens") val Hairline = SvTokens.Colors.Hairline
+@Deprecated("V2 uses SvTokens") val Accent = SvTokens.Colors.Accent
+@Deprecated("V2 uses SvTokens") val AccentDark = SvTokens.Colors.AccentText
+@Deprecated("V2 uses SvTokens") val ActionPrimary = SvTokens.Colors.Action
+@Deprecated("V2 uses SvTokens") val OnAccent = SvTokens.Colors.OnAction
+@Deprecated("V2 uses SvTokens") val Green = SvTokens.Colors.Success
+@Deprecated("V2 uses SvTokens") val GreenSoft = SvTokens.Colors.SuccessBg
+@Deprecated("V2 uses SvTokens") val SuccessText = SvTokens.Colors.Success
+@Deprecated("V2 uses SvTokens") val Amber = SvTokens.Colors.Warning
+@Deprecated("V2 uses SvTokens") val AmberSoft = SvTokens.Colors.WarningBg
+@Deprecated("V2 uses SvTokens") val WarningText = SvTokens.Colors.Warning
+@Deprecated("V2 uses SvTokens") val SelectionBg = SvTokens.Colors.Panel
 
 @Composable
 fun StackViewTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = ActionPrimary,
-            onPrimary = OnAccent,
-            background = Paper,
-            surface = Card,
-            onBackground = Ink,
-            onSurface = Ink,
+            primary = SvTokens.Colors.Action,
+            onPrimary = SvTokens.Colors.OnAction,
+            background = SvTokens.Colors.Canvas,
+            surface = SvTokens.Colors.Surface,
+            onBackground = SvTokens.Colors.Ink,
+            onSurface = SvTokens.Colors.Ink,
         ),
         content = content,
     )
