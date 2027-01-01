@@ -64,7 +64,7 @@
 
 ## 2. 里程碑与目标架构硬约束（现行）
 
-1. **只按现行 V2 子项与二元 Gate 推进**（路线：[docs/v2/roadmap.md](docs/v2/roadmap.md)；架构仍以 ADR-0003/0004/0005/0006 为准）。当前在本地 `next` 独立历史上推进 V2-0…V2-E：V2-A/B 已提交（`v2-a`/`v2-b`），V2-C/D 已实机验证并待最终提交。**只本地提交，绝不 push**；旧 `main` 与归档远程 `archive` 保持不动。Gate 未过不进下一子项；旧「第十 N 轮」与 N1–N4 编号只作历史映射。
+1. **只按现行 V2 子项与二元 Gate 推进**（路线：[docs/v2/roadmap.md](docs/v2/roadmap.md)；架构仍以 ADR-0003/0004/0005/0006 为准）。V2-0 / A / B / C+D / E 五个阶段已全部完成并入 `main`（tag `v2-0`…`v2-e`），旧 `main` 的 102 个提交作为第一父链完整保留；仓库随后归档为只读，CI 配置保留供 fork 使用。Gate 未过不进下一子项；旧「第十 N 轮」与 N1–N4 编号只作历史映射。
 2. **当前原型架构明确不是最终方案**。`PrototypeApp.kt` / `ui.prototype.*` / `paint::PrototypeState` 是 M1 探索脚手架：
    - **冻结新功能与新增状态**：不得再往 `PrototypeApp.kt` 塞新功能、新 renderer、新设置项。只允许修阻断崩溃，或做迁移接线。
    - 新功能一律写进目标架构：Rust `stackview-core`（`domain` / `storage` / `local_import` / `local_comic` / `command`…）+ Android `core.bridge` / `data`（Repository + ViewModel + `StateFlow`）/ `feature.*`；Windows 按 ADR-0003 模块拆分。

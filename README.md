@@ -2,23 +2,28 @@
 
 > 一个 **flash、lite、低占用** 的原生 **漫画 + 小说** 双端阅读器：Windows（Win32 纯 Rust 自绘）+ Android（Kotlin + Compose），共享同一个 Rust 内核。
 
-> **旧 GitHub 仓库保持归档不动；本文档对应本地独立 V2 线（分支 `next`，orphan 历史）。**
-> V2 只做本地 Git 提交，绝不 push；路线与门禁证据见 [docs/v2/roadmap.md](docs/v2/roadmap.md)。
+> **当前状态：V2 已完成并并入 `main`，仓库已设为只读归档。** 路线与门禁证据见 [docs/v2/roadmap.md](docs/v2/roadmap.md)。
 
-![Android 首页：双轨发现](docs/assets/stackview-android-home.png)
+<p>
+  <img src="docs/assets/v2-android-novel.png" width="230" alt="Android 发现页 · 小说轨">
+  <img src="docs/assets/v2-android-comic.png" width="230" alt="Android 发现页 · 漫画轨">
+  <img src="docs/assets/v2-android-reader-selection.png" width="230" alt="Android 阅读器选区">
+</p>
+
+![Windows 发现页（双轨编辑台）](docs/assets/v2-windows-discovery-novel.png)
 
 ## 这是什么
 
 - **双内容 50/50**：小说与漫画各占一半，同一套壳层/封面语言/内核底座，各有各的阅读交互。
 - **本地优先**：TXT / CBZ / 漫画图片文件夹导入，进度、书签、样式、笔记全在本机 SQLite（library.db）。
-- **在线发现（部分完成）**：小说「就爱文学」频道页（男生 / 女生），漫画「栗子」三大排行；已接在线阅读、缓存、全文搜索。
+- **在线发现**：小说「就爱文学」频道页（男生 / 女生），漫画「栗子」日 / 国 / 韩三榜；双端各有发现页，Android 已接在线阅读与缓存。
 - **双端**：Android（Kotlin + Compose）与 Windows（Win32 纯 Rust，Direct2D 自绘）；共享 crates/stackview-core。
 
 ## 目前做到哪了（诚实版）
 
 | 能力 | Android | Windows |
 |---|---|---|
-| 书架 / 本地 TXT / CBZ / 图片文件夹导入 | ✅ V2 双列书架 + 入栈 sheet | ✅（M2.3 基线） |
+| 书架 / 本地 TXT / CBZ / 图片文件夹导入 | ✅ V2 双列书架 + 入栈 sheet | ✅ |
 | 本地小说阅读器（翻页 5 模式、PTQ 仿真、样式/字号/亮度） | ✅ V2 快速面板（显式字体/行距/纸样） | ✅ |
 | 本地漫画阅读器 | ✅ V2 token 化 chrome + 章/页格/书签 sheet | ✅ |
 | 在线发现首页（双轨 / 频道 / 排行榜） | ✅ 就爱文学频道 + 栗子三榜 | ✅ V2 双轨编辑台（实机截图验证） |
@@ -32,7 +37,7 @@
 - **阅读理解器**：选区手柄只支持按行扩展/收缩，未做字符级拖动；TOC 面板未加关键词定位；PTQ 跨章中帧录屏未采集。
 - **在线漫画**：仍走旧的 `OnlineComicReaderScreen`，与书架阅读器未完全并轨；书源搜索页未做。
 - **Windows**：`Screen::Discovery` 卡片不可点进详情；无划线/想法；DPI 截图只覆盖当前 150%。
-- **性能**：长条漫滚动 p95 `16.83ms` 已达标，但存在 `64.12ms` 单帧尖峰（内存 `peak_ws 98.75MB` 已 ≤100MB）。
+- **性能**：Release 150% DPI 下峰值 WS `94.3MB`（≤100）、空闲 `63.2MB`（≤70）；长条漫滚动 p95 `16.90ms` 达标，但存在 `81.3ms` 单帧尖峰。
 - 详细状态与欠账：[docs/v2/roadmap.md](docs/v2/roadmap.md)、[AGENTS.md](AGENTS.md)。
 
 ## 仓库结构
@@ -73,7 +78,8 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 
 ## 文档地图
 
-- [docs/roadmap.md](docs/roadmap.md) —— 里程碑（M0 → M2.4）、已完成 / 未完成、验收证据入口
+- [docs/roadmap.md](docs/roadmap.md) —— 现行路线入口（指向 V2）
+- [docs/v2/roadmap.md](docs/v2/roadmap.md) —— V2 各阶段已完成项、实测门禁数字与未完成项
 - [docs/adr/](docs/adr/) —— 架构决策记录（ADR-0001 … ADR-0006）
 - [AGENTS.md](AGENTS.md) —— 产品理念与工程红线（写得很长，但这就是这个项目的「为什么」）
 - [docs/process/](docs/process/README.md) —— 流程：工程手册、发布、事故复盘、AVD 策略
@@ -103,4 +109,4 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 
 ---
 
-*状态：已废弃（archived · unmaintained）。*
+*状态：V2 已完成并归档；仓库设为只读，不再接受 issue / PR。*

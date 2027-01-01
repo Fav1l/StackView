@@ -1,12 +1,13 @@
 # 贡献指南
 
-感谢愿意接手 / 贡献！这是一个**未完成的实验性项目**（2026-12-29 起暂停主动开发），
-所有遗留问题都列在 [docs/roadmap.md](docs/roadmap.md) 与 README 的「已知问题」里。
+感谢关注。这是一个**未完成的实验性项目**，上游仓库已在 V2 落定后归档，**不再接受 issue / PR**。
+本文件保留给 fork 之后继续开发的人使用。已知缺口见 README「已知问题」与
+[docs/v2/roadmap.md](docs/v2/roadmap.md) 各阶段的「未完成」条目。
 
 ## 开始之前
 
 1. 读 [README.md](README.md) 与 [AGENTS.md](AGENTS.md)（后者是这个项目的设计原则与工程红线）。
-2. 看 [docs/roadmap.md](docs/roadmap.md) 找当前里程碑（M2.4）与「未完成」清单。
+2. 看 [docs/v2/roadmap.md](docs/v2/roadmap.md) 了解 V2 各阶段已完成项、实测门禁数字与未完成清单。
 3. 大改动先开 Issue 说清楚要改什么，避免重复劳动。
 
 ## 开发环境

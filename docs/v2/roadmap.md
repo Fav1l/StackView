@@ -1,9 +1,11 @@
 # StackView V2 · 本地路线与门禁
 
-> 只本地 Git 提交；旧 `main` 保持在 `a0ecdfb` 与归档远程 `archive` 不动。每阶段通过 Gate 后提交并打本地 tag，绝不 push。
+> V2 各阶段通过 Gate 后提交并打 tag。五个阶段已全部并入 `main`，仓库随后归档为只读；
+> 旧 `main`（`a0ecdfb` 及其 101 个祖提交）作为新 `main` 的第一父链完整保留。
 
 ## V2-0 基线与真源
-- orphan `next` 根提交（含上一轮 P0）；`archive` remote 禁用推送。
+- V2 基线提交（含上一轮 P0）；开发期在独立本地历史上推进，收尾时以旧 `main` 为第一父链
+  重接到 `main`（旧的 102 个提交全部保留为祖先，V2 五个提交逐一保持原树内容）。
 - 新文档 `docs/v2/*`；旧 roadmap 归档到 `docs/archive/roadmap-pre-v2.md`，`docs/roadmap.md` 仅作指针。
 - Gate：docs 链接 0 坏；旧分支/远程未变。
 
@@ -29,12 +31,17 @@
 - 内存/串线修复：关闭书或切换书时 `bump_gen()` + 清空 bitmap cache / pending 集合 / 封面键；`ImageReady`、`ImageDecodeFailed`、`BoundsReady`、`DiscoveryLoaded` 全部按 `job_gen` 丢弃过期响应（此前旧书页缓存会留存到下一本，长条漫因此额外背一份峰值）。
 - Gate 实测（Release，DPI 144，AVD 无关）：
   - `--self-test`：`ok=true`，20/20 检查通过（IME/焦点/Tab 遍历/文楷集合等）。
-  - `--bench`：`all_gate0_stress_pass=true`；`peak_ws=98.75MB`（≤100）、idle `63.17MB`（≤70）、`peak_bmp_cache=23.97MB`；漫画翻页 interval p95 `16.13ms`、长条漫滚动 p95 `16.83ms`（`max=64.12ms` 单帧尖峰仍存在）、import 主线程最大间隔 `16.33ms`；`errors=[]`。
+  - `--bench`：`all_gate0_stress_pass=true`；`peak_ws=94.32MB`（≤100）、idle `63.18MB`（≤70）、`peak_bmp_cache=23.97MB`；漫画翻页 interval p95 `16.15ms`、长条漫滚动 p95 `16.90ms`（`max=81.27ms` 单帧尖峰仍存在）、import 主线程最大间隔 `22.14ms`；`errors=[]`。
   - 视觉：`analysis/stackview/v2-win-ui4/discovery-novel.png`、`discovery-comic.png`（1792×1286，含真实在线榜单）。
   - 未完成：Windows 端没有划线/想法；`Screen::Discovery` 卡片不可点进详情；100/150/200% 三档截图只覆盖当前 150%。
 
 ## V2-E 固化
 - 证据与自检脚本、README/AGENTS/CHANGELOG 同步、APK 与 Windows release 本地构建；所有验证命令实跑并记录。未过项诚实列在 README。
+- 收尾实测：docs 链接 0 坏；token 生成零漂移且 V2 surfaces 0 裸色；`cargo fmt --check` 通过；
+  `cargo clippy --workspace --all-targets -- -D warnings` 通过；`cargo test --workspace`
+  66 passed / 4 ignored（core）+ 5 passed（windows）；Android `assembleDebug` /
+  `testDebugUnitTest`（5 通过）/ `lintDebug` 全绿。
+- 仓库随后归档为只读；CI 配置保留，供 fork 使用。
 
 ## 明确不做
-不改 GitHub、不 push、不换包名/品牌、不绕过登录付费 DRM、不做云同步/听书/自动翻页、不新增未经实测的数据源。
+不换包名/品牌、不绕过登录付费 DRM、不做云同步/听书/自动翻页、不新增未经实测的数据源。

@@ -6,4 +6,5 @@
 **现行设计语言：** [docs/v2/design-language.md](v2/design-language.md)
 **现行信息架构：** [docs/v2/information-architecture.md](v2/information-architecture.md)
 
-> V2 是本仓库 `next` 分支上的独立本地新历史；旧 `main` 与旧 GitHub 仓库保持原样，不推送。
+> V2 的五个阶段（V2-0 / A / B / C+D / E）已全部并入 `main`，仓库随后归档为只读。
+> 旧 `main`（M0 → M2.3 的历史）作为新 `main` 的第一父链完整保留，未被替换。
