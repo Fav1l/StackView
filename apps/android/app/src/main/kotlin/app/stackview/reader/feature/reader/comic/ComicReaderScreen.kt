@@ -77,12 +77,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stackview.reader.data.BookmarkItem
+import app.stackview.reader.feature.reader.common.ReaderGlyph
+import app.stackview.reader.feature.reader.common.ReaderGlyphIcon
+import app.stackview.reader.ui.accessibleClick
+import app.stackview.reader.ui.theme.SvTokens
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -90,12 +95,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val PaperBg = Color(0xFFF6F5F3)
-private val PaperInk = Color(0xFF2B2A29)
-private val NightBg = Color(0xFF393435)
-private val NightInk = Color(0xFFF1ECE4)
-private val AccentVermilion = Color(0xFFC84B2C)
-private val ChromeSurface = Color(0xFFFDFCFB)
+// V2: reader chrome shares the generated token source with the rest of the app.
+private val PaperBg = SvTokens.Colors.ReaderPaper
+private val PaperInk = SvTokens.Colors.ReaderInk
+private val NightBg = SvTokens.Colors.Night
+private val NightInk = SvTokens.Colors.NightInk
+private val AccentVermilion = SvTokens.Colors.Accent
+private val ChromeSurface = SvTokens.Colors.Surface
+private val ChromeMuted = SvTokens.Colors.ReaderMuted
+private val ChromeHairline = SvTokens.Colors.Hairline
 
 @Composable
 fun ComicReaderScreen(
@@ -157,42 +165,81 @@ fun ComicReaderScreen(
                     .fillMaxWidth()
                     .background(ChromeSurface)
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier.size(40.dp).clickable { onBack() },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .accessibleClick(label = "返回书架") { onBack() },
                     contentAlignment = Alignment.Center,
                 ) {
                     BackChevron(AccentVermilion)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(state.title, color = PaperInk, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(
+                        state.title,
+                        color = PaperInk,
+                        fontSize = SvTokens.Type.ItemTitleSize,
+                        lineHeight = SvTokens.Type.ItemTitleLine,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         state.chapters.getOrNull(state.currentChapter)?.title.orEmpty(),
-                        color = Color(0xFF7A7773),
-                        fontSize = 12.sp,
+                        color = ChromeMuted,
+                        fontSize = SvTokens.Type.MetaSize,
+                        lineHeight = SvTokens.Type.MetaLine,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = if (state.nightBg) "夜墨" else "纸白",
-                    color = AccentVermilion,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { viewModel.toggleNightBg() }.padding(10.dp),
-                )
-                Text(
-                    "目录",
-                    color = AccentVermilion,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { showNav = true }.padding(10.dp),
-                )
-                Text(
-                    "＋书签",
-                    color = AccentVermilion,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { viewModel.addPageBookmark() }.padding(10.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .accessibleClick(
+                            label = if (state.nightBg) "夜间模式：夜墨，点按切换纸白" else "夜间模式：纸白，点按切换夜墨",
+                        ) { viewModel.toggleNightBg() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ReaderGlyphIcon(
+                        glyph = if (state.nightBg) ReaderGlyph.Sun else ReaderGlyph.Moon,
+                        color = AccentVermilion,
+                        modifier = Modifier.size(SvTokens.Size.Icon),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .accessibleClick(label = "目录：章节、页格与书签") { showNav = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ReaderGlyphIcon(
+                        glyph = ReaderGlyph.Menu,
+                        color = AccentVermilion,
+                        modifier = Modifier.size(SvTokens.Size.Icon),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .accessibleClick(label = "添加本页书签") { viewModel.addPageBookmark() }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "＋书签",
+                        color = AccentVermilion,
+                        fontSize = SvTokens.Type.LabelSize,
+                        lineHeight = SvTokens.Type.LabelLine,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
 
@@ -207,7 +254,7 @@ fun ComicReaderScreen(
                     .fillMaxWidth()
                     .background(ChromeSurface)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = SvTokens.Size.Gutter, vertical = 10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ModeCapsuleToggle(
@@ -218,31 +265,63 @@ fun ComicReaderScreen(
                     Spacer(Modifier.weight(1f))
                     val posText = "第 " + (state.currentChapter + 1) + " / " + state.chapters.size + " 话 · " +
                         (state.currentPage + 1) + " / " + state.currentPageCount + " 页"
-                    Text(posText, color = Color(0xFF4A4743), fontSize = 12.sp)
+                    Text(
+                        posText,
+                        color = ChromeMuted,
+                        fontSize = SvTokens.Type.MetaSize,
+                        lineHeight = SvTokens.Type.MetaLine,
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(ChromeHairline))
+                Spacer(Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "上一话",
-                        color = if (state.currentChapter > 0) PaperInk else Color(0xFFB9B4AE),
-                        fontSize = 14.sp,
+                    val canPrev = state.currentChapter > 0
+                    val canNext = state.currentChapter + 1 < state.chapters.size
+                    Box(
                         modifier = Modifier
-                            .clickable(enabled = state.currentChapter > 0) { viewModel.jumpToChapter(-1) }
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
-                    )
-                    Text("点画面中央收起菜单", color = Color(0xFF9A948D), fontSize = 11.sp)
+                            .height(SvTokens.Size.Touch)
+                            .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+                            .accessibleClick(label = "上一话", enabled = canPrev) {
+                                viewModel.jumpToChapter(-1)
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "← 上一话",
+                            color = if (canPrev) PaperInk else ChromeHairline,
+                            fontSize = SvTokens.Type.BodySize,
+                            lineHeight = SvTokens.Type.BodyLine,
+                        )
+                    }
                     Text(
-                        "下一话",
-                        color = if (state.currentChapter + 1 < state.chapters.size) AccentVermilion else Color(0xFFB9B4AE),
-                        fontSize = 14.sp,
-                        modifier = Modifier
-                            .clickable(enabled = state.currentChapter + 1 < state.chapters.size) { viewModel.jumpToChapter(1) }
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                        "点画面中央收起菜单",
+                        color = ChromeMuted,
+                        fontSize = SvTokens.Type.LabelSize,
+                        lineHeight = SvTokens.Type.LabelLine,
                     )
+                    Box(
+                        modifier = Modifier
+                            .height(SvTokens.Size.Touch)
+                            .clip(RoundedCornerShape(SvTokens.Radius.Pill))
+                            .accessibleClick(label = "下一话", enabled = canNext) {
+                                viewModel.jumpToChapter(1)
+                            }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "下一话 →",
+                            color = if (canNext) AccentVermilion else ChromeHairline,
+                            fontSize = SvTokens.Type.BodySize,
+                            lineHeight = SvTokens.Type.BodyLine,
+                        )
+                    }
                 }
             }
         }
@@ -280,7 +359,7 @@ private fun ModeCapsuleToggle(mode: ComicMode, onSelect: (ComicMode) -> Unit, mo
     Box(
         modifier = modifier
             .height(36.dp)
-            .background(Color(0xFFF0EEEA), RoundedCornerShape(18.dp))
+            .background(SvTokens.Colors.Panel, RoundedCornerShape(18.dp))
             .padding(3.dp),
     ) {
         val density = LocalDensity.current
@@ -304,8 +383,9 @@ private fun ModeCapsuleToggle(mode: ComicMode, onSelect: (ComicMode) -> Unit, mo
             ) {
                 Text(
                     "页漫",
-                    color = if (mode == ComicMode.PAGED) AccentVermilion else Color(0xFF7D7872),
-                    fontSize = 13.sp,
+                    color = if (mode == ComicMode.PAGED) AccentVermilion else ChromeMuted,
+                    fontSize = SvTokens.Type.LabelSize,
+                    lineHeight = SvTokens.Type.LabelLine,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -315,8 +395,9 @@ private fun ModeCapsuleToggle(mode: ComicMode, onSelect: (ComicMode) -> Unit, mo
             ) {
                 Text(
                     "条漫",
-                    color = if (mode == ComicMode.STRIP) AccentVermilion else Color(0xFF7D7872),
-                    fontSize = 13.sp,
+                    color = if (mode == ComicMode.STRIP) AccentVermilion else ChromeMuted,
+                    fontSize = SvTokens.Type.LabelSize,
+                    lineHeight = SvTokens.Type.LabelLine,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -454,7 +535,7 @@ private fun StripComicContent(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(bg)) {
         val density = LocalDensity.current
-        val viewportHeightPx = with(density) { maxHeight.toPx() }.toFloat()
+        val viewportHeightPx = with(density) { maxHeight.toPx() }
         val viewWidthPx = with(density) { maxWidth.toPx() }.toInt()
 
         LaunchedEffect(state.stripItems.size) {

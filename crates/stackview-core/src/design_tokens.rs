@@ -115,7 +115,11 @@ pub mod size {
 pub fn relative_luminance(rgb: u32) -> f64 {
     fn channel(value: u32) -> f64 {
         let c = value as f64 / 255.0;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     }
     let r = channel((rgb >> 16) & 0xFF);
     let g = channel((rgb >> 8) & 0xFF);
@@ -162,9 +166,14 @@ mod tests {
 
     #[test]
     fn v2_scale_is_ordered() {
-        assert!(space::XS < space::SM && space::SM < space::MD && space::MD < space::LG);
-        assert!(type_scale::LABEL_SIZE < type_scale::BODY_SIZE);
-        assert!(type_scale::BODY_SIZE < type_scale::ITEM_TITLE_SIZE);
-        assert!(type_scale::SECTION_TITLE_SIZE < type_scale::PAGE_TITLE_SIZE);
+        // const assertions: checked at compile time (clippy assertions_on_constants).
+        const {
+            assert!(space::XS < space::SM);
+            assert!(space::SM < space::MD);
+            assert!(space::MD < space::LG);
+            assert!(type_scale::LABEL_SIZE < type_scale::BODY_SIZE);
+            assert!(type_scale::BODY_SIZE < type_scale::ITEM_TITLE_SIZE);
+            assert!(type_scale::SECTION_TITLE_SIZE < type_scale::PAGE_TITLE_SIZE);
+        }
     }
 }

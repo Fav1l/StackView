@@ -19,6 +19,7 @@ pub const WM_APP_CORE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 4
 pub enum DbJob {
     DiscoveryLoad {
         job_gen: u64,
+        force_refresh: bool,
     },
     RefreshShelf {
         job_gen: u64,
@@ -179,6 +180,7 @@ pub enum UiEvent {
         ok: bool,
     },
     ImageDecodeFailed {
+        job_gen: u64,
         key: String,
         path: String,
         error: String,
@@ -246,15 +248,40 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                 wic::init_com_mta();
                 while let Ok(job) = db_rx.recv() {
                     match job {
-                        DbJob::DiscoveryLoad { job_gen } => {
-                            // Windows 端在线发现：共享 core 的 platform.jiuai.home（小说）+ platform.lizi.rank（漫画）双轨。
-                            let home = core.invoke(&serde_json::json!({ "v": 1, "verb": "platform.jiuai.home", "args": {} }).to_string());
-                            let rank = core.invoke(&serde_json::json!({ "v": 1, "verb": "platform.lizi.rank", "args": {} }).to_string());
-                            let raw = serde_json::json!({
-                                "novel": serde_json::from_str::<serde_json::Value>(&home).unwrap_or(serde_json::Value::Null),
-                                "comic": serde_json::from_str::<serde_json::Value>(&rank).unwrap_or(serde_json::Value::Null),
-                            }).to_string();
-                            push_event(&q, hwnd_raw, UiEvent::DiscoveryLoaded { job_gen, raw });
+                        DbJob::DiscoveryLoad { job_gen, force_refresh } => {
+                            // Windows V2 discovery: same real core verbs as Android
+                            // (jiuai channel + home fallback, lizi rank + home tags).
+                            // Unwrap the core envelope once here so paint code sees plain data,
+                            // or an {ok:false,error:{message}} object it can surface honestly.
+                            let call = |verb: &str, args: serde_json::Value| -> serde_json::Value {
+                                let req = serde_json::json!({ "v": 1, "verb": verb, "args": args }).to_string();
+                                let out = serde_json::from_str::<serde_json::Value>(&core.invoke(&req))
+                                    .unwrap_or(serde_json::Value::Null);
+                                if out.get("ok").and_then(|b| b.as_bool()) == Some(true) {
+                                    out.get("data").cloned().unwrap_or(serde_json::Value::Null)
+                                } else {
+                                    out
+                                }
+                            };
+                            // Publish each rail as soon as it is ready: a slow/failing
+                            // comic gateway must never hold the novel rail at "loading".
+                            let novel = call("platform.jiuai.channel", serde_json::json!({ "channel": "boy", "refresh": force_refresh }));
+                            let novel_home = call("platform.jiuai.home", serde_json::json!({ "refresh": force_refresh }));
+                            let mut payload = serde_json::Map::new();
+                            payload.insert("novel".into(), novel);
+                            payload.insert("novel_home".into(), novel_home);
+                            push_event(&q, hwnd_raw, UiEvent::DiscoveryLoaded {
+                                job_gen,
+                                raw: serde_json::Value::Object(payload.clone()).to_string(),
+                            });
+                            let rank = call("platform.lizi.rank", serde_json::json!({ "refresh": force_refresh }));
+                            let comic_home = call("platform.lizi.home", serde_json::json!({ "refresh": force_refresh }));
+                            payload.insert("comic".into(), rank);
+                            payload.insert("comic_home".into(), comic_home);
+                            push_event(&q, hwnd_raw, UiEvent::DiscoveryLoaded {
+                                job_gen,
+                                raw: serde_json::Value::Object(payload).to_string(),
+                            });
                         }
                         DbJob::RefreshShelf { job_gen } => {
                             push_shelf(&core, &q, hwnd_raw, job_gen);
@@ -387,7 +414,7 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                             if let Ok(info) = &bounds
                                 && info.height > 4096 {
                                     if gen_handle.load(Ordering::Relaxed) == job_gen {
-                                        push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { key, path, error: "源图高度超过4096px，按规则拒绝整图入GPU缓存（应走窗口切片）".to_string() });
+                                        push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { job_gen, key, path, error: "源图高度超过4096px，按规则拒绝整图入GPU缓存（应走窗口切片）".to_string() });
                                     }
                                     continue;
                                 }
@@ -402,7 +429,7 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                                 }
                                 Err(e) => {
                                     if gen_handle.load(Ordering::Relaxed) == job_gen {
-                                        push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { key, path, error: e });
+                                        push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { job_gen, key, path, error: e });
                                     }
                                 }
                             }
@@ -424,7 +451,7 @@ pub fn start_workers(core: Arc<CoreEngine>, hwnd_raw: isize) -> WorkerHandle {
                                     }
                                     Err(e) => {
                                         if gen_handle.load(Ordering::Relaxed) == job_gen {
-                                            push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { key, path, error: e });
+                                            push_event(&q, hwnd_raw, UiEvent::ImageDecodeFailed { job_gen, key, path, error: e });
                                         }
                                     }
                                 }

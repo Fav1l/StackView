@@ -30,8 +30,8 @@ use reader_text::{TextReader, TextStyleCfg};
 use stackview_core::command::CoreEngine;
 use stackview_core::domain::{BookRecord, ContentKind, Locator, ProgressRecord};
 use ui_draw::{
-    DEEP_VERMILION, HAIRLINE, INK, INK_SUB, NIGHT_BG, NIGHT_FG, PAPER_BG, Painter, SURFACE,
-    VERMILION, make_text_format,
+    ACCENT, COVER_COLORS, DEEP_VERMILION, HAIRLINE, INK, INK_SUB, NIGHT_BG, NIGHT_FG, PAPER_BG,
+    Painter, SURFACE, UI_BG, VERMILION, make_text_format,
 };
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -78,6 +78,7 @@ pub const ID_BTN_FILTER_TEXT: u16 = 205;
 pub const ID_BTN_FILTER_IMAGE: u16 = 206;
 pub const ID_BTN_CONTINUE: u16 = 207;
 pub const ID_BTN_CLEAR_CACHE: u16 = 208;
+pub const ID_BTN_DISCOVERY: u16 = 209;
 pub const ID_BTN_BACK: u16 = 220;
 pub const ID_BTN_PREV_CH: u16 = 221;
 pub const ID_BTN_NEXT_CH: u16 = 222;
@@ -327,6 +328,8 @@ pub struct App {
     pub pending_snap_to_page_top: bool,
     pub screen: Screen,
     pub discovery_raw: Option<String>,
+    /// 0 = 小说, 1 = 漫画 (V2 discovery rails switch independently of the shelf).
+    pub discovery_rail: u8,
     pub open_gen: u64,
     pub chapter_gen: u64,
     pub pending_open_book: Option<String>,
@@ -459,6 +462,7 @@ impl App {
             pending_snap_to_page_top: false,
             screen: Screen::Shelf,
             discovery_raw: None,
+            discovery_rail: 0,
             open_gen: 0,
             chapter_gen: 0,
             pending_open_book: None,
@@ -616,6 +620,7 @@ impl App {
             (ID_BTN_FILTER_IMAGE, "漫画"),
             (ID_BTN_CONTINUE, "继续读"),
             (ID_BTN_CLEAR_CACHE, "清缓存"),
+            (ID_BTN_DISCOVERY, "发现"),
             (ID_BTN_BACK, "返回书架"),
             (ID_BTN_PREV_CH, "上一章"),
             (ID_BTN_NEXT_CH, "下一章"),
@@ -649,6 +654,7 @@ impl App {
     pub fn is_accent_button(&self, id: u16) -> bool {
         match id {
             ID_BTN_CONTINUE => true,
+            ID_BTN_DISCOVERY => self.screen == Screen::Discovery,
             ID_BTN_FILTER_ALL => self.shelf.filter == library::ShelfFilter::All,
             ID_BTN_FILTER_TEXT => self.shelf.filter == library::ShelfFilter::Text,
             ID_BTN_FILTER_IMAGE => self.shelf.filter == library::ShelfFilter::Image,
@@ -703,6 +709,7 @@ impl App {
         place_btn(ID_BTN_IMPORT_CBZ, (140.0, 112.0, 104.0, 32.0), shelf_vis);
         place_btn(ID_BTN_IMPORT_FOLDER, (252.0, 112.0, 116.0, 32.0), shelf_vis);
         place_btn(ID_BTN_CLEAR_CACHE, (376.0, 112.0, 88.0, 32.0), shelf_vis);
+        place_btn(ID_BTN_DISCOVERY, (476.0, 112.0, 88.0, 32.0), shelf_vis);
 
         let notice_present = self.shelf.importing || self.shelf.notice.is_some();
         let sl = library::shelf_layout(w, h, self.shelf.continue_book().is_some(), notice_present);
@@ -730,7 +737,12 @@ impl App {
             false
         };
         let top_vis = is_text || is_comic;
-        place_btn(ID_BTN_BACK, (16.0, 10.0, 92.0, 32.0), top_vis);
+        let is_discovery = self.screen == Screen::Discovery;
+        if is_discovery {
+            place_btn(ID_BTN_BACK, (w - 124.0, 16.0, 104.0, 32.0), true);
+        } else {
+            place_btn(ID_BTN_BACK, (16.0, 10.0, 92.0, 32.0), top_vis);
+        }
         place_btn(ID_BTN_TOC, (116.0, 10.0, 76.0, 32.0), top_vis && chrome);
         place_btn(
             ID_BTN_BOOKMARK,
@@ -1043,6 +1055,23 @@ impl App {
         let _ = hwnd;
     }
 
+    /// Enter (or refresh) the V2 editorial discovery screen. Online fetch stays
+    /// on the DB worker; a forced refresh asks the shared core to bypass its TTL.
+    pub fn enter_discovery(&mut self, hwnd: HWND, force_refresh: bool) {
+        self.screen = Screen::Discovery;
+        self.uia_update_snapshot();
+        let g = self.w().next_gen();
+        self.w().post_db(DbJob::DiscoveryLoad {
+            job_gen: g,
+            force_refresh,
+        });
+        self.layout_controls(hwnd);
+        self.dirty = true;
+        unsafe {
+            let _ = InvalidateRect(Some(hwnd), None, false);
+        }
+    }
+
     pub fn request_text_body(&mut self, ch: u32) {
         let Some(tr) = self.text_reader.as_ref() else {
             return;
@@ -1201,6 +1230,14 @@ impl App {
         self.book_style_override = None;
         self.book_style_book_id = None;
         self.save_progress_now("leave_reader");
+        // V2 memory hygiene: a closed book's decoded pages/windows must not stay
+        // resident while the next (possibly tall-strip) book opens.
+        self.w().bump_gen();
+        self.cache.clear();
+        self.pending_images.clear();
+        self.pending_window_decodes = 0;
+        self.cover_keys.clear();
+        self.cover_bounds_requested.clear();
         self.screen = Screen::Shelf;
         self.uia_update_snapshot();
         self.text_reader = None;
@@ -1247,7 +1284,10 @@ impl App {
         }
         for ev in events {
             match ev {
-                UiEvent::DiscoveryLoaded { raw, .. } => {
+                UiEvent::DiscoveryLoaded { job_gen, raw } => {
+                    if job_gen != self.w().current_gen() {
+                        continue;
+                    }
                     self.discovery_raw = Some(raw);
                     self.dirty = true;
                 }
@@ -1348,6 +1388,10 @@ impl App {
                         continue;
                     }
                     self.pending_open_book = None;
+                    self.w().bump_gen();
+                    self.cache.clear();
+                    self.pending_images.clear();
+                    self.pending_window_decodes = 0;
                     if let Some(p) = &progress {
                         self.shelf.progress.insert(book.id.clone(), p.clone());
                     }
@@ -1458,7 +1502,15 @@ impl App {
                     }
                     self.dirty = true;
                 }
-                UiEvent::ImageDecodeFailed { key, path, error } => {
+                UiEvent::ImageDecodeFailed {
+                    job_gen,
+                    key,
+                    path,
+                    error,
+                } => {
+                    if job_gen != self.w().current_gen() {
+                        continue;
+                    }
                     self.pending_images.remove(&key);
                     if key.starts_with("win:") {
                         self.pending_window_decodes = self.pending_window_decodes.saturating_sub(1);
@@ -1471,6 +1523,7 @@ impl App {
                     self.dirty = true;
                 }
                 UiEvent::ImageReady {
+                    job_gen,
                     key,
                     width,
                     height,
@@ -1479,6 +1532,9 @@ impl App {
                     pixels,
                     ..
                 } => {
+                    if job_gen != self.w().current_gen() {
+                        continue;
+                    }
                     if key.starts_with("win:") {
                         static WIN_RD_N: std::sync::atomic::AtomicUsize =
                             std::sync::atomic::AtomicUsize::new(0);
@@ -1518,7 +1574,10 @@ impl App {
                     }
                     self.dirty = true;
                 }
-                UiEvent::BoundsReady { items, .. } => {
+                UiEvent::BoundsReady { job_gen, items } => {
+                    if job_gen != self.w().current_gen() {
+                        continue;
+                    }
                     let mut cover_jobs = Vec::new();
                     for (p, w, h) in items {
                         if let Some(cr) = self.comic_reader.as_mut() {
@@ -1723,6 +1782,7 @@ impl App {
                 self.w().post_db(DbJob::ClearCache { job_gen: 1 });
                 self.shelf.importing = false;
             }
+            ID_BTN_DISCOVERY => self.enter_discovery(hwnd, false),
             ID_BTN_CONTINUE => {
                 if let Some(cb) = self.shelf.continue_book().cloned() {
                     self.open_book(hwnd, &cb.id);
@@ -3129,7 +3189,7 @@ impl App {
                     &self.cover_keys,
                 );
             }
-            Screen::Discovery => self.draw_discovery_screen(&mut p, w, h),
+            Screen::Discovery => self.draw_discovery_v2(&mut p, w, h),
             Screen::Text => self.draw_text_screen(&mut p, w, h),
             Screen::Comic => self.draw_comic_screen(&mut p, w, h),
         }
@@ -3581,7 +3641,19 @@ unsafe extern "system" fn wnd_proc(
                                 }
                             }
                         }
-                        Screen::Discovery => {}
+                        Screen::Discovery => {
+                            if (86.0..126.0).contains(&y) && (24.0..300.0).contains(&x) {
+                                let rail = if x < 148.0 { 0u8 } else { 1u8 };
+                                if app.discovery_rail != rail {
+                                    app.discovery_rail = rail;
+                                    app.dirty = true;
+                                    let _ = InvalidateRect(Some(hwnd), None, false);
+                                }
+                            } else if x >= w - 232.0 && x <= w - 136.0 && (14.0..56.0).contains(&y)
+                            {
+                                app.enter_discovery(hwnd, true);
+                            }
+                        }
                     }
                 }
                 return LRESULT(0);
@@ -3612,9 +3684,29 @@ unsafe extern "system" fn wnd_proc(
                     }
                     let ctrl = app.ctrl_down || key_pressed(VK_CONTROL.0);
                     if vk == 0x44 && app.screen == Screen::Shelf {
-                        app.screen = Screen::Discovery;
-                        let g = app.w().next_gen();
-                        app.w().post_db(DbJob::DiscoveryLoad { job_gen: g });
+                        app.enter_discovery(hwnd, false);
+                        return LRESULT(0);
+                    }
+                    if app.screen == Screen::Discovery {
+                        if vk == 0x31 || vk == VK_LEFT.0 {
+                            app.discovery_rail = 0;
+                            app.dirty = true;
+                            let _ = InvalidateRect(Some(hwnd), None, false);
+                            return LRESULT(0);
+                        }
+                        if vk == 0x32 || vk == VK_RIGHT.0 {
+                            app.discovery_rail = 1;
+                            app.dirty = true;
+                            let _ = InvalidateRect(Some(hwnd), None, false);
+                            return LRESULT(0);
+                        }
+                        if vk == 0x52 {
+                            app.enter_discovery(hwnd, true);
+                            return LRESULT(0);
+                        }
+                    }
+                    if app.screen == Screen::Discovery && vk == VK_ESCAPE.0 {
+                        app.go_back_shelf(hwnd);
                         let _ = InvalidateRect(Some(hwnd), None, false);
                         return LRESULT(0);
                     }
@@ -4273,6 +4365,697 @@ impl App {
                 y += 6.0;
                 if y > h - 30.0 {
                     break;
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// V2 editorial discovery (Windows)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct DiscItem {
+    title: String,
+    badge: String,
+    extra: String,
+    updated: String,
+    meta: String,
+}
+
+fn disc_items(v: Option<&serde_json::Value>, key: &str) -> Vec<DiscItem> {
+    let Some(arr) = v.and_then(|x| x.get(key)).and_then(|x| x.as_array()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for it in arr {
+        let Some(o) = it.as_object() else { continue };
+        let title = o
+            .get("title")
+            .or_else(|| o.get("name"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            continue;
+        }
+        let badge = o
+            .get("badge")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let extra = o
+            .get("extra")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let updated = o
+            .get("updated_text")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let meta = [badge.as_str(), extra.as_str(), updated.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        out.push(DiscItem {
+            title,
+            badge,
+            extra,
+            updated,
+            meta,
+        });
+    }
+    out
+}
+
+fn disc_strings(v: Option<&serde_json::Value>, key: &str) -> Vec<String> {
+    let Some(arr) = v.and_then(|x| x.get(key)).and_then(|x| x.as_array()) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|it| {
+            it.as_str()
+                .or_else(|| {
+                    it.as_array()
+                        .and_then(|p| p.first())
+                        .and_then(|x| x.as_str())
+                })
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn disc_err(v: Option<&serde_json::Value>) -> Option<String> {
+    let x = v?;
+    if x.get("ok").and_then(|b| b.as_bool()) == Some(false) {
+        let msg = x
+            .get("error")
+            .and_then(|e| e.get("message").or(Some(e)))
+            .and_then(|m| m.as_str())
+            .unwrap_or("来源返回错误");
+        return Some(msg.chars().take(120).collect());
+    }
+    x.get("error")
+        .and_then(|e| e.as_str())
+        .map(|s| s.chars().take(120).collect())
+}
+
+fn disc_sections(v: Option<&serde_json::Value>) -> Vec<(String, Vec<DiscItem>)> {
+    let Some(arr) = v.and_then(|x| x.get("sections")).and_then(|x| x.as_array()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for sec in arr {
+        let title = sec
+            .get("title")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let Some(items_arr) = sec.get("items").and_then(|x| x.as_array()) else {
+            continue;
+        };
+        let mut items = Vec::new();
+        for it in items_arr {
+            let Some(o) = it.as_object() else { continue };
+            let title = o
+                .get("title")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if title.is_empty() {
+                continue;
+            }
+            let badge = o
+                .get("badge")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let extra = o
+                .get("extra")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let updated = o
+                .get("updated_text")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let meta = [badge.as_str(), extra.as_str(), updated.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            items.push(DiscItem {
+                title,
+                badge,
+                extra,
+                updated,
+                meta,
+            });
+        }
+        if !items.is_empty() {
+            out.push((title, items));
+        }
+    }
+    out
+}
+
+fn disc_status(raw: Option<&serde_json::Value>) -> String {
+    let Some(raw) = raw else {
+        return "正在读取就爱文学 / 栗子…".to_string();
+    };
+    let keys = ["novel", "novel_home", "comic", "comic_home"];
+    let vals: Vec<&serde_json::Value> = keys.iter().filter_map(|k| raw.get(*k)).collect();
+    let ok_any = vals
+        .iter()
+        .any(|v| v.get("ok").and_then(|b| b.as_bool()) != Some(false));
+    let err_any = vals.iter().any(|v| {
+        disc_err(Some(v)).is_some() || v.get("ok").and_then(|b| b.as_bool()) == Some(false)
+    });
+    let stale = vals
+        .iter()
+        .any(|v| v.get("stale").and_then(|b| b.as_bool()) == Some(true));
+    if !ok_any && err_any {
+        "来源暂不可用 · R 重试".to_string()
+    } else if stale {
+        "缓存快照 · R 刷新".to_string()
+    } else if ok_any {
+        "在线已更新 · R 刷新".to_string()
+    } else {
+        "等待数据 · R 刷新".to_string()
+    }
+}
+
+fn disc_cover(
+    ui: &library::UiFonts,
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    title: &str,
+    idx: usize,
+    glyph: bool,
+) {
+    let base = COVER_COLORS[idx % COVER_COLORS.len()];
+    p.round_rect(x, y, w, h, 7.0, base, 1.0);
+    // Editorial typographic cover (no remote image fetch in this pass).
+    p.rect(
+        x + w * 0.11,
+        y + h * 0.12,
+        w * 0.055,
+        h * 0.72,
+        0xF6F5F3,
+        0.20,
+    );
+    p.rect(x + w * 0.68, y + h * 0.11, w * 0.17, 3.0, ACCENT, 0.95);
+    p.rect(x + w * 0.68, y + h * 0.80, w * 0.17, 3.0, 0xF6F5F3, 0.55);
+    if glyph {
+        let g = title
+            .trim_matches(|c| c == '《' || c == '》' || c == '「' || c == '」')
+            .chars()
+            .find(|c| !c.is_whitespace())
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "栈".into());
+        p.text(&g, &ui.cover_glyph, x, y + h * 0.29, w, h * 0.42, 0xFCFAF5);
+    }
+}
+
+fn disc_empty_panel(p: &mut Painter, ui: &library::UiFonts, w: f32, title: &str, detail: &str) {
+    p.round_rect(24.0, 150.0, w - 48.0, 252.0, 14.0, SURFACE, 1.0);
+    p.outline(24.0, 150.0, w - 48.0, 252.0, 14.0, HAIRLINE, 1.0);
+    p.rect(24.0, 150.0, 3.0, 252.0, ACCENT, 1.0);
+    p.text(title, &ui.hero, 52.0, 182.0, w - 112.0, 38.0, INK);
+    p.text(detail, &ui.body, 52.0, 232.0, w - 112.0, 74.0, INK_SUB);
+    p.text(
+        "R 重试 · Esc 或右上角“返回书架”离开",
+        &ui.small,
+        52.0,
+        350.0,
+        w - 112.0,
+        18.0,
+        INK_SUB,
+    );
+}
+
+fn disc_rank_row(
+    ui: &library::UiFonts,
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    w: f32,
+    item: &DiscItem,
+    idx: usize,
+) -> f32 {
+    disc_cover(ui, p, x, y + 2.0, 48.0, 64.0, &item.title, idx, false);
+    let rk = format!("{:02}", idx + 1);
+    p.text(
+        &rk,
+        &ui.body,
+        x + 58.0,
+        y + 2.0,
+        24.0,
+        20.0,
+        if idx < 3 { DEEP_VERMILION } else { INK_SUB },
+    );
+    p.text(
+        &item.title,
+        &ui.body,
+        x + 84.0,
+        y + 1.0,
+        w - 84.0,
+        22.0,
+        INK,
+    );
+    let line1 = [item.badge.as_str(), item.extra.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if !line1.is_empty() {
+        p.text(
+            &line1,
+            &ui.small,
+            x + 84.0,
+            y + 23.0,
+            w - 84.0,
+            16.0,
+            INK_SUB,
+        );
+    }
+    if !item.updated.is_empty() {
+        p.text(
+            &item.updated,
+            &ui.small,
+            x + 84.0,
+            y + 40.0,
+            w - 84.0,
+            16.0,
+            INK_SUB,
+        );
+    }
+    p.rect(x, y + 72.0, w, 1.0, HAIRLINE, 1.0);
+    78.0
+}
+
+fn disc_novel_plain_row(
+    ui: &library::UiFonts,
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    w: f32,
+    item: &DiscItem,
+    idx: usize,
+) -> f32 {
+    let rk = format!("{:02}", idx + 1);
+    p.text(
+        &rk,
+        &ui.body,
+        x,
+        y + 2.0,
+        24.0,
+        20.0,
+        if idx < 3 { DEEP_VERMILION } else { INK_SUB },
+    );
+    p.text(
+        &item.title,
+        &ui.body,
+        x + 28.0,
+        y + 1.0,
+        w - 28.0,
+        22.0,
+        INK,
+    );
+    if !item.meta.is_empty() {
+        p.text(
+            &item.meta,
+            &ui.small,
+            x + 28.0,
+            y + 23.0,
+            w - 28.0,
+            16.0,
+            INK_SUB,
+        );
+    }
+    p.rect(x, y + 46.0, w, 1.0, HAIRLINE, 1.0);
+    52.0
+}
+
+impl App {
+    pub fn draw_discovery_v2(&mut self, p: &mut Painter, w: f32, h: f32) {
+        let raw_text = self.discovery_raw.clone();
+        let raw: Option<serde_json::Value> = raw_text
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok());
+        let ui = &self.ui_fonts;
+
+        p.rect(0.0, 0.0, w, h, UI_BG, 1.0);
+        p.brand_mark(20.0, 14.0, 34.0);
+        p.text("栈View", &ui.brand, 64.0, 8.0, 120.0, 34.0, INK);
+        p.text(
+            "V2 · 编辑台 / EDITORIAL BENCH",
+            &ui.brand_sub,
+            64.0,
+            41.0,
+            320.0,
+            16.0,
+            INK_SUB,
+        );
+        p.text(
+            "刷新 · R",
+            &ui.body,
+            w - 226.0,
+            23.0,
+            84.0,
+            22.0,
+            DEEP_VERMILION,
+        );
+        p.rect(20.0, 64.0, (w - 40.0).max(1.0), 1.0, HAIRLINE, 1.0);
+
+        let rail0 = self.discovery_rail == 0;
+        p.text(
+            "01",
+            &ui.small,
+            24.0,
+            92.0,
+            24.0,
+            16.0,
+            if rail0 { DEEP_VERMILION } else { INK_SUB },
+        );
+        p.text(
+            "小说",
+            &ui.title,
+            48.0,
+            84.0,
+            76.0,
+            30.0,
+            if rail0 { INK } else { INK_SUB },
+        );
+        if rail0 {
+            p.rect(24.0, 120.0, 100.0, 2.0, ACCENT, 1.0);
+        }
+        p.text(
+            "02",
+            &ui.small,
+            152.0,
+            92.0,
+            24.0,
+            16.0,
+            if !rail0 { DEEP_VERMILION } else { INK_SUB },
+        );
+        p.text(
+            "漫画",
+            &ui.title,
+            176.0,
+            84.0,
+            76.0,
+            30.0,
+            if !rail0 { INK } else { INK_SUB },
+        );
+        if !rail0 {
+            p.rect(152.0, 120.0, 100.0, 2.0, ACCENT, 1.0);
+        }
+
+        let status = disc_status(raw.as_ref());
+        p.text(
+            &status,
+            &ui.small,
+            (w - 566.0).max(324.0),
+            94.0,
+            318.0,
+            18.0,
+            INK_SUB,
+        );
+        p.text(
+            "← → 切轨 · R 刷新",
+            &ui.small,
+            (w - 566.0).max(324.0),
+            112.0,
+            318.0,
+            16.0,
+            INK_SUB,
+        );
+
+        let Some(raw) = raw else {
+            p.text(
+                "正在读取在线发现…（就爱文学 / 栗子）",
+                &ui.body,
+                24.0,
+                150.0,
+                w - 48.0,
+                24.0,
+                INK_SUB,
+            );
+            return;
+        };
+
+        let novel = raw.get("novel");
+        let novel_home = raw.get("novel_home");
+        let comic = raw.get("comic");
+        let comic_home = raw.get("comic_home");
+
+        let margin = 24.0;
+        let gap = 16.0;
+        let col_w = ((w - margin * 2.0 - gap * 2.0) / 3.0).max(220.0);
+        let top = 144.0;
+        let bottom = (h - 24.0).max(top + 120.0);
+        let x0 = margin;
+        let x1 = x0 + col_w + gap;
+        let x2 = x1 + col_w + gap;
+
+        if rail0 {
+            let err = disc_err(novel).or_else(|| disc_err(novel_home));
+            let mut guess = disc_items(novel, "guess");
+            if guess.is_empty() {
+                guess = disc_items(novel_home, "editor_picks");
+            }
+            if guess.is_empty() {
+                guess = disc_items(novel_home, "latest_items");
+            }
+            let mut hot = disc_items(novel, "hot_items");
+            if hot.is_empty() {
+                hot = disc_items(novel_home, "hot_items");
+            }
+            if hot.is_empty() {
+                hot = disc_items(novel_home, "rank_items");
+            }
+            let mut serial = disc_items(novel, "serial_items");
+            if serial.is_empty() {
+                serial = disc_items(novel_home, "latest_items");
+            }
+            if guess.is_empty() && hot.is_empty() && serial.is_empty() {
+                disc_empty_panel(
+                    p,
+                    ui,
+                    w,
+                    "小说发现暂不可用",
+                    err.as_deref()
+                        .unwrap_or("就爱文学频道与备选首页均无内容，请检查网络或按 R 重试。"),
+                );
+                return;
+            }
+
+            // Column 01 · 猜你喜欢（lead + index rows）
+            p.text("01", &ui.small, x0, top + 4.0, 26.0, 16.0, DEEP_VERMILION);
+            p.text(
+                "猜你喜欢",
+                &ui.section,
+                x0 + 28.0,
+                top,
+                col_w - 28.0,
+                28.0,
+                INK,
+            );
+            p.rect(x0, top + 34.0, col_w, 1.0, HAIRLINE, 1.0);
+            let mut y = top + 48.0;
+            if let Some(lead) = guess.first() {
+                let tw = (col_w * 0.36).clamp(104.0, 132.0);
+                let th = tw * 4.0 / 3.0;
+                disc_cover(ui, p, x0, y, tw, th, &lead.title, 0, true);
+                let tx = x0 + tw + 14.0;
+                let twidth = (col_w - tw - 14.0).max(60.0);
+                p.text(&lead.title, &ui.title, tx, y + 2.0, twidth, 56.0, INK);
+                if !lead.badge.is_empty() {
+                    p.text(
+                        &lead.badge,
+                        &ui.small,
+                        tx,
+                        y + 64.0,
+                        twidth,
+                        16.0,
+                        DEEP_VERMILION,
+                    );
+                }
+                if !lead.extra.is_empty() {
+                    p.text(&lead.extra, &ui.small, tx, y + 82.0, twidth, 16.0, INK_SUB);
+                }
+                if !lead.updated.is_empty() {
+                    p.text(
+                        &lead.updated,
+                        &ui.small,
+                        tx,
+                        y + 100.0,
+                        twidth,
+                        16.0,
+                        INK_SUB,
+                    );
+                }
+                y += th + 16.0;
+            }
+            if y < bottom - 20.0 {
+                p.rect(x0, y, col_w, 1.0, HAIRLINE, 1.0);
+                y += 12.0;
+            }
+            for (i, it) in guess.iter().skip(1).enumerate() {
+                if y + 50.0 > bottom {
+                    break;
+                }
+                y += disc_novel_plain_row(ui, p, x0, y, col_w, it, i + 1);
+            }
+
+            // Column 02 · 热门分类
+            p.text("02", &ui.small, x1, top + 4.0, 26.0, 16.0, DEEP_VERMILION);
+            p.text(
+                "热门分类",
+                &ui.section,
+                x1 + 28.0,
+                top,
+                col_w - 28.0,
+                28.0,
+                INK,
+            );
+            let tabs = disc_strings(novel, "hot_tabs");
+            if tabs.is_empty() {
+                p.rect(x1, top + 34.0, col_w, 1.0, HAIRLINE, 1.0);
+            } else {
+                p.text(
+                    &tabs.join(" / "),
+                    &ui.small,
+                    x1 + 28.0,
+                    top + 30.0,
+                    col_w - 28.0,
+                    16.0,
+                    INK_SUB,
+                );
+                p.rect(x1, top + 50.0, col_w, 1.0, HAIRLINE, 1.0);
+            }
+            let mut y2 = if tabs.is_empty() {
+                top + 48.0
+            } else {
+                top + 62.0
+            };
+            if hot.is_empty() {
+                p.text("热门分类暂无内容", &ui.small, x1, y2, col_w, 18.0, INK_SUB);
+            }
+            for (i, it) in hot.iter().enumerate() {
+                if y2 + 76.0 > bottom {
+                    break;
+                }
+                y2 += disc_rank_row(ui, p, x1, y2, col_w, it, i);
+            }
+
+            // Column 03 · 火热连载
+            p.text("03", &ui.small, x2, top + 4.0, 26.0, 16.0, DEEP_VERMILION);
+            p.text(
+                "火热连载",
+                &ui.section,
+                x2 + 28.0,
+                top,
+                col_w - 28.0,
+                28.0,
+                INK,
+            );
+            p.rect(x2, top + 34.0, col_w, 1.0, HAIRLINE, 1.0);
+            let mut y3 = top + 48.0;
+            if serial.is_empty() {
+                p.text("连载列表暂无内容", &ui.small, x2, y3, col_w, 18.0, INK_SUB);
+            }
+            for (i, it) in serial.iter().enumerate() {
+                if y3 + 76.0 > bottom {
+                    break;
+                }
+                y3 += disc_rank_row(ui, p, x2, y3, col_w, it, i);
+            }
+        } else {
+            let err = disc_err(comic).or_else(|| disc_err(comic_home));
+            let sections = disc_sections(comic);
+            if sections.is_empty() {
+                disc_empty_panel(
+                    p,
+                    ui,
+                    w,
+                    "漫画发现暂不可用",
+                    err.as_deref()
+                        .unwrap_or("栗子排行暂无内容，请检查网络或按 R 重试。"),
+                );
+                return;
+            }
+            let tags = disc_strings(comic_home, "tab_tags");
+            if !tags.is_empty() {
+                p.text(
+                    &format!("频道 · {}", tags.join(" / ")),
+                    &ui.small,
+                    margin,
+                    top - 10.0,
+                    w - margin * 2.0,
+                    16.0,
+                    INK_SUB,
+                );
+            }
+            let ctop = if tags.is_empty() { top } else { top + 12.0 };
+            for (si, (sec_title, items)) in sections.iter().take(3).enumerate() {
+                let x = margin + si as f32 * (col_w + gap);
+                p.text(
+                    &format!("{:02}", si + 1),
+                    &ui.small,
+                    x,
+                    ctop + 4.0,
+                    26.0,
+                    16.0,
+                    DEEP_VERMILION,
+                );
+                p.text(
+                    if sec_title.is_empty() {
+                        "漫画排行"
+                    } else {
+                        sec_title.as_str()
+                    },
+                    &ui.section,
+                    x + 28.0,
+                    ctop,
+                    col_w - 78.0,
+                    28.0,
+                    INK,
+                );
+                p.text(
+                    &format!("TOP {:02}", items.len().min(99)),
+                    &ui.small,
+                    x + col_w - 48.0,
+                    ctop + 6.0,
+                    48.0,
+                    16.0,
+                    INK_SUB,
+                );
+                p.rect(x, ctop + 34.0, col_w, 1.0, HAIRLINE, 1.0);
+                let mut y = ctop + 48.0;
+                for (i, it) in items.iter().enumerate() {
+                    if y + 76.0 > bottom {
+                        break;
+                    }
+                    y += disc_rank_row(ui, p, x, y, col_w, it, i);
                 }
             }
         }

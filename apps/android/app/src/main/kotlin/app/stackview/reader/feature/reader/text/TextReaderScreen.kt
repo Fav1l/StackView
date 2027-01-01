@@ -12,7 +12,10 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stackview.reader.feature.reader.common.*
 import app.stackview.reader.ui.accessibleClick
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -253,20 +257,37 @@ fun TextReaderScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages.size) {
-            detectTapGestures(onLongPress = { pos ->
-                android.util.Log.i("TextReader", "longpress at y=" + pos.y)
-                val ls = pages.getOrNull(pageIndex)?.lines ?: return@detectTapGestures
-                var y = topPadPx.toFloat()
-                for (line in ls) {
-                    y += line.gapBeforePx
-                    if (pos.y >= y && pos.y < y + line.heightPx) {
-                        selQuote = line.text; selStart = line.start; selEnd = line.start + line.text.length
-                        break
+        // 长按选区必须抢在翻页组件之前拿到指针：PTQ 在 Main pass 就消费事件，
+        // 父层的 detectTapGestures 永远收不到长按。这里在 Initial pass 自己计时，
+        // 长按命中后消费后续事件，避免松手时又被当成一次翻页或开关菜单。
+        Box(modifier = Modifier.fillMaxSize().pointerInput(pageIndex, chapterIndex, pages) {
+            val longPressMs = viewConfiguration.longPressTimeoutMillis
+            val slop = viewConfiguration.touchSlop
+            awaitPointerEventScope {
+                while (true) {
+                    val first = awaitPointerEvent(PointerEventPass.Initial)
+                    val down = first.changes.firstOrNull {
+                        it.changedToDownIgnoreConsumed()
+                    } ?: continue
+                    if (first.changes.size != 1) continue
+                    val startPos = down.position
+                    val startTime = down.uptimeMillis
+                    var moved = false
+                    var fired = false
+                    while (true) {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if ((c.position - startPos).getDistance() > slop) moved = true
+                        if (!fired && !moved && c.uptimeMillis - startTime >= longPressMs) {
+                            fired = true
+                            android.util.Log.i("TextReader", "longpress(initial) at y=" + startPos.y)
+                            handleLongPress(startPos)
+                        }
+                        if (fired) c.consume()
+                        if (!c.pressed) break
                     }
-                    y += line.heightPx
                 }
-            })
+            }
         }) {
             key(chapterIndex) {
                 if (style.pageMode == 0) {
@@ -520,26 +541,139 @@ fun TextReaderScreen(
         val pickedQuote = selQuote
         if (pickedQuote != null) {
             val pageForSelection = pages.getOrNull(pageIndex)
-            val toolbarTop = with(density) {
-                var firstY = topPadPx.toFloat()
-                if (pageForSelection != null) {
-                    var yy = topPadPx.toFloat()
-                    var found = false
-                    for (line in pageForSelection.lines) {
-                        yy += line.gapBeforePx
-                        if (line.start + line.text.length > selStart && line.start < selEnd) {
-                            if (!found) {
-                                firstY = yy
-                                found = true
-                            }
+            val selLines = pageForSelection?.lines ?: emptyList()
+            var firstLineIdx = -1
+            var lastLineIdx = -1
+            var firstLineTop = 0f
+            var lastLineBottom = 0f
+            with(density) {
+                var yyScan = topPadPx.toFloat()
+                for ((i, line) in selLines.withIndex()) {
+                    yyScan += line.gapBeforePx
+                    if (line.start + line.text.length > selStart && line.start < selEnd) {
+                        if (firstLineIdx < 0) {
+                            firstLineIdx = i
+                            firstLineTop = yyScan
                         }
-                        yy += line.heightPx
+                        lastLineIdx = i
+                        lastLineBottom = yyScan + line.heightPx
                     }
+                    yyScan += line.heightPx
                 }
-                (firstY - 58.dp.toPx()).coerceIn(
+                if (firstLineIdx < 0) firstLineTop = topPadPx.toFloat()
+                if (lastLineIdx < 0) lastLineBottom = firstLineTop + 24.dp.toPx()
+            }
+            val toolbarTop = with(density) {
+                (firstLineTop - 58.dp.toPx()).coerceIn(
                     8.dp.toPx(),
                     (constraints.maxHeight - 220.dp.toPx()).coerceAtLeast(8.dp.toPx()),
                 ).toInt()
+            }
+            // 真实行级起止手柄：上下拖动手柄按行扩展 / 收缩选区（不是只选整行不能调）。
+            fun startLineIndex(): Int =
+                selLines.indexOfLast { it.start <= selStart }.coerceAtLeast(0)
+            fun endLineIndex(): Int {
+                val i = selLines.indexOfFirst { it.start + it.text.length >= selEnd }
+                return if (i < 0) selLines.lastIndex.coerceAtLeast(0) else i
+            }
+            fun rebuildQuote() {
+                selQuote = selLines
+                    .filter { it.start < selEnd && it.start + it.text.length > selStart }
+                    .joinToString("\n") { it.text }
+            }
+            fun shiftSelection(fromStart: Boolean, delta: Int) {
+                if (selLines.isEmpty()) return
+                if (fromStart) {
+                    val idx = (startLineIndex() + delta).coerceIn(0, lastLineIdx.coerceAtLeast(0))
+                    selStart = selLines[idx].start
+                } else {
+                    val idx = (endLineIndex() + delta).coerceIn(firstLineIdx.coerceAtLeast(0), selLines.lastIndex)
+                    val line = selLines[idx]
+                    selEnd = line.start + line.text.length
+                }
+                rebuildQuote()
+            }
+            var handleDragAccum by remember(pageIndex) { mutableFloatStateOf(0f) }
+            if (selLines.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, (firstLineTop - 22.dp.toPx()).toInt()) }
+                        .padding(horizontal = 8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .accessibleClick(label = "选区起点，上下拖动按行调整") {}
+                            .pointerInput(pageIndex, selStart, selEnd) {
+                                detectDragGestures(
+                                    onDragStart = { handleDragAccum = 0f },
+                                    onDrag = { change, drag ->
+                                        change.consume()
+                                        handleDragAccum += drag.y
+                                        val step = 26.dp.toPx()
+                                        while (handleDragAccum > step) {
+                                            handleDragAccum -= step
+                                            shiftSelection(true, 1)
+                                        }
+                                        while (handleDragAccum < -step) {
+                                            handleDragAccum += step
+                                            shiftSelection(true, -1)
+                                        }
+                                    },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(22.dp)) {
+                            val r = size.minDimension / 2f
+                            drawCircle(Color.White, radius = r)
+                            drawCircle(Color(0xFF2B2A29), radius = r - 1.5.dp.toPx())
+                        }
+                    }
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .offset { IntOffset(0, (lastLineBottom - 22.dp.toPx()).toInt()) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .accessibleClick(label = "选区终点，上下拖动按行调整") {}
+                            .pointerInput(pageIndex, selStart, selEnd) {
+                                detectDragGestures(
+                                    onDragStart = { handleDragAccum = 0f },
+                                    onDrag = { change, drag ->
+                                        change.consume()
+                                        handleDragAccum += drag.y
+                                        val step = 26.dp.toPx()
+                                        while (handleDragAccum > step) {
+                                            handleDragAccum -= step
+                                            shiftSelection(false, 1)
+                                        }
+                                        while (handleDragAccum < -step) {
+                                            handleDragAccum += step
+                                            shiftSelection(false, -1)
+                                        }
+                                    },
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(22.dp)) {
+                            val r = size.minDimension / 2f
+                            drawCircle(Color.White, radius = r)
+                            drawCircle(Color(0xFF2B2A29), radius = r - 1.5.dp.toPx())
+                        }
+                    }
+                }
             }
             Column(
                 Modifier.align(Alignment.TopCenter).offset { IntOffset(0, toolbarTop) }

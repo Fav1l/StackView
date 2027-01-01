@@ -1,5 +1,6 @@
 //! D2D drawing helpers for target Windows shell (paper/ink/vermilion tokens + Logo A mark).
 
+use stackview_core::design_tokens::color as token;
 use windows::Foundation::Numerics::Vector2;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::*;
@@ -15,18 +16,27 @@ pub fn rgba(rgb: u32, alpha: f32) -> D2D1_COLOR_F {
     }
 }
 
-pub const PAPER_BG: u32 = 0xF6F5F3;
-pub const UI_BG: u32 = 0xF7F7F7;
-pub const SURFACE: u32 = 0xFCFCFC;
-pub const HAIRLINE: u32 = 0xE5E4E0;
-pub const INK: u32 = 0x1D1F1D;
-pub const INK_SUB: u32 = 0x666A62;
-pub const VERMILION: u32 = 0xD95C36;
-pub const DEEP_VERMILION: u32 = 0xB54725;
-pub const NIGHT_BG: u32 = 0x393435;
-pub const NIGHT_FG: u32 = 0xE6E0D7;
+// V2: one token source for Android + Windows (design/tokens.json -> Rust/Kotlin).
+pub const PAPER_BG: u32 = token::READER_PAPER;
+pub const UI_BG: u32 = token::CANVAS;
+pub const SURFACE: u32 = token::SURFACE;
+pub const HAIRLINE: u32 = token::HAIRLINE;
+pub const INK: u32 = token::INK;
+pub const INK_SUB: u32 = token::MUTED;
+pub const VERMILION: u32 = token::ACCENT;
+pub const ACCENT: u32 = token::ACCENT;
+pub const DEEP_VERMILION: u32 = token::ACCENT_TEXT;
+pub const NIGHT_BG: u32 = token::NIGHT;
+pub const NIGHT_FG: u32 = token::NIGHT_INK;
 
-pub const COVER_COLORS: [u32; 6] = [0xC95B3A, 0x2E5B54, 0x3A4A63, 0x7A5A43, 0x584B63, 0x405547];
+pub const COVER_COLORS: [u32; 6] = [
+    token::COVER1,
+    token::COVER2,
+    token::COVER3,
+    token::COVER4,
+    token::COVER5,
+    token::COVER6,
+];
 
 pub fn make_text_format(
     dwrite: &IDWriteFactory,
