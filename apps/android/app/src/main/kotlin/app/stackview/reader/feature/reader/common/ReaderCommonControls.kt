@@ -22,12 +22,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.stackview.reader.R
+import app.stackview.reader.ui.accessibleClick
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -179,7 +181,8 @@ internal fun CenterMenuPanel(
                 "上一章",
                 color = if (previous) tone.fg else tone.tertiary.copy(alpha = 0.4f),
                 fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = previous, onClick = onPrevChapter)
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .accessibleClick(label = "上一章", enabled = previous, onClick = onPrevChapter)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Slider(
@@ -201,7 +204,8 @@ internal fun CenterMenuPanel(
                 "下一章",
                 color = if (next) tone.fg else tone.tertiary.copy(alpha = 0.4f),
                 fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = next, onClick = onNextChapter)
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .accessibleClick(label = "下一章", enabled = next, onClick = onNextChapter)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
             )
         }
@@ -233,7 +237,9 @@ internal fun QuickSettingsPanel(
             QuickPill("A+", tone, enabled = style.fontSize < 26) { onStyle(style.copy(fontSize = (style.fontSize + 1).coerceAtMost(26))) }
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
-                    .clickable { onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 4)) },
+                    .accessibleClick(label = "切换字体，当前${fontFamilyName(style.fontFamily)}") {
+                        onStyle(style.copy(fontFamily = (style.fontFamily + 1) % 4))
+                    },
                 contentAlignment = Alignment.Center,
             ) { Text(fontFamilyName(style.fontFamily), color = tone.fg, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
         }
@@ -257,7 +263,11 @@ internal fun QuickSettingsPanel(
                         .border(if (selected) 2.dp else 1.dp, if (selected) tone.fg else item.line, RoundedCornerShape(12.dp))
                         .padding(if (selected) 2.dp else 1.dp)
                         .clip(RoundedCornerShape(10.dp)).background(item.bg)
-                        .clickable { onStyle(style.copy(tone = index, customBg = 0L, customFg = 0L)) },
+                        .accessibleClick(
+                            label = "阅读背景 ${item.name}",
+                            role = Role.RadioButton,
+                            selected = selected,
+                        ) { onStyle(style.copy(tone = index, customBg = 0L, customFg = 0L)) },
                 ) {
                     if (item.texture != 0) {
                         Image(
@@ -285,7 +295,8 @@ internal fun QuickSettingsPanel(
 internal fun QuickPill(label: String, tone: ReadingTone, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier.height(40.dp).clip(RoundedCornerShape(50)).background(tone.selected)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+            .accessibleClick(label = label, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (enabled) tone.fg else tone.tertiary.copy(alpha = 0.4f), fontSize = 12.5.sp, fontWeight = FontWeight.Medium) }
 }
@@ -295,7 +306,12 @@ internal fun LineSpacingGlyph(index: Int, selected: Boolean, tone: ReadingTone, 
     Box(
         Modifier.padding(end = 4.dp).size(40.dp).clip(RoundedCornerShape(50)).background(if (selected) tone.selected else Color.Transparent)
             .border(if (selected) 1.dp else 0.dp, if (selected) tone.accent else Color.Transparent, RoundedCornerShape(50))
-            .clickable(onClick = onClick),
+            .accessibleClick(
+                label = "行距预设 ${index + 1}",
+                role = Role.RadioButton,
+                selected = selected,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(width = 20.dp, height = 22.dp)) {
@@ -329,7 +345,11 @@ internal fun ReaderSubpage(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                    .accessibleClick(label = "返回", onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text("‹", color = tone.fg, fontSize = 30.sp)
             }
             Text(title, color = tone.fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -383,7 +403,8 @@ internal fun PageModeSheet(style: BookStyle, tone: ReadingTone, onStyle: (BookSt
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onDismiss),
+                    Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                        .accessibleClick(label = "关闭翻页方式选择", onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) { ReaderGlyphIcon(ReaderGlyph.ChevronDown, tone.fg, Modifier.size(22.dp)) }
                 Text(
@@ -403,7 +424,11 @@ internal fun PageModeSheet(style: BookStyle, tone: ReadingTone, onStyle: (BookSt
                     Column(
                         Modifier.width(69.dp)
                             .graphicsLayer { alpha = if (isSelected) 1f else 0.4f }
-                            .clickable { onStyle(style.copy(pageMode = index)) },
+                            .accessibleClick(
+                                label = "翻页方式 $label",
+                                role = Role.RadioButton,
+                                selected = isSelected,
+                            ) { onStyle(style.copy(pageMode = index)) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         PageModeThumb(index, tone, Modifier.width(66.dp).height(88.dp))
@@ -565,7 +590,11 @@ internal fun IReaderSwatchGrid(colors: LongArray, selected: Long, tone: ReadingT
                     Box(
                         Modifier.size(32.dp).clip(RoundedCornerShape(50)).background(swatch)
                             .border(if (isSelected) 2.dp else 1.dp, if (isSelected) tone.fg else tone.line, RoundedCornerShape(50))
-                            .clickable { onPick(argb) },
+                            .accessibleClick(
+                                label = "颜色 ${hexRgb(swatch)}",
+                                role = Role.RadioButton,
+                                selected = isSelected,
+                            ) { onPick(argb) },
                         contentAlignment = Alignment.Center,
                     ) { if (isSelected) Text("✓", color = checkInk, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                 }
@@ -623,7 +652,9 @@ internal fun MoreSettingsPage(style: BookStyle, tone: ReadingTone, onStyle: (Boo
 @Composable
 internal fun RowScope.MenuAction(icon: ReaderGlyph, label: String, tone: ReadingTone, active: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 5.dp),
+        Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+            .accessibleClick(label = label, role = Role.Tab, selected = active, onClick = onClick)
+            .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(

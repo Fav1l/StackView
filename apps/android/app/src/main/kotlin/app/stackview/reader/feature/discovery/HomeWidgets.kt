@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.stackview.reader.ui.accessibleClick
 import coil.compose.AsyncImage
 
 /** 首页共享视觉语言：卡片/行/区头/chips（漫画与小说两套首页复用同一词汇）。 */
@@ -95,7 +96,12 @@ internal fun BannerRow(items: List<DiscoveryItem>) {
 
 @Composable
 internal fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
-    Column(Modifier.width(110.dp).clickable { onClick() }) {
+    val label = listOf(item.title, item.badge, item.updatedText).filter { it.isNotBlank() }.joinToString("，")
+    Column(
+        Modifier
+            .width(110.dp)
+            .accessibleClick(label = label, onClick = onClick),
+    ) {
         Box(
             Modifier
                 .size(110.dp, 150.dp)
@@ -122,8 +128,11 @@ internal fun ComicCard(item: DiscoveryItem, onClick: () -> Unit) {
 
 @Composable
 internal fun NovelRow(item: DiscoveryItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = listOf(item.title, item.extra, item.updatedText).filter { it.isNotBlank() }.joinToString("，")
     Row(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardBg).clickable { onClick() }.padding(10.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(CardBg)
+            .accessibleClick(label = label, onClick = onClick)
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

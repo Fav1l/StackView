@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +37,7 @@ import app.stackview.reader.feature.discovery.bottomTabGlyph
 import org.json.JSONObject
 import app.stackview.reader.feature.library.LibraryScreen
 import app.stackview.reader.feature.library.LibraryViewModel
+import app.stackview.reader.ui.accessibleClick
 import app.stackview.reader.feature.reader.comic.ComicReaderScreen
 import app.stackview.reader.feature.reader.comic.ComicReaderViewModel
 import app.stackview.reader.feature.reader.text.TextReaderScreen
@@ -301,7 +303,9 @@ private fun ShellBottomBar(current: Int, onPick: (Int) -> Unit) {
     ) {
         listOf("首页", "书架", "我的").forEachIndexed { idx, label ->
             androidx.compose.foundation.layout.Column(
-                modifier = Modifier.clickable { onPick(idx) }.padding(horizontal = 24.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .accessibleClick(label = label, role = Role.Tab, selected = current == idx) { onPick(idx) }
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
             ) {
                 // 自绘线稿图标（HomeGlyphIcon，破格色盘）：本 tab 激活时带朱红点睛，未激活时水墨单色。

@@ -1,9 +1,9 @@
 # StackView Windows 技术栈审计 · 建设者报告（win32-rust）
 
-**审计日期**：2026-12-25（Asia/Shanghai）  
-**路线**：win32-rust —— 纯 Rust + `windows` 0.101.0 + Win32 消息循环 + Direct2D / DirectWrite / WIC / GDI 自绘  
-**角色**：独立子代理 · 建设者（找优势、官方推荐、性能数据、适用场景；同时如实列 2–3 个硬伤）  
-**输入事实**：`E:\tools\scratch\stack-audit\project-facts.md`（只读；未修改 `E:\MangaStack` 任何文件）  
+**审计日期**：2026-12-25（Asia/Shanghai）
+**路线**：win32-rust —— 纯 Rust + `windows` 0.101.0 + Win32 消息循环 + Direct2D / DirectWrite / WIC / GDI 自绘
+**角色**：独立子代理 · 建设者（找优势、官方推荐、性能数据、适用场景；同时如实列 2–3 个硬伤）
+**输入事实**：`E:\tools\scratch\stack-audit\project-facts.md`（只读；未修改 `E:\MangaStack` 任何文件）
 **检索说明**：`web_search` 3 次均 60s 超时；改用 `web_fetch` 直接访问 Microsoft Learn 页面与 Learn Search API、GitHub API、crates.io API、NuGet API、Stack Exchange API。下列 18 条关键证据均为本次实际访问的一手页面；未编造编号、日期或链接。
 
 ---

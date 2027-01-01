@@ -38,6 +38,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stackview.reader.feature.reader.common.*
+import app.stackview.reader.ui.accessibleClick
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
@@ -359,13 +360,21 @@ fun TextReaderScreen(
                         Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 10.dp).statusBarsPadding(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { onBack() }, contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                                .accessibleClick(label = "返回书架") { onBack() },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text("‹", color = tone.fg, fontSize = 30.sp)
                         }
                         Spacer(Modifier.weight(1f))
                         Text(state.title, color = tone.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable { showMore = true }, contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(50))
+                                .accessibleClick(label = "更多") { showMore = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text("⋮", color = tone.fg, fontSize = 24.sp)
                         }
                     }

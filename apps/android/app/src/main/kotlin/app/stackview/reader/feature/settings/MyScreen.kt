@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,39 +75,38 @@ fun MyScreen(
     var qqUin by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    fun refresh() {
-        scope.launch {
-            health = repo.coreHealth()
-            val o = runCatching { repo.platformVerb("history.list", org.json.JSONObject().put("kind", historyFilter).put("limit", 50)) }.getOrNull()
-            val arr = o?.optJSONArray("items")
-            val list = buildList {
-                for (i in 0 until (arr?.length() ?: 0)) {
-                    val it2 = arr!!.optJSONObject(i) ?: continue
-                    add(HistoryEntry(
-                        onlineId = it2.optString("online_id"),
-                        kind = it2.optString("kind"),
-                        platform = it2.optString("platform"),
-                        title = it2.optString("title"),
-                        coverUrl = it2.optString("cover_url"),
-                        chapterIndex = it2.optInt("chapter_index", 0),
-                        visitedAtMs = it2.optLong("visited_at_ms", 0),
-                    ))
-                }
-            }
-            history = list
-        }
-    }
-
-    LaunchedEffect(Unit) { refresh() }
-    LaunchedEffect(historyFilter) { refresh() }
-
     LaunchedEffect(Unit) {
+        health = repo.coreHealth()
         val o = runCatching { repo.platformVerb("settings.get", org.json.JSONObject().put("key", "qq_uin")) }.getOrNull()
         val uin = o?.optJSONObject("value")?.optString("value") ?: ""
         if (uin.isNotEmpty()) { qqBound = true; qqUin = uin }
     }
 
-    Column(Modifier.fillMaxSize().background(PaperBg)) {        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)) {
+    LaunchedEffect(historyFilter) {
+        val filter = historyFilter
+        val o = runCatching {
+            repo.platformVerb("history.list", org.json.JSONObject().put("kind", filter).put("limit", 50))
+        }.getOrNull()
+        val arr = o?.optJSONArray("items")
+        val list = buildList {
+            for (i in 0 until (arr?.length() ?: 0)) {
+                val it2 = arr!!.optJSONObject(i) ?: continue
+                add(HistoryEntry(
+                    onlineId = it2.optString("online_id"),
+                    kind = it2.optString("kind"),
+                    platform = it2.optString("platform"),
+                    title = it2.optString("title"),
+                    coverUrl = it2.optString("cover_url"),
+                    chapterIndex = it2.optInt("chapter_index", 0),
+                    visitedAtMs = it2.optLong("visited_at_ms", 0),
+                ))
+            }
+        }
+        if (historyFilter == filter) history = list
+    }
+
+    Column(Modifier.fillMaxSize().background(PaperBg).statusBarsPadding().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFEAEAEA))) {
                     if (qqBound) {
@@ -126,7 +127,7 @@ fun MyScreen(
                     Text(if (qqBound) "已绑定 QQ" else "栈View 读者", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        if (qqBound) "QQ 头像已加载" else "绑定 QQ 后自动拉取头像",
+                        if (qqBound) "QQ 头像已加载" else "本地阅读 · 数据只在本机",
                         color = if (qqBound) Accent else Sub,
                         fontSize = 12.sp,
                     )
@@ -258,7 +259,7 @@ fun MyScreen(
         ) {
             Text("首页自定义", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(4.dp))
-            Text("并列同时展示漫画与小说；选择独占后另一侧不加载", color = Sub, fontSize = 11.sp)
+            Text("并行预载小说与漫画两轨首页，在首页顶部切换；独占后只加载所选一轨", color = Sub, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("parallel" to "并列", "novel" to "仅小说", "comic" to "仅漫画").forEach { (key, label) ->

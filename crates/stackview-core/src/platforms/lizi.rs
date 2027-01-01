@@ -12,6 +12,22 @@ pub const PIC_HOST: &str = "https://media.imgo.buzz";
 pub const IMG_UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
 pub const IMAGE_REFERER: &str = "https://mh.lizimh.net/";
 
+/// Detail/chapter endpoints are only mirrored on the two unsigned gateways.
+/// Try the currently healthy CDN route first, and fall back to manshe. Do not
+/// block the reader on a dead gateway or on the DNS precheck path used by
+/// `http_get`: both endpoints used to hang on AVD after the home feed loaded.
+fn routed_api(path: &str) -> Result<Vec<u8>, String> {
+    let bases = ["http://cdn.xn--49sp21ev1t.com", FALLBACK_GATEWAY];
+    let mut last = String::new();
+    for base in bases {
+        match super::cache::http_get_doh(&format!("{base}{path}"), USER_AGENT_LIZI, None) {
+            Ok(bytes) => return Ok(bytes),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 #[allow(dead_code)]
 fn signed_api(path: &str, query: Option<&str>) -> Result<Value, String> {
     let t = super::epoch_secs();
@@ -378,11 +394,8 @@ pub struct BookDetail {
 
 /// Fetch + parse book detail with ordered chapters (manshe 免登录镜像 /app/api/detail)。
 pub fn detail(id: &str) -> Result<BookDetail, String> {
-    let bytes = super::http_get(
-        &format!("{FALLBACK_GATEWAY}/app/api/detail/{id}"),
-        USER_AGENT_LIZI,
-        None,
-    )?;
+    let bytes = routed_api(&format!("/app/api/detail/{id}"))
+        .map_err(|_| "漫画详情获取失败，请检查网络后重试".to_string())?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("lizi detail: {e}"))?;
     parse_detail(&v, id)
 }
@@ -470,11 +483,13 @@ pub fn chapter_ext_from_cover(cover_path: &str) -> String {
 /// 正文图 = /app/api/chapter/v3/<chapterId> 的 data.pics（免登录镜像实测 code:201，62 张），
 /// 路径直拼 media.imgo.buzz（JPEG 实测 206）。$jp$ 前缀按线路规则去掉。
 pub fn chapter_images(chapter_id: &str) -> Result<Vec<String>, String> {
-    let bytes = super::http_get(
-        &format!("{FALLBACK_GATEWAY}/app/api/chapter/v3/{chapter_id}"),
-        USER_AGENT_LIZI,
-        None,
-    )?;
+    let bytes = routed_api(&format!("/app/api/chapter/v3/{chapter_id}")).map_err(|e| {
+        if e.contains("401") || e.contains("403") {
+            "该章节未解锁或没有公开访问权限（平台返回 401）".to_string()
+        } else {
+            "本话图片地址获取失败，请检查网络后重试".to_string()
+        }
+    })?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("lizi chapter: {e}"))?;
     let code = v.get("code").and_then(Value::as_i64).unwrap_or(-1);
     if code == 4001 {

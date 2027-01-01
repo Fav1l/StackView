@@ -26,11 +26,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stackview.reader.ui.accessibleClick
 import coil.compose.AsyncImage
 import android.widget.Toast
 
@@ -60,7 +62,7 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
                 Column(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
+                        .accessibleClick(label = label) { Toast.makeText(context, label + "子页面建设中", Toast.LENGTH_SHORT).show() }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -98,7 +100,9 @@ fun NovelHomeContent(vm: NovelHomeViewModel, onOpenNovel: (String, String) -> Un
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clickable { Toast.makeText(context, tab + "分类子页面建设中", Toast.LENGTH_SHORT).show() }
+                            .accessibleClick(label = "$tab 分类", role = Role.Tab, selected = active) {
+                                Toast.makeText(context, tab + "分类子页面建设中", Toast.LENGTH_SHORT).show()
+                            }
                             .padding(vertical = 4.dp),
                     ) {
                         Text(
@@ -151,7 +155,10 @@ internal fun SectionTitleWithMore(title: String) {
             "更多 ›",
             color = Sub,
             fontSize = 12.sp,
-            modifier = Modifier.clickable { Toast.makeText(context, title + "子页面建设中", Toast.LENGTH_SHORT).show() },
+            modifier = Modifier
+                .accessibleClick(label = "更多 $title") {
+                    Toast.makeText(context, title + "子页面建设中", Toast.LENGTH_SHORT).show()
+                },
         )
     }
 }
@@ -167,7 +174,7 @@ private fun ChannelTab(label: String, active: Boolean, enabled: Boolean, onPick:
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (active) Accent else CardBg)
-            .clickable(enabled = enabled) { onPick() }
+            .accessibleClick(label = "$label 频道", role = Role.Tab, enabled = enabled, selected = active) { onPick() }
             .padding(horizontal = 30.dp, vertical = 11.dp),
     )
 }

@@ -12,7 +12,9 @@ import os
 import re
 import sys
 
-SKIP_DIRS = {".git", "target", "build", "node_modules", ".gradle", "dist", ".idea"}
+# `docs/archive` keeps superseded material byte-for-byte; its historical links
+# are not part of the live documentation graph.
+SKIP_DIRS = {".git", "target", "build", "node_modules", ".gradle", "dist", ".idea", "archive"}
 LINK_RE = re.compile(r"\]\(([^)]+)\)")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 

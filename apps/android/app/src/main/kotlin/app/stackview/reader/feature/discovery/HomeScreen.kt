@@ -28,11 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.stackview.reader.data.LibraryRepository
+import app.stackview.reader.ui.accessibleClick
 import kotlinx.coroutines.launch
 
 /**
@@ -88,10 +90,12 @@ fun HomeScreen(
                 color = Accent,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable {
-                    comicVm?.load(forceRefresh = true)
-                    novelVm?.load(forceRefresh = true)
-                }.padding(8.dp),
+                modifier = Modifier
+                    .accessibleClick(label = "刷新首页") {
+                        comicVm?.load(forceRefresh = true)
+                        novelVm?.load(forceRefresh = true)
+                    }
+                    .padding(8.dp),
             )
         }
         // 选中的独立首页（各自滚动，互不影响）
@@ -153,7 +157,7 @@ private fun HomeSwitchCapsule(current: String, onPick: (String) -> Unit) {
                 fontSize = 12.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
-                    .clickable { onPick(key) }
+                    .accessibleClick(label = "$label 首页", role = Role.Tab, selected = active) { onPick(key) }
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             )
             if (idx < options.lastIndex) {
