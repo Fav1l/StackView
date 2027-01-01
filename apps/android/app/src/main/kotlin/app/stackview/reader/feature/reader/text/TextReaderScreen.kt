@@ -288,14 +288,12 @@ fun TextReaderScreen(
                 selQuote = if (b > a) bodyText.substring(a, b) else null
             }
 
-            // 命中点 -> (起选词, 命中偏移)。合成行（章号/标题/页脚）返回 null，
-            // 因为它们的正文区间为空，永远不该进入选区。
+            // 命中点 -> (起选词, 命中偏移)。词边界走平台 ICU 分词（UAX#29，
+            // 系统文本选区的同一套语义）；合成行（章号/标题/页脚）没有正文区间，
+            // 因此永远不参与选区。
             fun seedAt(pos: androidx.compose.ui.geometry.Offset): Pair<Sel, Int>? {
                 val hit = selGeom.charAt(pos) ?: return null
-                val host = pageForSel?.lines?.firstOrNull {
-                    it.kind == PAGE_BODY && hit >= it.start && hit < it.end
-                } ?: return null
-                val word = TextSelectionRules.wordRangeAt(bodyText, hit, host.start, host.end)
+                val word = selGeom.wordAt(pos, bodyText)
                     ?: Sel(hit, (hit + 1).coerceAtMost(bodyText.length))
                 return word to hit
             }

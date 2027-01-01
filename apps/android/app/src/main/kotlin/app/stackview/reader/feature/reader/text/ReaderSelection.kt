@@ -48,6 +48,13 @@ internal class PageLineBox(
         val src = line.start + (idx - line.prefixChars)
         return src.coerceIn(line.start, line.end)
     }
+
+    /** Word at a measured index, in chapter body offsets; null for synthetic lines. */
+    fun wordAt(body: String, measuredIndex: Int): Sel? {
+        if (!selectable) return null
+        val src = (line.start + (measuredIndex - line.prefixChars)).coerceIn(line.start, line.end)
+        return TextSelectionRules.wordRangeAt(body, src, line.start, line.end)
+    }
 }
 
 /** Page-space geometry for a whole page: hit testing, selection rects and handles. */
@@ -69,6 +76,16 @@ internal class SelectionGeometry(
             pos.y >= body.last().bottom -> body.last().line.end
             else -> body.firstOrNull { pos.y < it.top }?.line?.start
         }
+    }
+
+    /** Whole word under a page-space touch point; null when no body line matches. */
+    fun wordAt(pos: Offset, body: String): Sel? {
+        val hit = charAt(pos) ?: return null
+        val box = bodyLines.firstOrNull { hit >= it.line.start && hit < it.line.end } ?: return null
+        val idx = TextSelectionRules.measuredIndex(
+            box.line.start, box.line.end, box.line.prefixChars, box.line.text.length, hit,
+        )
+        return box.wordAt(body, idx)
     }
 
     /** Exact char-range rects (page space) for the given selection. */
