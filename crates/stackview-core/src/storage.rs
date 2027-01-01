@@ -440,6 +440,57 @@ impl Storage {
         Ok(out)
     }
 
+    /// 本地书全文搜索：每章取第一个命中，返回章索引、章名、摘要与字符偏移。
+    ///
+    /// 用 `instr()` 而不是 `LIKE`：`LIKE` 需要预先转义 `%` / `_`，而 `instr` 是纯子串查找。
+    /// 返回的 `offset` 是 **Unicode 字符**偏移，与正文 `content_text` 的 charOffset 口径一致
+    /// （不是字节偏移，否则中文定位会漂）。
+    pub fn search_chapters(
+        &self,
+        book_id: &str,
+        q: &str,
+        limit: usize,
+    ) -> Result<Vec<serde_json::Value>, StorageError> {
+        let query = q.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.user.prepare(
+            "SELECT chapter_index, title, content_text FROM chapters
+             WHERE book_id = ?1 AND instr(content_text, ?2) > 0
+             ORDER BY chapter_index ASC LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![book_id, query, limit as i64], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (chapter_index, title, text) = row?;
+            let Some(byte_pos) = text.find(query) else {
+                continue;
+            };
+            let chars: Vec<char> = text.chars().collect();
+            let at = text[..byte_pos].chars().count();
+            let start = at.saturating_sub(28);
+            let end = (at + query.chars().count() + 42).min(chars.len());
+            let snippet: String = chars[start..end]
+                .iter()
+                .collect::<String>()
+                .replace('\n', " ");
+            out.push(serde_json::json!({
+                "chapter_index": chapter_index,
+                "title": title,
+                "snippet": snippet,
+                "offset": at,
+            }));
+        }
+        Ok(out)
+    }
+
     pub fn save_progress(&self, rec: &ProgressRecord) -> Result<(), StorageError> {
         let tx = self.user.unchecked_transaction()?;
         let book_kind_str: Option<String> = tx

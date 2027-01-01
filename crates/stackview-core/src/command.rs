@@ -647,6 +647,15 @@ impl CoreEngine {
                 let ch = self.with_storage(|st| Ok(st.get_chapter(&id, ci, include_text)?))?;
                 Ok(json!({ "chapter": ch }))
             }
+            "library.search" => {
+                // 本地书全文搜索：直接检索 chapters.content_text（导入时即已落库）。
+                // 与 online.search_cached（只扫 cache/chapters 的在线阅读缓存）是两条独立通路。
+                let id = req_str(args, "book_id")?;
+                let q = req_str(args, "q")?;
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(50) as usize;
+                let items = self.with_storage(|st| Ok(st.search_chapters(&id, &q, limit)?))?;
+                Ok(json!({ "items": items }))
+            }
             "library.remove" => {
                 let id = req_str(args, "book_id")?;
                 let removed = self.remove_book(&id)?;
@@ -2231,5 +2240,62 @@ mod tests {
             "args":{"book_id":txt.id,"chapter_index":ci,"locator":{"unit":"char_offset","char_offset":99999}}
         }).to_string()));
         assert_eq!(code2, "OFFSET_OUT_OF_BOUNDS");
+    }
+
+    #[test]
+    fn library_search_finds_hits_in_local_txt_with_char_offsets() {
+        let tmp = TempDirGuard::new("library-search");
+        let eng = CoreEngine::open(tmp.path()).unwrap();
+        let txt = eng
+            .import_local_txt(
+                "搜索测试.txt",
+                "第一章 屋檐\n雨落在旧屋的瓦上。\n\n第二章 来信\n信是午后到的。".as_bytes(),
+                Some("mem://txt/search"),
+            )
+            .unwrap();
+
+        let out = call_ok(
+            eng.invoke(
+                &json!({"v":1,"verb":"library.search","args":{
+                "book_id": txt.id, "q": "旧屋"}})
+                .to_string(),
+            ),
+        );
+        let items = out.get("items").and_then(Value::as_array).unwrap();
+        assert_eq!(items.len(), 1, "本地书应命中 1 章");
+        assert_eq!(items[0]["chapter_index"].as_u64(), Some(0));
+        assert!(items[0]["title"].as_str().unwrap().contains("屋檐"));
+        assert!(items[0]["snippet"].as_str().unwrap().contains("旧屋"));
+
+        // 命中偏移是字符口径（不是字节）：在第一章里 "雨落在旧屋" 的 "旧" 是第 3 个字符。
+        let offset = items[0]["offset"].as_u64().unwrap();
+        let body = "第一章 屋檐\n雨落在旧屋的瓦上。\n\n第二章 来信\n信是午后到的。";
+        let chars: Vec<char> = body.chars().collect();
+        assert_eq!(chars[offset as usize], '旧', "offset 必须是字符偏移");
+
+        // 跨章也能命中：搜第二章的词。
+        let out2 = call_ok(
+            eng.invoke(
+                &json!({"v":1,"verb":"library.search","args":{
+                "book_id": txt.id, "q": "午后"}})
+                .to_string(),
+            ),
+        );
+        let items2 = out2.get("items").and_then(Value::as_array).unwrap();
+        assert_eq!(items2.len(), 1);
+        assert_eq!(items2[0]["chapter_index"].as_u64(), Some(1));
+
+        // 搜不到时返回空数组（不是报错）。
+        let out3 = call_ok(
+            eng.invoke(
+                &json!({"v":1,"verb":"library.search","args":{
+                "book_id": txt.id, "q": "不存在的词"}})
+                .to_string(),
+            ),
+        );
+        assert_eq!(
+            out3.get("items").and_then(Value::as_array).map(|a| a.len()),
+            Some(0)
+        );
     }
 }

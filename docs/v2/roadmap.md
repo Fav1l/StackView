@@ -21,6 +21,9 @@
 - 文本：快速设置面板改为显式字体行、行距预设、五个具名纸样；PTQ 翻页下长按改用 `PointerEventPass.Initial` 自行计时（原先父层 `detectTapGestures` 被 PTQ 的 Main pass 消费，长按永不触发）。
 - 字符级选区（2027-01-01 重做）：分页行携带真实正文区间 `[start,end)` 与段落缩进前缀；合成行（章号 / 标题 / 页脚）不参与选区，因此不再出现"选几个字、线画到页面最上面"；长按用超时等待（手指静止也计时）+ 按住拖动实时扩选；长按选词走平台 ICU（UAX#29，显式 zh locale，与系统文本选区同源），分词器把整行无标点连写当成一段时退成单字起选，绝不整行全选；起止手柄贴真实首尾字符、按字符拖动；高亮只覆盖选中区间、不染行首缩进；沉浸式选取：拖动过程只显示高亮与手柄，松手后才浮出操作条；浮条默认落在选区下方，选区进入页面下方四分之一或下方放不下时翻到上方（高度按实测自适应），含划线 / 复制 / 想法 / 取消；带想法的划线在朱线末端标一枚铅笔（内联 Material edit 字形 path，Apache-2.0，未引入 material-icons 依赖，13dp），与纯划线一眼区分。
 - 漫画：顶部 chrome 换成 token 化 44dp 命中区 + 自绘 `ReaderGlyph`（夜间/目录/书签），底部 chrome 换 token、发丝线分界、上一话/下一话 48dp 命中；导航 sheet 保留章节/页格/书签三 tab。
+- 审计补齐（2027-01-01，用户指出「标 ✅ 却跑不通」类问题后逐条实测）：
+  - 本地书全文搜索此前完全失效：`searchCached` 只调 `online.search_cached`（Rust 只扫 `cache/chapters/*.txt`，仅在线阅读抓章才写），本地书 `onlinePaths` 为空导致命中全被丢弃。新增 Rust `library.search`（`storage.search_chapters`）直接检索 `chapters.content_text`，偏移按 Unicode 字符口径；Android 按来源分流（本地 `library.search` / 在线 `online.search_cached`），文案与空态按来源如实区分。AVD 实测搜 `0000` 命中「第 1 章 · 全文」，点击可跳转。
+  - 划线/想法此前无法删除：Rust `highlight.delete` 早存在但全工程无 UI 调用，`NoteItem` 连 `id` 都没解析。「我的 · 笔记」补逐条删除（先本地摘除、失败回滚、成功后回写书列表计数）。AVD 实测 4 条 → 删除 1 条 → 3 条。
 - Gate 实测：
   - 选区：日志 `TextReader: longpress(initial) at y=310` + `analysis/stackview/v2-screens/25-reader-selection.png` 显示工具条与选区（真实长按路径，非注入假状态）。
   - 漫画 chrome：`23-comic-chrome.png`，UIA 显示 `返回书架 / 夜间模式：纸白 / 目录：章节、页格与书签 / 添加本页书签 / 上一话 / 下一话`。

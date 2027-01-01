@@ -629,7 +629,7 @@ fun TextReaderScreen(
                         Text("更多操作", color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "全文搜索（已缓存章节）",
+                            if (viewModel.onlineItemId != null) "全文搜索（已抓取章节）" else "全文搜索（本书全部章节）",
                             color = tone.fg, fontSize = 15.sp,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
                                 showMore = false; searchQuery = ""; viewModel.clearSearch(); showSearch = true
@@ -669,6 +669,7 @@ fun TextReaderScreen(
                         viewModel.navigateTo(hit.chapterIndex, charOffset = hit.offset)
                     },
                     tone = tone,
+                    online = viewModel.onlineItemId != null,
                 )
             }
         }
@@ -897,7 +898,12 @@ private fun TocBookmarksSheet(
 }
 
 
-/** 全文搜索面板（只搜已缓存章节）：输入关键词 → 命中列表（章名 + 摘要）→ 点击跳转。 */
+/**
+ * 全文搜索面板：输入关键词 → 命中列表（章名 + 摘要）→ 点击跳转。
+ *
+ * 本地书检索全书 chapters.content_text；在线阅读只能检索已抓取过的章节，
+ * 所以副标题按来源如实区分，不能统一写「已缓存」。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchCachedSheet(
@@ -908,6 +914,7 @@ private fun SearchCachedSheet(
     onDismiss: () -> Unit,
     onPick: (SearchHit) -> Unit,
     tone: ReadingTone,
+    online: Boolean,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -916,7 +923,10 @@ private fun SearchCachedSheet(
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("全文搜索", color = tone.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text("只搜索已缓存的章节", color = tone.secondary, fontSize = 12.sp)
+            Text(
+                if (online) "在线阅读只搜索已抓取过的章节" else "搜索本书全部章节",
+                color = tone.secondary, fontSize = 12.sp,
+            )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.text.BasicTextField(
@@ -942,7 +952,10 @@ private fun SearchCachedSheet(
                 state.searching -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = tone.accent, strokeWidth = 2.dp)
                 }
-                state.searchDone && state.searchResults.isEmpty() -> Text("没有命中（只搜索已缓存的章节）", color = tone.secondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+                state.searchDone && state.searchResults.isEmpty() -> Text(
+                    if (online) "没有命中（在线阅读只搜索已抓取过的章节）" else "没有命中",
+                    color = tone.secondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp),
+                )
                 else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     items(state.searchResults.size) { i ->
                         val h = state.searchResults[i]

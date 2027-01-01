@@ -369,24 +369,59 @@ class TextReaderViewModel(
         }
     }
 
-    /** 全文搜索（只搜已缓存章节）：online.search_cached → path 映射回章索引。 */
+    /**
+     * 全文搜索。两条独立通路，此前本地书走错路导致「永远没有命中」：
+     * - 本地导入书：`library.search` 直接检索 chapters.content_text（导入即落库）；
+     * - 在线阅读：`online.search_cached` 只扫 cache/chapters 的已抓章节，再按 url_path 映射回章索引。
+     */
     fun searchCached(q: String) {
         val query = q.trim()
         if (query.isEmpty()) return
         _state.update { it.copy(searching = true, searchDone = false, searchResults = emptyList()) }
         viewModelScope.launch {
-            val o = runCatching {
-                repo.platformVerb("online.search_cached", org.json.JSONObject().put("q", query).put("limit", 50))
-            }.getOrNull()
-            val arr = o?.optJSONArray("items")
-            val hits = buildList {
-                for (i in 0 until (arr?.length() ?: 0)) {
-                    val h = arr!!.optJSONObject(i) ?: continue
-                    val idx = onlinePaths.indexOf(h.optString("path"))
-                    if (idx >= 0) add(SearchHit(idx, _state.value.chapters.getOrNull(idx)?.title ?: "", h.optString("snippet"), h.optInt("offset", 0)))
-                }
-            }
+            val hits = if (onlineItemId == null) searchLocal(query) else searchOnline(query)
             _state.update { it.copy(searching = false, searchDone = true, searchResults = hits) }
+        }
+    }
+
+    /** 本地书搜索：Rust 侧 library.search 返回 { chapter_index, title, snippet, offset }。 */
+    private suspend fun searchLocal(query: String): List<SearchHit> {
+        val o = runCatching {
+            repo.platformVerb("library.search", org.json.JSONObject()
+                .put("book_id", bookId).put("q", query).put("limit", 50))
+        }.getOrNull() ?: return emptyList()
+        val arr = o.optJSONArray("items") ?: return emptyList()
+        val chapters = _state.value.chapters
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val h = arr.optJSONObject(i) ?: continue
+                val idx = h.optInt("chapter_index", -1)
+                if (idx < 0) continue
+                add(
+                    SearchHit(
+                        chapterIndex = idx,
+                        chapterTitle = h.optString("title")
+                            .ifBlank { chapters.getOrNull(idx)?.title.orEmpty() },
+                        snippet = h.optString("snippet"),
+                        offset = h.optInt("offset", 0),
+                    ),
+                )
+            }
+        }
+    }
+
+    /** 在线阅读搜索：只覆盖已抓取过的章节。 */
+    private suspend fun searchOnline(query: String): List<SearchHit> {
+        val o = runCatching {
+            repo.platformVerb("online.search_cached", org.json.JSONObject().put("q", query).put("limit", 50))
+        }.getOrNull() ?: return emptyList()
+        val arr = o.optJSONArray("items") ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val h = arr.optJSONObject(i) ?: continue
+                val idx = onlinePaths.indexOf(h.optString("path"))
+                if (idx >= 0) add(SearchHit(idx, _state.value.chapters.getOrNull(idx)?.title ?: "", h.optString("snippet"), h.optInt("offset", 0)))
+            }
         }
     }
 

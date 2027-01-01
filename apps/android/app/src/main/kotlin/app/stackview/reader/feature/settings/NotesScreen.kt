@@ -46,6 +46,7 @@ import org.json.JSONObject
 data class NoteBook(val key: String, val title: String, val count: Int)
 
 data class NoteItem(
+    val id: String,
     val kind: String,
     val chapterIndex: Int,
     val quote: String,
@@ -94,6 +95,7 @@ class NotesViewModel(private val repo: LibraryRepository) : ViewModel() {
                     val h = arr!!.optJSONObject(i) ?: continue
                     add(
                         NoteItem(
+                            id = h.optString("id"),
                             kind = h.optString("kind"),
                             chapterIndex = h.optInt("chapter_index"),
                             quote = h.optString("quote"),
@@ -105,6 +107,42 @@ class NotesViewModel(private val repo: LibraryRepository) : ViewModel() {
             if (_state.value.selectedKey == book.key) {
                 _state.update { it.copy(itemsLoading = false, items = list) }
             }
+        }
+    }
+
+    /**
+     * 删除一条划线 / 想法。
+     *
+     * Rust 侧 `highlight.delete` 早就存在，但此前整个 UI 没有任何调用点——
+     * 「笔记」只能越积越多，用户在阅读器里划错一笔也无法撤销。这里补上唯一的删除入口。
+     */
+    fun delete(item: NoteItem) {
+        val id = item.id
+        if (id.isBlank()) return
+        // 先本地摘除，失败再回滚，避免点完没反应的观感。
+        val before = _state.value.items
+        _state.update { it.copy(items = it.items.filterNot { x -> x.id == id }) }
+        viewModelScope.launch {
+            val ok = runCatching {
+                repo.platformVerb("highlight.delete", JSONObject().put("id", id))
+            }.getOrNull()?.optBoolean("deleted") == true
+            if (!ok) {
+                _state.update { it.copy(items = before) }
+                return@launch
+            }
+            // 本书条数变了，顺手刷一次书列表的计数。
+            val o = runCatching { repo.platformVerb("highlight.books") }.getOrNull()
+            val arr = o?.optJSONArray("books")
+            val books = buildList {
+                for (i in 0 until (arr?.length() ?: 0)) {
+                    val b = arr!!.optJSONObject(i) ?: continue
+                    val key = b.optString("book_key")
+                    if (key.isNotBlank()) {
+                        add(NoteBook(key, b.optString("title").ifBlank { "未命名书籍" }, b.optInt("count")))
+                    }
+                }
+            }
+            _state.update { it.copy(books = books) }
         }
     }
 
@@ -179,8 +217,8 @@ fun NotesScreen(repo: LibraryRepository, onBack: () -> Unit) {
                         )
                     }
                 } else {
-                    items(state.items, key = { "${it.kind}-${it.chapterIndex}-${it.quote.hashCode()}-${it.thought.hashCode()}" }, contentType = { "note-item" }) { item ->
-                        NoteCard(item)
+                    items(state.items, key = { it.id }, contentType = { "note-item" }) { item ->
+                        NoteCard(item, onDelete = { vm.delete(item) })
                     }
                 }
             }
@@ -232,7 +270,7 @@ private fun NoteBookRow(book: NoteBook, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoteCard(item: NoteItem) {
+private fun NoteCard(item: NoteItem, onDelete: () -> Unit) {
     val isThought = item.kind == "thought"
     Column(
         Modifier
@@ -242,14 +280,28 @@ private fun NoteCard(item: NoteItem) {
             .background(SvTokens.Colors.Surface)
             .padding(16.dp),
     ) {
-        Text(
-            (if (isThought) "想法" else "划线") + " · 第 ${item.chapterIndex + 1} 章",
-            color = SvTokens.Colors.AccentText,
-            fontSize = SvTokens.Type.LabelSize,
-            lineHeight = SvTokens.Type.LabelLine,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (if (isThought) "想法" else "划线") + " · 第 ${item.chapterIndex + 1} 章",
+                color = SvTokens.Colors.AccentText,
+                fontSize = SvTokens.Type.LabelSize,
+                lineHeight = SvTokens.Type.LabelLine,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "删除",
+                color = SvTokens.Colors.Muted,
+                fontSize = SvTokens.Type.MetaSize,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(SvTokens.Radius.Sm))
+                    .accessibleClick(label = "删除这条${
+                        if (isThought) "想法" else "划线"
+                    }", onClick = onDelete)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             item.quote.ifBlank { "（无摘录）" },
