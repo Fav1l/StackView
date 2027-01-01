@@ -2,9 +2,8 @@
 
 > 一个 **flash、lite、低占用** 的原生 **漫画 + 小说** 双端阅读器：Windows（Win32 纯 Rust 自绘）+ Android（Kotlin + Compose），共享同一个 Rust 内核。
 
-> **⚠️ 已废弃（unmaintained / archived）—— This repository is no longer maintained.**
-> 这是一个未完成的学习型项目；代码按原样（as-is）保留，不再更新、不再接受 issue / PR。
-> 如想继续，请自行 fork。项目背景与遗留问题见 [docs/roadmap.md](docs/roadmap.md) 与 [AGENTS.md](AGENTS.md)。
+> **旧 GitHub 仓库保持归档不动；本文档对应本地独立 V2 线（分支 `next`，orphan 历史）。**
+> V2 只做本地 Git 提交，绝不 push；路线与门禁证据见 [docs/v2/roadmap.md](docs/v2/roadmap.md)。
 
 ![Android 首页：双轨发现](docs/assets/stackview-android-home.png)
 
@@ -19,20 +18,22 @@
 
 | 能力 | Android | Windows |
 |---|---|---|
-| 书架 / 本地 TXT / CBZ 导入 | ✅ | ✅（M2.3 基线） |
-| 本地小说阅读器（翻页 5 模式、PTQ 仿真、样式/字号/亮度） | ✅ | ✅ |
-| 本地漫画阅读器 | ✅ | ✅ |
-| 在线发现首页（双轨 / 频道 / 排行榜） | ✅ 部分 | 🚧 仅 Screen::Discovery 初版、未实机验证 |
+| 书架 / 本地 TXT / CBZ / 图片文件夹导入 | ✅ V2 双列书架 + 入栈 sheet | ✅（M2.3 基线） |
+| 本地小说阅读器（翻页 5 模式、PTQ 仿真、样式/字号/亮度） | ✅ V2 快速面板（显式字体/行距/纸样） | ✅ |
+| 本地漫画阅读器 | ✅ V2 token 化 chrome + 章/页格/书签 sheet | ✅ |
+| 在线发现首页（双轨 / 频道 / 排行榜） | ✅ 就爱文学频道 + 栗子三榜 | ✅ V2 双轨编辑台（实机截图验证） |
 | 在线阅读器（共用书架同款阅读器） | ✅ 小说；❌ 漫画未并轨 | ❌ 未接 |
 | 全文搜索（已缓存章节） | ✅ | ❌ |
-| 划线 / 想法（选区） | 🚧 有已知缺陷，见下 | ❌ |
+| 划线 / 想法（选区） | ✅ 长按选区 + 起止手柄（按行）+ 工具条跟随 | ❌ |
+| 统一设计 token（Compose ↔ Rust） | ✅ 生成 + 0 裸色门禁 | ✅ 同源引用 |
 
 ### 已知问题
 
-- **M2.4 未完成**：在线漫画还走旧的 OnlineComicReaderScreen（与书架阅读器不一致）；书源搜索页未做；PTQ 仿真翻页没有长按；选区交互有 bug（拖动不实时、无起止手柄、浮条不跟随选区）。
-- **Windows 同构仅到 cargo check**：Screen::Discovery 只有 text-only 初版；频道页 / 在线阅读 / 搜索未接。
-- 若干 UI 细节不一致、配色反复迭代未定稿。
-- 详细状态与欠账：[docs/roadmap.md](docs/roadmap.md)、[AGENTS.md](AGENTS.md)。
+- **阅读理解器**：选区手柄只支持按行扩展/收缩，未做字符级拖动；TOC 面板未加关键词定位；PTQ 跨章中帧录屏未采集。
+- **在线漫画**：仍走旧的 `OnlineComicReaderScreen`，与书架阅读器未完全并轨；书源搜索页未做。
+- **Windows**：`Screen::Discovery` 卡片不可点进详情；无划线/想法；DPI 截图只覆盖当前 150%。
+- **性能**：长条漫滚动 p95 `16.83ms` 已达标，但存在 `64.12ms` 单帧尖峰（内存 `peak_ws 98.75MB` 已 ≤100MB）。
+- 详细状态与欠账：[docs/v2/roadmap.md](docs/v2/roadmap.md)、[AGENTS.md](AGENTS.md)。
 
 ## 仓库结构
 

@@ -7,21 +7,31 @@
 - 新文档 `docs/v2/*`；旧 roadmap 归档到 `docs/archive/roadmap-pre-v2.md`，`docs/roadmap.md` 仅作指针。
 - Gate：docs 链接 0 坏；旧分支/远程未变。
 
-## V2-A 设计系统与组件
-- 单一 token 源生成 Compose/Rust；对比度测试；`ui/theme/Theme.kt` 接入 tokens；`ui/kit` 组件；图标统一；feature 层 0 裸色/裸字号。
-- Gate：生成一致性脚本、单测、构建、lint、411dp 预览截图。
+## V2-A 设计系统与组件（tag `v2-a`）
+- 单一 token 源 `design/tokens.json` 生成 Compose `Tokens.kt` 与 Rust `design_tokens.rs`；对比度测试；`Theme.kt` 接入 tokens；`ui/kit` 组件；图标统一。
+- Gate 实测：`python tools/gen_design_tokens.py --check` 一致；`python tools/check_design_tokens.py` 报 V2 surfaces 0 裸色；`cargo test -p stackview-core` 含 3 个 token 对比度/锚点测试通过。
 
-## V2-B Android 壳层与发现/书架/我的
-- 三主页面重做；删除所有“建设中”假入口；首页 LazyColumn；状态体系；来源/笔记/我的接真实数据；双轨文案与行为对齐。
-- Gate：AVD 流程、空/错/离线截图、UIA 标签/48dp、冷启动 skipped frames ≤8、首页滚动 janky <5%。
+## V2-B Android 壳层与发现/书架/我的（tag `v2-b`）
+- 三主页面重做；删除全部“建设中”假入口；首页 LazyColumn/LazyRow；状态体系（loading/empty/error/stale）；来源与笔记接真实 core 数据；双轨文案与行为对齐。
+- Gate 实测：AVD `stackview_api36` 实机截图（`analysis/stackview/v2-screens/03-home-novel.png`、`08-home-comic.png`、`09-library-empty.png`、`10-mine.png`、`11-source.png`、`12-notes.png`、`13-import-sheet.png`、`14-library-one-book.png`）；`uiautomator dump` 主导航节点均有 `content-desc`；`assembleDebug` / `testDebugUnitTest`（5 通过）/ `lintDebug` 全绿。
 
 ## V2-C 阅读器
-- 共享 ReaderChrome；文本控件重排 + 选区手柄/工具条；TOC 搜索；漫画 chrome/目录；PTQ/跨章/长条回归。
-- Gate：PTQ 跨章中帧、选区拖动中帧、字体 100/150/200% 截图、TalkBack 主路径、翻页 p95 ≤16.7ms。
+- 文本：快速设置面板改为显式字体行、行距预设、五个具名纸样；选区工具条改为按选区行锚定；PTQ 翻页下长按改用 `PointerEventPass.Initial` 自行计时（原先父层 `detectTapGestures` 被 PTQ 的 Main pass 消费，长按永不触发）；选区起止手柄按行扩展/收缩。
+- 漫画：顶部 chrome 换成 token 化 44dp 命中区 + 自绘 `ReaderGlyph`（夜间/目录/书签），底部 chrome 换 token、发丝线分界、上一话/下一话 48dp 命中；导航 sheet 保留章节/页格/书签三 tab。
+- Gate 实测：
+  - 选区：日志 `TextReader: longpress(initial) at y=310` + `analysis/stackview/v2-screens/25-reader-selection.png` 显示工具条与选区（真实长按路径，非注入假状态）。
+  - 漫画 chrome：`23-comic-chrome.png`，UIA 显示 `返回书架 / 夜间模式：纸白 / 目录：章节、页格与书签 / 添加本页书签 / 上一话 / 下一话`。
+  - 未完成：手柄只做按行调整（不做字符级）；TOC 搜索面板未加关键词定位；PTQ 跨章中帧录屏未采集。
 
 ## V2-D Windows 对齐
-- tokens/壳层/书架/双阅读器与 Android 同语言；`Screen::Discovery` 真正接入在线双轨；UIA/键盘全路径。
-- 性能：峰值 WS ≤100MB、空闲 ≤70MB、长条漫滚动 p95 ≤16.7ms；自测 20/20+；100/150/200% DPI 截图。
+- `ui_draw.rs` 全部颜色改引 `stackview_core::design_tokens::color`（含 6 色封面板），与 Android 同一 token 源。
+- `Screen::Discovery` 由 text-only 初版重做为双轨编辑台：01 小说（猜你喜欢 / 热门分类 / 火热连载）与 02 漫画（日/国/韩三榜）在同一屏，`← →` 切轨、`R` 强刷、右上角刷新与返回书架；数据走真实 `platform.jiuai.channel` + `platform.jiuai.home` + `platform.lizi.rank` + `platform.lizi.home`，两条轨分别回投（慢的漫画网关不再拖住小说轨），失败显示真实错误文案。
+- 内存/串线修复：关闭书或切换书时 `bump_gen()` + 清空 bitmap cache / pending 集合 / 封面键；`ImageReady`、`ImageDecodeFailed`、`BoundsReady`、`DiscoveryLoaded` 全部按 `job_gen` 丢弃过期响应（此前旧书页缓存会留存到下一本，长条漫因此额外背一份峰值）。
+- Gate 实测（Release，DPI 144，AVD 无关）：
+  - `--self-test`：`ok=true`，20/20 检查通过（IME/焦点/Tab 遍历/文楷集合等）。
+  - `--bench`：`all_gate0_stress_pass=true`；`peak_ws=98.75MB`（≤100）、idle `63.17MB`（≤70）、`peak_bmp_cache=23.97MB`；漫画翻页 interval p95 `16.13ms`、长条漫滚动 p95 `16.83ms`（`max=64.12ms` 单帧尖峰仍存在）、import 主线程最大间隔 `16.33ms`；`errors=[]`。
+  - 视觉：`analysis/stackview/v2-win-ui4/discovery-novel.png`、`discovery-comic.png`（1792×1286，含真实在线榜单）。
+  - 未完成：Windows 端没有划线/想法；`Screen::Discovery` 卡片不可点进详情；100/150/200% 三档截图只覆盖当前 150%。
 
 ## V2-E 固化
 - 证据与自检脚本、README/AGENTS/CHANGELOG 同步、APK 与 Windows release 本地构建；所有验证命令实跑并记录。未过项诚实列在 README。

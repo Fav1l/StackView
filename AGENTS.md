@@ -1,6 +1,6 @@
 # AGENTS.md · 栈View / StackView
 
-> 本文件是**原则与红线**，不是进度流水账：记录用户的产品理念、不可违背的边界与工程纪律。现行路线与进度看 [docs/roadmap.md](docs/roadmap.md)，架构与路线决策看 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 与修订首页路线的 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)；双端技术栈以 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md)（Windows：Win32 纯 Rust）与 [ADR-0006](docs/adr/0006-android-stack-audit.md)（Android：Kotlin + Compose）为准，**不得**因训练偏好重新默认 WinUI 3 / WPF / KMP / Flutter。
+> 本文件是**原则与红线**，不是进度流水账：记录用户的产品理念、不可违背的边界与工程纪律。现行路线与进度看 [docs/v2/roadmap.md](docs/v2/roadmap.md)，架构与路线决策看 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 与修订首页路线的 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)；双端技术栈以 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md)（Windows：Win32 纯 Rust）与 [ADR-0006](docs/adr/0006-android-stack-audit.md)（Android：Kotlin + Compose）为准，**不得**因训练偏好重新默认 WinUI 3 / WPF / KMP / Flutter。
 >
 > **自我进化授权（用户原话：「AGENTS.md该优化的优化，你自行进化」）**：允许并要求 agent 在本文件过时、自相矛盾、过度限制好方案或漏掉用户新约束时主动修订它。纪律：① 用户当轮明确原话与长期红线不可偷改来迎合偷懒；② 保持精炼单一权威，旧条目直接更新，不层层追加补丁；③ 修改理由写进提交说明。
 
@@ -8,11 +8,11 @@
 
 1. **用户当轮明确原话**（最高，能覆盖本文件一切条款；覆盖后立刻同步修订本文件）。
 2. **本文件（理念 §1 + 硬约束 §2–§7）**。
-3. **现行 ADR（架构/路线决策，当前为 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 及修订/补充它的最新 ADR，含 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)、技术栈 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md) 与 [ADR-0006](docs/adr/0006-android-stack-audit.md)）与 [roadmap.md](docs/roadmap.md)**。
+3. **现行 ADR（架构/路线决策，当前为 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 及修订/补充它的最新 ADR，含 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)、技术栈 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md) 与 [ADR-0006](docs/adr/0006-android-stack-audit.md)）与 [docs/v2/roadmap.md](docs/v2/roadmap.md)**。
 4. **[README.md](README.md)**（当前可运行状态与「未做」清单）及各规范文档中**未被更新轮次/里程碑作废**的部分。
 5. 历史文档与第 1–12 轮补记：只作历史背景；里面记录的用户原话如已收入 §1，以 §1 为准。
 
-- **分工不越界**：理念、红线、工程纪律写在本文件；里程碑计划与验收证据写 `roadmap.md`；架构取舍写 `docs/adr/`；「现在能跑什么、还没做什么」写 `README.md`；**怎么改 / 怎么验 / 怎么发 / 怎么复盘 → [docs/process/README.md](docs/process/README.md)**；审计与事故证据 → `docs/audit/<日期>-<主题>/`（只追加，不改写历史）。不要把进度流水账堆进本文件。
+- **分工不越界**：理念、红线、工程纪律写在本文件；里程碑计划与验收证据写 `docs/v2/roadmap.md`；架构取舍写 `docs/adr/`；「现在能跑什么、还没做什么」写 `README.md`；**怎么改 / 怎么验 / 怎么发 / 怎么复盘 → [docs/process/README.md](docs/process/README.md)**；审计与事故证据 → `docs/audit/<日期>-<主题>/`（只追加，不改写历史）。不要把进度流水账堆进本文件。
 - **不复活旧方案**：文档刻意保留历史。带「已作废 / 已覆盖」字样的段落、旧 `ui.prototype` 代码、历史 renderer 都不是现行做法。
 
 ## 1. 产品理念（用户原话锚点 · 一切方案的最高校准）
@@ -64,7 +64,7 @@
 
 ## 2. 里程碑与目标架构硬约束（现行）
 
-1. **只按 M 里程碑与子项推进**（现行路线：[ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 及其后续修订 ADR（当前含 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)）与 [roadmap.md](docs/roadmap.md)）。当前：M0/M1 收口、M2.0/M2.1 已完成，**处于 M2（目标架构、Windows 原生阅读器与在线双轨发现首页落地）**。用户 2026-12-25 已明确把在线推荐/榜单纳入主页要求，路线按 ADR-0004 同步重排；「二元 Gate 未过不进下一子项」纪律不变，子项顺序与内容按用户最新原话和 ADR 调整。旧「第十 N 轮」与 N1–N4 编号已停用（只作历史映射）。
+1. **只按现行 V2 子项与二元 Gate 推进**（路线：[docs/v2/roadmap.md](docs/v2/roadmap.md)；架构仍以 ADR-0003/0004/0005/0006 为准）。当前在本地 `next` 独立历史上推进 V2-0…V2-E：V2-A/B 已提交（`v2-a`/`v2-b`），V2-C/D 已实机验证并待最终提交。**只本地提交，绝不 push**；旧 `main` 与归档远程 `archive` 保持不动。Gate 未过不进下一子项；旧「第十 N 轮」与 N1–N4 编号只作历史映射。
 2. **当前原型架构明确不是最终方案**。`PrototypeApp.kt` / `ui.prototype.*` / `paint::PrototypeState` 是 M1 探索脚手架：
    - **冻结新功能与新增状态**：不得再往 `PrototypeApp.kt` 塞新功能、新 renderer、新设置项。只允许修阻断崩溃，或做迁移接线。
    - 新功能一律写进目标架构：Rust `stackview-core`（`domain` / `storage` / `local_import` / `local_comic` / `command`…）+ Android `core.bridge` / `data`（Repository + ViewModel + `StateFlow`）/ `feature.*`；Windows 按 ADR-0003 模块拆分。
@@ -104,9 +104,9 @@
 
 ## 5. 证据、诚实与交付纪律
 
-- **拿证据说话**：动效给中间帧录屏/截图序列（不是只有前后两态）；回归测试覆盖反向与边界（首章/末章、首页/末页、空书架、超长/超宽）；说「完成」前先跑过对应退出标准，未过的子项在 `roadmap.md` 明写未过项。
+- **拿证据说话**：动效给中间帧录屏/截图序列（不是只有前后两态）；回归测试覆盖反向与边界（首章/末章、首页/末页、空书架、超长/超宽）；说「完成」前先跑过对应退出标准，未过的子项在 `docs/v2/roadmap.md` 明写未过项。
 - **不夸大**：区分「静态逆向事实 / 运行时实测 / 推断」；不用 `pixel-identical`、`complete port`、`validated`、`已上线可用` 描述未达标的实现；PTQFlipper 是整库移植，不等于与掌阅像素一致。
-- **更新正确文件**：里程碑进度/证据改 [roadmap.md](docs/roadmap.md)；当前可见功能与未做清单改 [README.md](README.md)；新架构/路线取舍写新 ADR 或修订现行 ADR；理念与红线变更才改本文件（并在提交信息里写原因——2026-12-25 两次修订理由：① 用户给出首页在线推荐/榜单原话，覆盖旧「首页仅本地书架 / M2 前不做在线源」约束；② 用户提醒 AGENTS.md 只放原则与红线，具体平台选型与实测明细移入 ADR-0004，本文件保持精炼）。
+- **更新正确文件**：里程碑进度/证据改 [docs/v2/roadmap.md](docs/v2/roadmap.md)；当前可见功能与未做清单改 [README.md](README.md)；新架构/路线取舍写新 ADR 或修订现行 ADR；理念与红线变更才改本文件（并在提交信息里写原因——2026-12-25 两次修订理由：① 用户给出首页在线推荐/榜单原话，覆盖旧「首页仅本地书架 / M2 前不做在线源」约束；② 用户提醒 AGENTS.md 只放原则与红线，具体平台选型与实测明细移入 ADR-0004，本文件保持精炼）。
 - **CI 门禁（2026-12-25 用户硬约束）**：[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 的 `fmt` / `core-linux` / `windows` / `android` / `ci-gate` 是合并门禁——**先有可验证基座，再谈选型或迁移**。本地通过不算，GitHub Actions 的 `ci-gate` 必须为绿；`clippy -D warnings` 不得静默放过；公共 API 改动必须触发 workspace 全量 `cargo check`；窗口/对话框/列表虚拟化改动必须附可重复的运行时冒烟步骤；**禁止只凭读代码判断 COM/WinRT 生命周期正确性**。Android 侧另有三条硬规则：lint 的 `Deprecation` / `NewApi` / `RestrictedApi` 一律按 error 失败；Lazy 列表必须带稳定 `key` + `contentType`；ViewModel 状态必须 `_state.update {}` 原子更新、禁止 `_state.value = _state.value.copy(...)` 读改写。详见 [docs/ci-gate.md](docs/ci-gate.md)。
 - **提交规范**：提交标题用**里程碑编号**：`M2.0：……` 或 `M2.0 <子项>：……`（中文描述），**不再用「第十 N 轮：」当新提交前缀**；历史提交不改写。一个提交聚焦一个可验证子项，说明里写清 50/50 各自推进了什么（纯底座子项注明为双轨共享底座）。
 - **提交前检查**：`git diff --check` 通过；`python tools/check_docs_links.py` 报 0 坏；相关构建与测试实际跑过；`git status` 干净；不提交 `build/`、`target/`、临时截图与第三方原始源清单。
@@ -158,6 +158,6 @@
 **收工前逐项勾**：
 - [ ] 符合 §1（不赶进程要达到完美、50/50、自己设计细节、不割裂）；没有复活已作废方案。
 - [ ] 没有把新功能堆进 `PrototypeApp.kt` 脚手架，业务真源在 Rust DB 而非 `remember`。
-- [ ] 构建与测试真跑过；UI 有含中帧/反向/边界证据；未做与未过的在 `roadmap.md` / `README.md` 写明。
+- [ ] 构建与测试真跑过；UI 有含中帧/反向/边界证据；未做与未过的在 `docs/v2/roadmap.md` / `README.md` 写明。
 - [ ] `git diff --check` 通过、全仓 md 链接 0 坏、旧历史留档文件未删、`git status` 干净。
 - [ ] 提交信息以 `M<x>` 里程碑编号开头；若改过本文件，已写明自我进化理由。
