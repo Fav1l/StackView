@@ -1,5 +1,7 @@
 # AGENTS.md · 栈View / StackView
 
+> **本文件只是本项目在 AI 辅助开发期间写给 AI 的协作说明，不是使用、分发或参与本项目的必要条件，也不构成对使用者、fork 者或贡献者的任何要求。** 本项目全部代码、文档与测试由 AI 生成，并按里程碑人工验收。
+
 > 本文件是**原则与红线**，不是进度流水账：记录用户的产品理念、不可违背的边界与工程纪律。现行路线与进度看 [docs/v2/roadmap.md](docs/v2/roadmap.md)，架构与路线决策看 [ADR-0003](docs/adr/0003-dual-content-m-roadmap-and-target-architecture.md) 与修订首页路线的 [ADR-0004](docs/adr/0004-home-discovery-and-source-access.md)；双端技术栈以 [ADR-0005](docs/adr/0005-windows-desktop-stack-audit.md)（Windows：Win32 纯 Rust）与 [ADR-0006](docs/adr/0006-android-stack-audit.md)（Android：Kotlin + Compose）为准，**不得**因训练偏好重新默认 WinUI 3 / WPF / KMP / Flutter。
 >
 > **自我进化授权（用户原话：「AGENTS.md该优化的优化，你自行进化」）**：允许并要求 agent 在本文件过时、自相矛盾、过度限制好方案或漏掉用户新约束时主动修订它。纪律：① 用户当轮明确原话与长期红线不可偷改来迎合偷懒；② 保持精炼单一权威，旧条目直接更新，不层层追加补丁；③ 修改理由写进提交说明。

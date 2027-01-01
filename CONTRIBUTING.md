@@ -1,12 +1,13 @@
 # 贡献指南
 
-感谢关注。这是一个**未完成的实验性项目**，上游仓库已在 V2 落定后归档，**不再接受 issue / PR**。
+感谢关注。这是一个**未完成的实验性项目**，全部代码与文档由 AI 生成、按里程碑人工验收；
+上游仓库已在 V2 落定后归档，**不再接受 issue / PR**。
 本文件保留给 fork 之后继续开发的人使用。已知缺口见 README「已知问题」与
 [docs/v2/roadmap.md](docs/v2/roadmap.md) 各阶段的「未完成」条目。
 
 ## 开始之前
 
-1. 读 [README.md](README.md) 与 [AGENTS.md](AGENTS.md)（后者是这个项目的设计原则与工程红线）。
+1. 读 [README.md](README.md)。[AGENTS.md](AGENTS.md) 是 AI 开发期间使用的协作说明，可选读，不是贡献的前置要求。
 2. 看 [docs/v2/roadmap.md](docs/v2/roadmap.md) 了解 V2 各阶段已完成项、实测门禁数字与未完成清单。
 3. 大改动先开 Issue 说清楚要改什么，避免重复劳动。
 

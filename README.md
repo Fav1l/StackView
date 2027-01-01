@@ -4,6 +4,9 @@
 
 > **当前状态：V2 已完成并并入 `main`，仓库已设为只读归档。** 路线与门禁证据见 [docs/v2/roadmap.md](docs/v2/roadmap.md)。
 
+> **本项目全部由 AI 开发**：代码、文档、测试与截图均由 AI 生成，按里程碑人工验收。
+> 仓库里的 [AGENTS.md](AGENTS.md) 只是开发期间写给 AI 的协作说明，**不是使用或参与本项目的前置要求**。
+
 <p>
   <img src="docs/assets/v2-android-novel.png" width="230" alt="Android 发现页 · 小说轨">
   <img src="docs/assets/v2-android-comic.png" width="230" alt="Android 发现页 · 漫画轨">
@@ -81,7 +84,7 @@ JNI 库（apps/android/app/src/main/jniLibs 里已有编译产物）重编：
 - [docs/roadmap.md](docs/roadmap.md) —— 现行路线入口（指向 V2）
 - [docs/v2/roadmap.md](docs/v2/roadmap.md) —— V2 各阶段已完成项、实测门禁数字与未完成项
 - [docs/adr/](docs/adr/) —— 架构决策记录（ADR-0001 … ADR-0006）
-- [AGENTS.md](AGENTS.md) —— 产品理念与工程红线（写得很长，但这就是这个项目的「为什么」）
+- [AGENTS.md](AGENTS.md) —— AI 开发期间使用的协作说明（非使用或贡献的前置要求，可跳过）
 - [docs/process/](docs/process/README.md) —— 流程：工程手册、发布、事故复盘、AVD 策略
 - [docs/research/](docs/research/) —— 调研（字体、阅读工效学、平台接口实测）
 - [docs/audit/](docs/audit/) —— 审计 / 证据快照
